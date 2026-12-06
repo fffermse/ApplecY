@@ -84,7 +84,10 @@
           "Terminal": "false",
           "StartupWMClass": "ApplecY"
         }
-      }
+      },
+      "maintainer": "ApplecY Project <fffermse@users.noreply.github.com>",
+      "desktopName": "ApplecY",
+      "syncDesktopName": true
     },
     "deb": {
       "depends": [
@@ -106,5 +109,9 @@
         "xwayland"
       ]
     }
+  },
+  "author": {
+    "name": "ApplecY Project",
+    "email": "fffermse@users.noreply.github.com"
   }
 }
