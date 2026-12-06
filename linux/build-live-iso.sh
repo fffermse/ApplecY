@@ -22,9 +22,8 @@ mkdir -p config/includes.chroot/usr/local/share/applecy
 mkdir -p config/hooks/normal
 
 # Install ApplecY from a local .deb after the Debian chroot has its signed
-# repositories configured. Putting it in packages.chroot makes live-build
-# generate a temporary local signing key inside the chroot (requires gpg
-# before the package-install stage), which minimal Debian bootstrap lacks.
+# repositories configured. Avoid packages.chroot because it triggers local
+# repository signing before gpg is available in the minimal bootstrap.
 cp "${DEB_PACKAGES[0]}" config/includes.chroot/usr/local/share/applecy/applecy-desktop.deb
 cat > config/hooks/normal/9999-install-applecy.hook.chroot <<'HOOK'
 #!/bin/sh
@@ -57,7 +56,6 @@ lb config \
   --initsystem systemd \
   --archive-areas "main contrib non-free-firmware" \
   --binary-images iso-hybrid \
-  --debian-installer none \
   --checksums sha256 \
   --apt-recommends true \
   --iso-application "ApplecY OS" \
