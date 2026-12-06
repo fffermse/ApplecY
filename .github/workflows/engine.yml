@@ -1,0 +1,24 @@
+name: fetch-engine
+on: workflow_dispatch
+permissions:
+  contents: write
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - run: |
+          mkdir -p t engine/xash3d-fwgs engine/cs16-client
+          cd t && npm init -y >/dev/null && npm i xash3d-fwgs cs16-client && cd ..
+          cp -r t/node_modules/xash3d-fwgs/dist/. engine/xash3d-fwgs/
+          cp -r t/node_modules/cs16-client/dist/. engine/cs16-client/
+          rm -rf t
+      - run: |
+          git config user.name github-actions
+          git config user.email actions@github.com
+          git add engine
+          git commit -m "Add engine files"
+          git push
