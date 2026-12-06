@@ -28,7 +28,13 @@ chmod 0755 config/includes.chroot/etc/applecy/labwc/autostart
 chmod 0755 config/includes.chroot/usr/local/lib/applecy/applecy-session
 
 lb config \
+  --mode debian \
   --distribution trixie \
+  --mirror-bootstrap http://deb.debian.org/debian \
+  --mirror-chroot http://deb.debian.org/debian \
+  --mirror-chroot-security http://security.debian.org/debian-security \
+  --mirror-binary http://deb.debian.org/debian \
+  --mirror-binary-security http://security.debian.org/debian-security \
   --architectures amd64 \
   --archive-areas "main contrib non-free-firmware" \
   --binary-images iso-hybrid \
