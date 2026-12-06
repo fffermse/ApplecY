@@ -137,6 +137,7 @@ async function createWindow() {
     backgroundColor: '#111111',
     title: 'ApplecY',
     webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true,
       sandbox: true,
