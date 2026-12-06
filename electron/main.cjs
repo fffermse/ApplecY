@@ -5,6 +5,11 @@ const path = require('node:path');
 
 const APP_ROOT = path.resolve(__dirname, '..');
 const HOST = '127.0.0.1';
+const LINUX_KIOSK_SESSION = process.platform === 'linux' && process.env.APPLECY_KIOSK === '1';
+
+if (process.platform === 'linux') {
+  app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
+}
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -90,6 +95,9 @@ async function createWindow() {
     minWidth: 820,
     minHeight: 740,
     show: false,
+    kiosk: LINUX_KIOSK_SESSION,
+    fullscreen: LINUX_KIOSK_SESSION,
+    frame: !LINUX_KIOSK_SESSION,
     autoHideMenuBar: true,
     backgroundColor: '#111111',
     title: 'ApplecY',
