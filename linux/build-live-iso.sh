@@ -36,27 +36,6 @@ rmdir /usr/local/share/applecy 2>/dev/null || true
 HOOK
 chmod 0755 config/hooks/normal/9999-install-applecy.hook.chroot
 
-# live-build's syslinux stage expects BIOS boot files in /root/isolinux.
-# Debian packages install them under /usr/lib, so stage explicit copies
-# in the chroot before the binary bootloader stage starts.
-cat > config/hooks/normal/9998-prepare-syslinux.hook.chroot <<'HOOK'
-#!/bin/sh
-set -eu
-export DEBIAN_FRONTEND=noninteractive
-apt-get install -y isolinux syslinux-common
-ISOLINUX_BIN="$(find /usr/lib -type f -name isolinux.bin -print -quit)"
-VESAMENU="$(find /usr/lib -type f -name vesamenu.c32 -print -quit)"
-if [ -z "$ISOLINUX_BIN" ] || [ -z "$VESAMENU" ]; then
-  echo "Could not locate isolinux.bin or vesamenu.c32 in the Debian chroot." >&2
-  find /usr/lib -type f \( -name 'isolinux.bin' -o -name 'vesamenu.c32' \) -print >&2
-  exit 1
-fi
-mkdir -p /root/isolinux
-cp "$ISOLINUX_BIN" /root/isolinux/isolinux.bin
-cp "$VESAMENU" /root/isolinux/vesamenu.c32
-HOOK
-chmod 0755 config/hooks/normal/9998-prepare-syslinux.hook.chroot
-
 cp linux/iso/package-lists/applecy.list.chroot config/package-lists/
 cp -a linux/iso/includes.chroot/. config/includes.chroot/
 
@@ -83,6 +62,43 @@ lb config \
   --iso-publisher "ApplecY Project" \
   --iso-volume "APPLECY_OS" \
   --bootappend-live "boot=live components username=applecy hostname=applecy locales=ru_RU.UTF-8 keyboard-layouts=us,ru"
+
+
+# live-build's binary syslinux stage runs on the build host and expects
+# these files under /root/isolinux, not inside the target chroot.
+ISOLINUX_BIN="$(find /usr/lib -type f -name isolinux.bin -print -quit)"
+VESAMENU="$(find /usr/lib -type f -name vesamenu.c32 -print -quit)"
+if [[ -z "$ISOLINUX_BIN" || -z "$VESAMENU" ]]; then
+  echo "Missing BIOS bootloader assets on build host." >&2
+  dpkg -L isolinux syslinux-common 2>/dev/null | grep -E '/(isolinux\.bin|vesamenu\.c32) Ubuntu's live-build package can generate a
+# sysvinit package list even when the target Debian system uses systemd.
+LIVE_PACKAGE_LIST="config/package-lists/live.list.chroot"
+if [[ -f "$LIVE_PACKAGE_LIST" ]]; then
+  sed -i 's/^live-config-sysvinit$/live-config-systemd/' "$LIVE_PACKAGE_LIST"
+  if ! grep -qx "live-config-systemd" "$LIVE_PACKAGE_LIST"; then
+    printf '\nlive-config-systemd\n' >> "$LIVE_PACKAGE_LIST"
+  fi
+fi
+
+lb build
+
+mkdir -p release
+find . -maxdepth 1 -type f -name "*.iso" -exec mv -f {} release/ \;
+ISO_FILES=(release/*.iso)
+if [[ "${#ISO_FILES[@]}" -eq 0 ]]; then
+  echo "live-build finished but no ISO was found." >&2
+  exit 1
+fi
+
+sha256sum "${ISO_FILES[@]}" | tee release/SHA256SUMS
+printf 'Built ISO:\n'
+printf ' - %s\n' "${ISO_FILES[@]}"
+ || true
+  exit 1
+fi
+mkdir -p /root/isolinux
+cp "$ISOLINUX_BIN" /root/isolinux/isolinux.bin
+cp "$VESAMENU" /root/isolinux/vesamenu.c32
 
 # Force the systemd backend: Ubuntu's live-build package can generate a
 # sysvinit package list even when the target Debian system uses systemd.
