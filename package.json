@@ -1,0 +1,61 @@
+{
+  "name": "applecy-desktop",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ApplecY Desktop — Windows desktop shell for the ApplecY retro computer environment",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis portable",
+    "dist:installer": "electron-builder --win nsis",
+    "dist:portable": "electron-builder --win portable"
+  },
+  "devDependencies": {
+    "electron": "^34.5.8",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.applecy.desktop",
+    "productName": "ApplecY",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "index.html",
+      "engine/**/*",
+      "electron/**/*",
+      "NOTICE.md",
+      "package.json"
+    ],
+    "asar": true,
+    "compression": "maximum",
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "ApplecY-${version}-${arch}-${target}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "ApplecY"
+    },
+    "portable": {
+      "artifactName": "ApplecY-${version}-Portable-${arch}.${ext}"
+    }
+  }
+}
