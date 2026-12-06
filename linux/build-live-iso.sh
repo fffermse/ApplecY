@@ -53,6 +53,7 @@ lb config \
   --mirror-binary-security https://security.debian.org/debian-security \
   --security false \
   --architectures amd64 \
+  --linux-packages none \
   --archive-areas "main contrib non-free-firmware" \
   --binary-images iso-hybrid \
   --debian-installer none \
