@@ -1239,7 +1239,7 @@ const _ep=window.ensureProf;window.ensureProf=()=>{_ep();inet()};
 
 
 /* ---------- ApplecY Game Center: Counter-Strike 1.6 (Xash3D FWGS) ---------- */
-const CSR='Games\\Counter-Strike 1.6',ENG='engine/',ENGJS=ENG+'xash3d-fwgs/index.js',DBN='applecy_games',CSK='applecy_cs';
+const CSR='Games\\Counter-Strike 1.6',ENG='engine/',ENGJS=new URL(ENG+'xash3d-fwgs/index.js',document.baseURI).href,DBN='applecy_games',CSK='applecy_cs';
 DIRS.push('Games',CSR,CSR+'\\valve',CSR+'\\cstrike');FILES.push(CSR+'\\CSTRIKE.EXE');NEED.cs=CSR+'\\CSTRIKE.EXE';
 ICONS.cs='<svg viewBox="0 0 48 48"><rect x="4" y="6" width="40" height="36" rx="3" fill="#2b3a2a" stroke="#111"/><circle cx="24" cy="24" r="11" fill="none" stroke="#f0c040" stroke-width="2.5"/><path d="M24 7v10M24 31v10M7 24h10M31 24h10" stroke="#f0c040" stroke-width="2.5"/><circle cx="24" cy="24" r="2" fill="#e33"/></svg>';
 const idb=()=>new Promise((ok,no)=>{const r=indexedDB.open(DBN,1);r.onupgradeneeded=()=>r.result.createObjectStore('f');r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
@@ -1258,6 +1258,24 @@ function csOpen(){win('cs','Counter-Strike 1.6 — Game Center','cs',360,215,(b,
   try{await csWipe();let sz=0;for(let i=0;i<A.length;i+=40){const c=A.slice(i,i+40);await itx('readwrite',s=>{c.forEach(a=>s.put(a[1],a[0]));return null});c.forEach(a=>sz+=a[1].size);msg('Импорт: '+Math.min(i+40,A.length)+' / '+A.length)}
    localStorage.setItem(CSK,JSON.stringify({n:A.length,size:sz,at:Date.now()}));draw()}catch(e){msg('Ошибка импорта (возможно, не хватает места): '+(e&&e.message||e))}};f.click()};
  };draw()})}
+
+/* Mounts game files into the Xash3D virtual FS: user files from IndexedDB -> /valve, /cstrike; bundled extras.pk3 files from engine/ */
+window.CS_MOUNT=async(X,say)=>{
+ const FS=X.em.FS,mkp=p=>{const a=p.split('/');let c='';for(let i=0;i<a.length-1;i++){c+=(c||p[0]=='/'?'/':'')+a[i];try{FS.mkdir(c)}catch(e){}}};
+ const put=(p,u8)=>{p='/'+p.replace(/^\/+/,'');mkp(p);FS.writeFile(p,u8)};
+ for(const [u,d] of [[ENG+'xash3d-fwgs/valve/extras.pk3','valve/extras.pk3'],[ENG+'cs16-client/extras.pk3','cstrike/extras.pk3']]){
+  const r=await fetch(u);if(!r.ok)throw new Error('нет файла '+u+' ('+r.status+')');put(d,new Uint8Array(await r.arrayBuffer()))}
+ const db=await idb();
+ try{
+  const keys=await new Promise((ok,no)=>{const q=db.transaction('f').objectStore('f').getAllKeys();q.onsuccess=()=>ok(q.result);q.onerror=()=>no(q.error)});
+  if(!keys.length)throw new Error('файлы игры не импортированы');
+  for(let i=0;i<keys.length;i+=20){
+   const part=keys.slice(i,i+20);
+   const blobs=await new Promise((ok,no)=>{const tx=db.transaction('f'),st=tx.objectStore('f'),out=[];part.forEach((k,j)=>{st.get(k).onsuccess=e=>{out[j]=e.target.result}});tx.oncomplete=()=>ok(out);tx.onerror=tx.onabort=()=>no(tx.error)});
+   for(let j=0;j<part.length;j++){put(String(part[j]),new Uint8Array(await blobs[j].arrayBuffer()));blobs[j]=null}
+   say('Загрузка файлов игры: '+Math.min(i+20,keys.length)+' / '+keys.length)}
+ }finally{db.close()}
+};
 function csStop(){if(!OV&&!X)return;try{X&&X.quit&&X.quit()}catch(e){}X=null;ST=0;document.removeEventListener('fullscreenchange',csFs);try{document.pointerLockElement&&document.exitPointerLock()}catch(e){}try{document.fullscreenElement&&document.exitFullscreen()}catch(e){}if(OV){OV.remove();OV=null}$('#mon').style.visibility=''}
 function csFs(){if(!OV||document.fullscreenElement)return;if(ST==2){ST=3;OV.querySelector('#csm').style.display='flex'}else csStop()}
 function csPlay(){if(OV)return;
@@ -1271,9 +1289,11 @@ function csPlay(){if(OV)return;
  OV.requestFullscreen({navigationUI:'hide'}).catch(()=>{});document.addEventListener('fullscreenchange',csFs);
  (async()=>{const mod=await import(ENGJS).catch(()=>{throw new Error('движок не найден: '+ENGJS)});if(!OV)return;
   if(typeof window.CS_MOUNT!='function')throw new Error('не подключено монтирование файлов игры (CS_MOUNT) — следующий этап интеграции');
-  t('Подготовка файлов игры…');const lib=ENG+'cs16-client/';
-  X=new mod.Xash3D({canvas:cv,arguments:['-game','cstrike'],libraries:{menu:lib+'cl_dll/menu_emscripten_wasm32.wasm',client:lib+'cl_dll/client_emscripten_wasm32.wasm',server:lib+'dlls/cs_emscripten_wasm32.so'}});
-  await window.CS_MOUNT(X,itx);await X.init();if(!OV)return;X.main();OV.querySelector('#csl').remove();ST=2;cv.requestPointerLock&&cv.requestPointerLock()})().catch(fail)}
+  t('Запуск движка…');const lib=ENG+'cs16-client/',E=ENG+'xash3d-fwgs/';
+  X=new mod.Xash3D({canvas:cv,arguments:['-game','cstrike'],libraries:{xash:E+'xash.wasm',filesystem:E+'filesystem_stdio.wasm',render:{soft:E+'libref_soft.wasm',gles3compat:E+'libref_webgl2.wasm',gl4es:E+'libref_webgl2.wasm'},menu:lib+'cl_dll/menu_emscripten_wasm32.wasm',client:lib+'cl_dll/client_emscripten_wasm32.wasm',server:lib+'dlls/cs_emscripten_wasm32.so'}});
+  await X.init();if(!OV)return;
+  await window.CS_MOUNT(X,t);if(!OV)return;
+  X.main();OV.querySelector('#csl').remove();ST=2;cv.requestPointerLock&&cv.requestPointerLock()})().catch(fail)}
 
 })();
 
