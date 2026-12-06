@@ -6,9 +6,9 @@
   "main": "electron/main.cjs",
   "scripts": {
     "start": "electron .",
-    "dist": "electron-builder --win nsis portable",
-    "dist:installer": "electron-builder --win nsis",
-    "dist:portable": "electron-builder --win portable"
+    "dist": "electron-builder --win nsis portable --publish never",
+    "dist:installer": "electron-builder --win nsis --publish never",
+    "dist:portable": "electron-builder --win portable --publish never"
   },
   "devDependencies": {
     "electron": "^40.0.0",
@@ -43,8 +43,7 @@
             "x64"
           ]
         }
-      ],
-      "artifactName": "ApplecY-${version}-${arch}-${target}.${ext}"
+      ]
     },
     "nsis": {
       "oneClick": false,
@@ -52,7 +51,8 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "ApplecY"
+      "shortcutName": "ApplecY",
+      "artifactName": "ApplecY-${version}-Setup-${arch}.${ext}"
     },
     "portable": {
       "artifactName": "ApplecY-${version}-Portable-${arch}.${ext}"
