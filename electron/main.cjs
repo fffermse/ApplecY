@@ -1,4 +1,5 @@
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, shell, ipcMain, dialog } = require('electron');
+const os = require('node:os');
 const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -34,6 +35,40 @@ const MIME_TYPES = {
 
 let server;
 let mainWindow;
+
+ipcMain.handle('applecy:system-info', () => ({
+  platform: process.platform,
+  architecture: process.arch,
+  osRelease: os.release(),
+  cpuModel: os.cpus()[0]?.model || 'Unknown',
+  cpuCores: os.cpus().length,
+  totalMemory: os.totalmem(),
+  freeMemory: os.freemem(),
+  appVersion: app.getVersion(),
+  isPackaged: app.isPackaged
+}));
+
+ipcMain.handle('applecy:open-file-dialog', async () => {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    properties: ['openFile', 'multiSelections']
+  });
+  return { canceled: result.canceled, filePaths: result.filePaths };
+});
+
+ipcMain.handle('applecy:save-file-dialog', async (_event, options = {}) => {
+  const safeOptions = {};
+  if (typeof options.defaultPath === 'string') safeOptions.defaultPath = options.defaultPath;
+  if (Array.isArray(options.filters)) {
+    safeOptions.filters = options.filters
+      .filter((filter) => filter && typeof filter.name === 'string' && Array.isArray(filter.extensions))
+      .map((filter) => ({
+        name: filter.name.slice(0, 80),
+        extensions: filter.extensions.filter((ext) => typeof ext === 'string' && /^[a-z0-9]+$/i.test(ext)).slice(0, 20)
+      }));
+  }
+  const result = await dialog.showSaveDialog(mainWindow, safeOptions);
+  return { canceled: result.canceled, filePath: result.filePath || null };
+});
 
 function startLocalServer() {
   return new Promise((resolve, reject) => {
