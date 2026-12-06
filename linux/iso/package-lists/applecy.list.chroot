@@ -46,3 +46,5 @@ pavucontrol
 udisks2
 gvfs
 gvfs-backends
+isolinux
+syslinux-common
