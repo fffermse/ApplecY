@@ -10,22 +10,19 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Engine from npm
+      - name: Engine from npm (+ make its ES imports browser-loadable)
         run: |
           mkdir -p t engine/xash3d-fwgs
           cd t && npm init -y >/dev/null && npm i xash3d-fwgs && cd ..
+          rm -rf engine/xash3d-fwgs && mkdir -p engine/xash3d-fwgs
           cp -r t/node_modules/xash3d-fwgs/dist/. engine/xash3d-fwgs/
           rm -rf t
-      - name: CS client files from CDN
-        run: |
-          mkdir -p engine/cs16-client/cl_dll engine/cs16-client/dlls
-          get() { for v in 0.1.2 0.1.1 0.1.0; do for h in https://cdn.jsdelivr.net/npm https://unpkg.com; do curl -fsSL "$h/cs16-client@$v/dist/$1" -o "engine/cs16-client/$1" && return 0; done; done; return 1; }
-          for f in cl_dll/client_emscripten_wasm32.wasm cl_dll/menu_emscripten_wasm32.wasm dlls/cs_emscripten_wasm32.so; do get "$f" || exit 1; done
-          ls -lR engine/cs16-client
+          node scripts/fix-imports.mjs engine/xash3d-fwgs
+          find engine/xash3d-fwgs -name '*.d.ts' -delete
       - name: Commit
         run: |
           git config user.name github-actions
           git config user.email actions@github.com
           git add engine
-          git commit -m "Add engine files"
+          git diff --cached --quiet || git commit -m "Update xash3d-fwgs engine"
           git push
