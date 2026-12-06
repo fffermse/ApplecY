@@ -86,7 +86,6 @@
         }
       },
       "maintainer": "ApplecY Project <fffermse@users.noreply.github.com>",
-      "desktopName": "ApplecY",
       "syncDesktopName": true
     },
     "deb": {
@@ -113,5 +112,6 @@
   "author": {
     "name": "ApplecY Project",
     "email": "fffermse@users.noreply.github.com"
-  }
+  },
+  "desktopName": "ApplecY"
 }
