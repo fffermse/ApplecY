@@ -20,7 +20,8 @@ rm -rf config chroot binary cache
 mkdir -p config/packages.chroot config/package-lists
 mkdir -p config/includes.chroot
 
-cp "${DEB_PACKAGES[0]}" config/packages.chroot/applecy-desktop.deb
+# live-build requires local package filenames to end in _<architecture>.deb.
+cp "${DEB_PACKAGES[0]}" config/packages.chroot/applecy-desktop_amd64.deb
 cp linux/iso/package-lists/applecy.list.chroot config/package-lists/
 cp -a linux/iso/includes.chroot/. config/includes.chroot/
 
@@ -32,9 +33,10 @@ lb config \
   --distribution trixie \
   --mirror-bootstrap http://deb.debian.org/debian \
   --mirror-chroot http://deb.debian.org/debian \
-  --mirror-chroot-security http://security.debian.org/debian-security \
+  --mirror-chroot-security https://security.debian.org/debian-security \
   --mirror-binary http://deb.debian.org/debian \
-  --mirror-binary-security http://security.debian.org/debian-security \
+  --mirror-binary-security https://security.debian.org/debian-security \
+  --security false \
   --architectures amd64 \
   --archive-areas "main contrib non-free-firmware" \
   --binary-images iso-hybrid \
