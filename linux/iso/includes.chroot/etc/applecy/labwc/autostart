@@ -1,0 +1,3 @@
+#!/bin/sh
+# ApplecY is the primary desktop surface. Utilities remain available via labwc shortcuts.
+exec env APPLECY_KIOSK=1 applecy
