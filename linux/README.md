@@ -56,3 +56,18 @@ To return to a normal desktop, log out and choose your usual desktop session (GN
 - Do not disable Chromium/Electron sandboxing to make the session start.
 - Do not expose unrestricted shell execution to the renderer.
 - Privileged operations must be handled by narrow, audited system services and explicit user authorization.
+
+
+## Build the first ApplecY OS Live ISO
+
+The repository now includes an experimental Debian 13 (Trixie) Live ISO recipe. It builds an amd64 hybrid ISO containing the ApplecY Debian package, labwc Wayland session, LightDM autologin for the temporary live user, and a small set of desktop utilities.
+
+From a Debian/Ubuntu build host with live-build, debootstrap, xorriso, squashfs-tools and GRUB/Syslinux image tools installed:
+
+```bash
+npm install --no-audit --no-fund
+npm run dist:linux
+sudo ./linux/build-live-iso.sh
+```
+
+The ISO and SHA-256 checksum are written to `release/`. GitHub Actions also builds the ISO automatically and publishes it as the `ApplecY-OS-Live-ISO` workflow artifact. This first image is a **live-session prototype**, not yet an installer. Test it in QEMU/VirtualBox/VMware before writing it to a USB drive or booting on physical hardware. The current ApplecY shell is still the existing Electron-hosted UI; native system settings, persistent installation, disk partitioning and an installer are future milestones.
