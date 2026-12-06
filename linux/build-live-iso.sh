@@ -32,6 +32,11 @@ lb config \
   --architectures amd64 \
   --archive-areas "main contrib non-free-firmware" \
   --binary-images iso-hybrid \
+  --bootloaders "syslinux grub-efi" \
+  --debian-installer none \
+  --image-name applecy-os \
+  --checksums sha256 \
+  --uefi-secure-boot auto \
   --apt-recommends true \
   --iso-application "ApplecY OS" \
   --iso-publisher "ApplecY Project" \
