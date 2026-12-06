@@ -7,6 +7,7 @@ This folder contains the first Linux desktop integration layer. The current Appl
 - Linux x64 package targets: Debian package (`.deb`) and AppImage.
 - Electron detects an explicit `APPLECY_KIOSK=1` session flag and opens ApplecY fullscreen without window decorations.
 - A prototype Wayland session launcher for labwc is provided.
+- A sandboxed preload bridge exposes basic system information and native open/save dialogs to the UI through a small IPC allowlist.
 - The existing Windows build remains separate and unchanged.
 
 This is an early desktop-shell prototype, **not yet a complete installable ApplecY distribution or ISO**.
