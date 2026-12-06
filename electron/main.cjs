@@ -47,7 +47,7 @@ function startLocalServer() {
       }
 
       if (pathname === '/') pathname = '/index.html';
-      const target = path.resolve(APP_ROOT, `. ${pathname}`.replace(/^\. /, '.'));
+      const target = path.resolve(APP_ROOT, `.${pathname}`);
       const relative = path.relative(APP_ROOT, target);
 
       if (relative.startsWith('..') || path.isAbsolute(relative)) {
