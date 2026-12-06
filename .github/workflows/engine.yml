@@ -12,16 +12,16 @@ jobs:
           node-version: 20
       - name: Engine from npm
         run: |
-          mkdir -p t engine/xash3d-fwgs engine/cs16-client
+          mkdir -p t engine/xash3d-fwgs
           cd t && npm init -y >/dev/null && npm i xash3d-fwgs && cd ..
           cp -r t/node_modules/xash3d-fwgs/dist/. engine/xash3d-fwgs/
           rm -rf t
-      - name: CS client from source
+      - name: CS client files from CDN
         run: |
-          git clone --recurse-submodules https://github.com/yohimik/webxash3d-fwgs.git src
-          cd src/packages/cs16-client
-          npm run build
-          cp -r dist/. $GITHUB_WORKSPACE/engine/cs16-client/
+          mkdir -p engine/cs16-client/cl_dll engine/cs16-client/dlls
+          get() { for v in 0.1.2 0.1.1 0.1.0; do for h in https://cdn.jsdelivr.net/npm https://unpkg.com; do curl -fsSL "$h/cs16-client@$v/dist/$1" -o "engine/cs16-client/$1" && return 0; done; done; return 1; }
+          for f in cl_dll/client_emscripten_wasm32.wasm cl_dll/menu_emscripten_wasm32.wasm dlls/cs_emscripten_wasm32.so; do get "$f" || exit 1; done
+          ls -lR engine/cs16-client
       - name: Commit
         run: |
           git config user.name github-actions
