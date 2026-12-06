@@ -1,0 +1,3 @@
+#!/bin/sh
+# Start the ApplecY shell as the primary desktop surface.
+exec env APPLECY_KIOSK=1 applecy
