@@ -2,13 +2,14 @@
   "name": "applecy-desktop",
   "version": "1.0.0",
   "private": true,
-  "description": "ApplecY Desktop — Windows desktop shell for the ApplecY retro computer environment",
+  "description": "ApplecY Desktop — cross-platform desktop shell and Linux desktop environment prototype",
   "main": "electron/main.cjs",
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --win nsis portable --publish never",
     "dist:installer": "electron-builder --win nsis --publish never",
-    "dist:portable": "electron-builder --win portable --publish never"
+    "dist:portable": "electron-builder --win portable --publish never",
+    "dist:linux": "electron-builder --linux deb AppImage --publish never"
   },
   "devDependencies": {
     "electron": "^40.0.0",
@@ -56,6 +57,43 @@
     },
     "portable": {
       "artifactName": "ApplecY-${version}-Portable-${arch}.${ext}"
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "category": "System",
+      "executableName": "applecy",
+      "artifactName": "ApplecY-${version}-${arch}.${ext}",
+      "desktop": {
+        "Name": "ApplecY",
+        "Comment": "ApplecY Desktop Environment",
+        "Categories": "System;Utility;",
+        "Terminal": false,
+        "StartupWMClass": "ApplecY"
+      },
+      "deb": {
+        "depends": [
+          "labwc",
+          "dbus-user-session",
+          "network-manager",
+          "pipewire",
+          "wireplumber",
+          "policykit-1",
+          "xwayland"
+        ]
+      }
     }
   }
 }
