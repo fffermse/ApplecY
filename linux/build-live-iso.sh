@@ -36,6 +36,27 @@ rmdir /usr/local/share/applecy 2>/dev/null || true
 HOOK
 chmod 0755 config/hooks/normal/9999-install-applecy.hook.chroot
 
+# live-build's syslinux stage expects BIOS boot files in /root/isolinux.
+# Debian packages install them under /usr/lib, so stage explicit copies
+# in the chroot before the binary bootloader stage starts.
+cat > config/hooks/normal/9998-prepare-syslinux.hook.chroot <<'HOOK'
+#!/bin/sh
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+apt-get install -y isolinux syslinux-common
+ISOLINUX_BIN="$(find /usr/lib -type f -name isolinux.bin -print -quit)"
+VESAMENU="$(find /usr/lib -type f -name vesamenu.c32 -print -quit)"
+if [ -z "$ISOLINUX_BIN" ] || [ -z "$VESAMENU" ]; then
+  echo "Could not locate isolinux.bin or vesamenu.c32 in the Debian chroot." >&2
+  find /usr/lib -type f \( -name 'isolinux.bin' -o -name 'vesamenu.c32' \) -print >&2
+  exit 1
+fi
+mkdir -p /root/isolinux
+cp "$ISOLINUX_BIN" /root/isolinux/isolinux.bin
+cp "$VESAMENU" /root/isolinux/vesamenu.c32
+HOOK
+chmod 0755 config/hooks/normal/9998-prepare-syslinux.hook.chroot
+
 cp linux/iso/package-lists/applecy.list.chroot config/package-lists/
 cp -a linux/iso/includes.chroot/. config/includes.chroot/
 
