@@ -21,15 +21,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 180
     steps:
-      - name: Install build tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            ca-certificates curl git xz-utils binutils gnupg \
-            live-build debootstrap xorriso squashfs-tools \
-            grub-pc-bin grub-efi-amd64-bin mtools dosfstools \
-            isolinux syslinux-common debian-archive-keyring
-
       - name: Checkout source
         uses: actions/checkout@v4
 
@@ -44,8 +35,26 @@ jobs:
       - name: Build ApplecY Debian package
         run: npm run dist:linux
 
-      - name: Build Debian 13 Live ISO
-        run: bash ./linux/build-live-iso.sh
+      # live-build must be Debian 13's (20250505+), not Ubuntu 24.04's 3.0~a57 from 2012:
+      # that one symlinks its syslinux theme to Syslinux 4.x paths which do not exist
+      # in a trixie chroot (lb_binary_syslinux: "cp: cannot stat '/root/isolinux/isolinux.bin'").
+      - name: Build Debian 13 Live ISO (inside a debian:trixie container)
+        run: |
+          docker run --rm --privileged \
+            -v "$PWD":/work -w /work \
+            debian:trixie \
+            bash -euxo pipefail -c '
+              export DEBIAN_FRONTEND=noninteractive
+              apt-get update
+              apt-get install -y --no-install-recommends \
+                ca-certificates curl git gnupg xz-utils binutils cpio \
+                live-build debootstrap debian-archive-keyring \
+                xorriso squashfs-tools mtools dosfstools \
+                syslinux syslinux-common isolinux \
+                grub-pc-bin grub-efi-amd64-bin grub-common
+              lb --version
+              bash ./linux/build-live-iso.sh
+            '
 
       - name: Upload ApplecY OS ISO
         uses: actions/upload-artifact@v4
