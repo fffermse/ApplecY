@@ -19,15 +19,12 @@ permissions:
 jobs:
   build-live-iso:
     runs-on: ubuntu-24.04
-    container:
-      image: debian:trixie
-      options: --user root
     timeout-minutes: 180
     steps:
       - name: Install build tools
         run: |
-          apt-get update
-          apt-get install -y --no-install-recommends \
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
             ca-certificates curl git xz-utils binutils \
             live-build debootstrap xorriso squashfs-tools \
             grub-pc-bin grub-efi-amd64-bin mtools dosfstools \
