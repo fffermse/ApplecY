@@ -86,6 +86,7 @@
       "deb": {
         "depends": [
           "labwc",
+          "labwc",
           "dbus-user-session",
           "network-manager",
           "pipewire",
