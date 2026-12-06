@@ -6,7 +6,7 @@ cd "$ROOT_DIR"
 
 if [[ "${EUID}" -ne 0 ]]; then
   echo "This script needs root because live-build creates a Debian chroot."
-  exec sudo -E "$0" "$@"
+  exec sudo -E bash "$0" "$@"
 fi
 
 shopt -s nullglob
