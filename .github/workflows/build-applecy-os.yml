@@ -28,7 +28,7 @@ jobs:
             ca-certificates curl git xz-utils binutils \
             live-build debootstrap xorriso squashfs-tools \
             grub-pc-bin grub-efi-amd64-bin mtools dosfstools \
-            isolinux syslinux-common
+            isolinux syslinux-common debian-archive-keyring
 
       - name: Checkout source
         uses: actions/checkout@v4
