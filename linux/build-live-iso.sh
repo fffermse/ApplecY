@@ -17,11 +17,26 @@ if [[ "${#DEB_PACKAGES[@]}" -eq 0 ]]; then
 fi
 
 rm -rf config chroot binary cache
-mkdir -p config/packages.chroot config/package-lists
-mkdir -p config/includes.chroot
+mkdir -p config/package-lists config/includes.chroot
+mkdir -p config/includes.chroot/usr/local/share/applecy
+mkdir -p config/hooks/normal
 
-# live-build requires local package filenames to end in _<architecture>.deb.
-cp "${DEB_PACKAGES[0]}" config/packages.chroot/applecy-desktop_amd64.deb
+# Install ApplecY from a local .deb after the Debian chroot has its signed
+# repositories configured. Putting it in packages.chroot makes live-build
+# generate a temporary local signing key inside the chroot (requires gpg
+# before the package-install stage), which minimal Debian bootstrap lacks.
+cp "${DEB_PACKAGES[0]}" config/includes.chroot/usr/local/share/applecy/applecy-desktop.deb
+cat > config/hooks/normal/9999-install-applecy.hook.chroot <<'HOOK'
+#!/bin/sh
+set -eu
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y /usr/local/share/applecy/applecy-desktop.deb
+rm -f /usr/local/share/applecy/applecy-desktop.deb
+rmdir /usr/local/share/applecy 2>/dev/null || true
+HOOK
+chmod 0755 config/hooks/normal/9999-install-applecy.hook.chroot
+
 cp linux/iso/package-lists/applecy.list.chroot config/package-lists/
 cp -a linux/iso/includes.chroot/. config/includes.chroot/
 
