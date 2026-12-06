@@ -5,6 +5,8 @@ systemd-sysv
 lightdm
 lightdm-gtk-greeter
 labwc
+xserver-xorg
+xserver-xorg-video-all
 xwayland
 dbus-user-session
 network-manager
@@ -18,7 +20,7 @@ wireplumber
 alsa-utils
 bluez
 blueman
-policykit-1
+polkitd
 sudo
 curl
 ca-certificates
