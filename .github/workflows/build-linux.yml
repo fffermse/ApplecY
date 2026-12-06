@@ -1,0 +1,44 @@
+name: Build ApplecY for Linux
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'engine/**'
+      - 'electron/**'
+      - 'package.json'
+      - 'linux/**'
+      - '.github/workflows/build-linux.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Build Linux packages
+        run: npm run dist:linux
+
+      - name: Upload Linux packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: ApplecY-Linux-Packages
+          path: |
+            release/*.deb
+            release/*.AppImage
+          if-no-files-found: error
+          retention-days: 30
