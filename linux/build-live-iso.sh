@@ -54,6 +54,7 @@ lb config \
   --security false \
   --architectures amd64 \
   --linux-packages none \
+  --initsystem systemd \
   --archive-areas "main contrib non-free-firmware" \
   --binary-images iso-hybrid \
   --debian-installer none \
@@ -63,6 +64,16 @@ lb config \
   --iso-publisher "ApplecY Project" \
   --iso-volume "APPLECY_OS" \
   --bootappend-live "boot=live components username=applecy hostname=applecy locales=ru_RU.UTF-8 keyboard-layouts=us,ru"
+
+# Force the systemd backend: Ubuntu's live-build package can generate a
+# sysvinit package list even when the target Debian system uses systemd.
+LIVE_PACKAGE_LIST="config/package-lists/live.list.chroot"
+if [[ -f "$LIVE_PACKAGE_LIST" ]]; then
+  sed -i 's/^live-config-sysvinit$/live-config-systemd/' "$LIVE_PACKAGE_LIST"
+  if ! grep -qx "live-config-systemd" "$LIVE_PACKAGE_LIST"; then
+    printf '\nlive-config-systemd\n' >> "$LIVE_PACKAGE_LIST"
+  fi
+fi
 
 lb build
 
