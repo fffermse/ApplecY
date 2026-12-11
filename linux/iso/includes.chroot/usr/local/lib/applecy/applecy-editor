@@ -1,0 +1,142 @@
+#!/usr/bin/python3
+import sys
+
+from applecy_ui import button, label, tr, window
+from gi.repository import Gio, GLib, Gtk
+
+SIZE_LIMIT = 16 * 1024 * 1024
+
+
+class Editor:
+    def __init__(self, application, source=None):
+        self.target = None
+        self.etag = None
+        self.bom = b""
+        self.title = tr("Заметки ApplecY", "ApplecY Notes")
+        self.window, self.content = window(self.title, "editor", 680, 480, application)
+        self.window.connect("delete-event", lambda *_args: not self.can_discard())
+        toolbar = Gtk.Box(spacing=8)
+        toolbar.add(button(tr("Открыть", "Open"), self.choose_source))
+        toolbar.add(button(tr("Сохранить как…", "Save as…"), lambda _button: self.save(as_new=True)))
+        toolbar.pack_end(button(tr("Сохранить", "Save"), lambda _button: self.save(), True), False, False, 0)
+        self.content.pack_start(toolbar, False, False, 0)
+
+        self.text = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, monospace=True,
+                                 left_margin=11, right_margin=11, top_margin=9, bottom_margin=9)
+        self.buffer = self.text.get_buffer()
+        self.buffer.connect("modified-changed", lambda _buffer: self.update_title())
+        scroll = Gtk.ScrolledWindow()
+        scroll.get_style_context().add_class("applecy-list")
+        scroll.add(self.text)
+        self.content.pack_start(scroll, True, True, 0)
+        self.status = label(subtitle=True)
+        self.content.pack_start(self.status, False, False, 0)
+        if source:
+            self.read(source)
+        else:
+            self.update_title()
+        self.window.show_all()
+
+    def update_title(self):
+        title = self.target.get_basename() if self.target else tr("Без имени", "Untitled")
+        marker = " •" if self.buffer.get_modified() else ""
+        self.window.set_title(f"{title}{marker} — {self.title}")
+
+    def can_discard(self):
+        if not self.buffer.get_modified():
+            return True
+        confirm = Gtk.MessageDialog(
+            transient_for=self.window, modal=True,
+            message_type=Gtk.MessageType.QUESTION, buttons=Gtk.ButtonsType.NONE,
+            text=tr("Сохранить изменения?", "Save your changes?")
+        )
+        confirm.add_button(tr("Отмена", "Cancel"), Gtk.ResponseType.CANCEL)
+        confirm.add_button(tr("Не сохранять", "Discard"), Gtk.ResponseType.REJECT)
+        confirm.add_button(tr("Сохранить", "Save"), Gtk.ResponseType.ACCEPT)
+        confirm.set_default_response(Gtk.ResponseType.CANCEL)
+        answer = confirm.run()
+        confirm.destroy()
+        return answer == Gtk.ResponseType.REJECT or (answer == Gtk.ResponseType.ACCEPT and self.save())
+
+    def read(self, source):
+        try:
+            stream = source.read(None)
+            try:
+                contents = bytearray()
+                while len(contents) <= SIZE_LIMIT:
+                    chunk = stream.read_bytes(min(65536, SIZE_LIMIT + 1 - len(contents)), None).get_data()
+                    if not chunk:
+                        break
+                    contents.extend(chunk)
+            finally:
+                stream.close(None)
+            if len(contents) > SIZE_LIMIT:
+                self.status.set_text(tr("Файл слишком большой для редактора.", "This file is too large for Notes."))
+                return
+            text = contents.decode("utf-8-sig")
+            if "\x00" in text:
+                raise ValueError
+            info = source.query_info("etag::value", Gio.FileQueryInfoFlags.NONE, None)
+        except (ValueError, GLib.Error):
+            self.status.set_text(tr("Не удалось открыть текстовый файл UTF-8.", "Could not open this UTF-8 text file."))
+            return
+        self.target = source
+        self.etag = info.get_attribute_string("etag::value")
+        self.bom = b"\xef\xbb\xbf" if contents.startswith(b"\xef\xbb\xbf") else b""
+        self.buffer.set_text(text)
+        self.buffer.set_modified(False)
+        self.update_title()
+        self.status.set_text("")
+
+    def choose(self, saving):
+        chooser = Gtk.FileChooserNative.new(
+            tr("Сохранить заметку", "Save note") if saving else tr("Открыть файл", "Open file"),
+            self.window, Gtk.FileChooserAction.SAVE if saving else Gtk.FileChooserAction.OPEN,
+            tr("Сохранить", "Save") if saving else tr("Открыть", "Open"),
+            tr("Отмена", "Cancel")
+        )
+        if saving:
+            chooser.set_do_overwrite_confirmation(True)
+            chooser.set_current_name(self.target.get_basename() if self.target else tr("Заметка.txt", "Note.txt"))
+        item = chooser.get_file() if chooser.run() == Gtk.ResponseType.ACCEPT else None
+        chooser.destroy()
+        return item
+
+    def choose_source(self, _button):
+        if self.can_discard():
+            target = self.choose(saving=False)
+            if target:
+                self.read(target)
+
+    def save(self, as_new=False):
+        target = self.choose(saving=True) if as_new or self.target is None else self.target
+        if target is None:
+            return False
+        start, end = self.buffer.get_bounds()
+        contents = self.bom + self.buffer.get_text(start, end, True).encode("utf-8")
+        try:
+            _success, etag = target.replace_contents(
+                contents, self.etag if self.target and target.equal(self.target) else None,
+                False, Gio.FileCreateFlags.NONE, None
+            )
+        except GLib.Error:
+            self.status.set_text(tr("Не удалось сохранить файл. Можно выбрать другое имя.",
+                                    "Could not save this file. You can choose a different name."))
+            return False
+        self.target = target
+        self.etag = etag
+        self.buffer.set_modified(False)
+        self.update_title()
+        self.status.set_text(tr("Сохранено.", "Saved."))
+        return True
+
+
+def open_locations(application, locations, _count, _hint):
+    for location in locations:
+        Editor(application, location)
+
+
+application = Gtk.Application(application_id="org.applecy.Notes", flags=Gio.ApplicationFlags.HANDLES_OPEN)
+application.connect("activate", lambda app: Editor(app))
+application.connect("open", open_locations)
+sys.exit(application.run(sys.argv))

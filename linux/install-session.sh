@@ -6,7 +6,7 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
-for command_name in labwc dbus-run-session dbus-update-activation-environment waybar wofi swaybg mako foot mousepad lxpolkit pavucontrol blueman-manager wdisplays pw-play notify-send; do
+for command_name in labwc dbus-run-session dbus-update-activation-environment waybar wofi swaybg mako foot lxpolkit pavucontrol blueman-manager wdisplays pw-play notify-send; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
     echo "Missing required command: $command_name. See linux/README.md." >&2
     exit 1

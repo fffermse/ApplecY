@@ -44,6 +44,7 @@ class NetworkPane(Gtk.Box):
         self.timer = None
         self.status = label()
         self.notice = label(subtitle=True)
+        self.notice.set_no_show_all(True)
         self.pack_start(self.status, False, False, 0)
         self.pack_start(self.notice, False, False, 0)
         actions = Gtk.Box(spacing=8)
@@ -56,6 +57,11 @@ class NetworkPane(Gtk.Box):
         self.pack_start(actions, False, False, 0)
 
         self.networks = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, activate_on_single_click=False)
+        self.placeholder = Gtk.Label(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, wrap=True,
+                                     justify=Gtk.Justification.CENTER, margin=12)
+        self.placeholder.get_style_context().add_class("applecy-muted")
+        self.networks.set_placeholder(self.placeholder)
+        self.placeholder.show()
         self.networks.connect("row-selected", self.selection_changed)
         self.networks.connect("row-activated", lambda _list, _row: self.connect_selected())
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=180)
@@ -143,16 +149,18 @@ class NetworkPane(Gtk.Box):
             message = self.tr("Активного подключения пока нет.", "There is no active connection.")
         self.status.set_text(message)
 
+        notice = self.error
         if self.busy and self.activation:
-            self.notice.set_text(self.tr("Подключаюсь к сети…", "Connecting to the network…"))
-        elif self.error:
-            self.notice.set_text(self.error)
-        elif not choices:
-            self.notice.set_text(self.tr("Адаптер Wi-Fi не найден.", "No Wi-Fi adapter was found."))
+            notice = self.tr("Подключаюсь к сети…", "Connecting to the network…")
+        self.notice.set_text(notice)
+        self.notice.set_visible(bool(notice))
+        if not choices:
+            empty = self.tr("Адаптер Wi-Fi не найден.", "No Wi-Fi adapter was found.")
         elif not enabled:
-            self.notice.set_text(self.tr("Wi-Fi выключен.", "Wi-Fi is off."))
+            empty = self.tr("Wi-Fi выключен.", "Wi-Fi is off.")
         else:
-            self.notice.set_text("")
+            empty = self.tr("Нет доступных сетей Wi-Fi.", "No Wi-Fi networks are available.")
+        self.placeholder.set_text(empty)
 
         points = {}
         if enabled:

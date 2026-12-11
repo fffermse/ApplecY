@@ -33,8 +33,8 @@
   },
   "custom/editor": {
     "format": " ",
-    "tooltip-format": "Mousepad",
-    "on-click": "mousepad"
+    "tooltip-format": "ApplecY Notes",
+    "on-click": "/usr/local/lib/applecy/applecy-editor"
   },
   "wlr/taskbar": {
     "format": "{icon} {name}",

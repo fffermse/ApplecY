@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ApplecY Notes
+Name[ru]=Заметки ApplecY
+Exec=/usr/local/lib/applecy/applecy-editor %u
+Icon=/usr/share/applecy/icons/editor.png
+Categories=Utility;TextEditor;
+MimeType=text/plain;text/markdown;
+Terminal=false
+StartupWMClass=org.applecy.Notes

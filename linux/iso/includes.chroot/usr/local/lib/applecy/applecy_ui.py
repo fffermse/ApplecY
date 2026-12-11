@@ -28,25 +28,16 @@ def label(text="", subtitle=False):
     return widget
 
 
-def heading(title, icon):
-    grid = Gtk.Grid(column_homogeneous=True)
-    grid.attach(image(icon, 44), 0, 0, 1, 1)
-    grid.get_child_at(0, 0).set_halign(Gtk.Align.START)
-    title_label = Gtk.Label(label=title, wrap=True, justify=Gtk.Justification.CENTER)
-    title_label.get_style_context().add_class("applecy-heading")
-    grid.attach(title_label, 1, 0, 2, 1)
-    grid.attach(Gtk.Box(), 3, 0, 1, 1)
-    return grid
-
-
-def window(title, icon, width, height):
-    view = Gtk.Window(title=title)
+def window(title, icon, width, height, application):
+    view = Gtk.ApplicationWindow(application=application, title=title)
     view.set_icon_from_file(str(ICONS / f"{icon}.png"))
+    header = Gtk.HeaderBar(title=title, show_close_button=True, decoration_layout=":minimize,maximize,close")
+    header.pack_start(image(icon, 22))
+    view.set_titlebar(header)
+    view.connect("notify::title", lambda source, _change: header.set_title(source.get_title()))
     view.set_default_size(width, height)
     view.get_style_context().add_class("applecy-window")
-    view.connect("destroy", Gtk.main_quit)
     content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=18)
-    content.pack_start(heading(title, icon), False, False, 0)
     view.add(content)
     return view, content
 

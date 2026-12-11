@@ -164,6 +164,19 @@ def settings(ctx):
         symbol(ctx)
 
 
+def window(ctx):
+    polygon(ctx, [(64, 15), (103, 37), (103, 81), (64, 108), (25, 81), (25, 37)])
+    gradient(ctx, 15, 108, (0, "#e5faff"), (0.46, "#76d7f0"), (1, "#346ba9"))
+    ctx.fill_preserve()
+    outline(ctx, "#19466b", 5)
+    polygon(ctx, [(64, 27), (91, 43), (64, 60), (37, 43)])
+    solid(ctx, "#efffff")
+    ctx.fill()
+    polygon(ctx, [(64, 62), (91, 45), (91, 75), (64, 94)])
+    gradient(ctx, 45, 94, (0, "#c8f89d"), (1, "#5caa64"))
+    ctx.fill()
+
+
 def network(ctx):
     glass_tile(ctx, "#d5fbff", "#64c4ed", "#2565a4")
     for radius in (36, 24, 12):
@@ -219,6 +232,7 @@ for name, draw in {
     "files": files,
     "computer": computer,
     "settings": settings,
+    "window": window,
     "network": network,
     "terminal": terminal,
     "editor": editor,

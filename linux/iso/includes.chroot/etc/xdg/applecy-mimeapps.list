@@ -1,2 +1,4 @@
 [Default Applications]
 inode/directory=org.applecy.Files.desktop;
+text/plain=org.applecy.Notes.desktop;
+text/markdown=org.applecy.Notes.desktop;

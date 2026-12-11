@@ -7,3 +7,4 @@ Icon=/usr/share/applecy/icons/files.png
 Categories=System;FileTools;FileManager;
 MimeType=inode/directory;
 Terminal=false
+StartupWMClass=org.applecy.Files

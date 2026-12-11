@@ -22,7 +22,7 @@ fun fit_to_screen ()
                            center_y - image.GetHeight() / 2, 0);
     for (i = 0; i < 3; i++)
         dots[i].SetPosition(center_x + (i - 1) * 20 - progress_dot.GetWidth() / 2,
-                            center_y + 140 * scale, 1);
+                            center_y + 100 * scale, 1);
 }
 
 fit_to_screen();
@@ -46,9 +46,9 @@ fun show_prompt (message, value)
     prompt.SetImage(prompt_image);
     entry.SetImage(entry_image);
     prompt.SetPosition(center_x - prompt_image.GetWidth() / 2,
-                       center_y + 168 * scale, 2);
+                       center_y + 137 * scale, 2);
     entry.SetPosition(center_x - entry_image.GetWidth() / 2,
-                      center_y + 168 * scale + prompt_image.GetHeight() + 8, 2);
+                      center_y + 137 * scale + prompt_image.GetHeight() + 8, 2);
     prompt.SetOpacity(1);
     entry.SetOpacity(1);
 }

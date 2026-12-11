@@ -38,7 +38,7 @@ Install the native desktop dependencies on a system with a display manager that 
 sudo apt install labwc xwayland dbus-user-session libglib2.0-bin waybar wofi swaybg \
   python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 gir1.2-nm-1.0 \
   mako-notifier lxpolkit network-manager blueman wdisplays \
-  foot mousepad pavucontrol pipewire-audio pipewire-bin wireplumber libnotify-bin \
+  foot pavucontrol pipewire-audio pipewire-bin wireplumber libnotify-bin \
   udisks2 gvfs gvfs-backends adwaita-icon-theme fonts-noto-core fonts-dejavu-core fonts-font-awesome
 sudo ./linux/install-session.sh
 ```

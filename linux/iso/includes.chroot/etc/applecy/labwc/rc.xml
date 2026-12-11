@@ -2,6 +2,7 @@
 <labwc_config>
   <theme>
     <name>ApplecY</name>
+    <fallbackAppIcon>/usr/share/applecy/icons/window.png</fallbackAppIcon>
     <cornerRadius>10</cornerRadius>
     <titlebar>
       <layout>icon:iconify,max,close</layout>

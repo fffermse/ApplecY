@@ -16,7 +16,7 @@ ATTRIBUTES = "standard::name,standard::display-name,standard::type,standard::ico
 
 
 class Files:
-    def __init__(self, initial):
+    def __init__(self, initial, application):
         self.home = Gio.File.new_for_path(GLib.get_home_dir())
         self.root = Gio.File.new_for_path("/")
         self.location = initial
@@ -26,7 +26,7 @@ class Files:
         self.copy_source = None
         self.copy_in_progress = False
         self.volume_monitor = Gio.VolumeMonitor.get()
-        self.window, self.content = window(tr("Файлы ApplecY", "ApplecY Files"), "files", 800, 530)
+        self.window, self.content = window(tr("Файлы ApplecY", "ApplecY Files"), "files", 800, 530, application)
         self.window.connect("key-press-event", self.shortcuts)
 
         toolbar = Gtk.Box(spacing=6)
@@ -43,7 +43,8 @@ class Files:
         self.content.pack_start(toolbar, False, False, 0)
 
         pane = Gtk.Box(spacing=12)
-        sidebar_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_width=155)
+        sidebar_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sidebar_scroll.set_size_request(155, -1)
         self.sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
         self.sidebar.get_style_context().add_class("applecy-file-sidebar")
         sidebar_scroll.add(self.sidebar)
@@ -51,7 +52,7 @@ class Files:
 
         self.scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
         self.scroll.get_style_context().add_class("applecy-list")
-        self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE)
+        self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, activate_on_single_click=False)
         self.list.connect("row-activated", self.open_row)
         self.list.connect("row-selected", self.selection_changed)
         self.scroll.add(self.list)
@@ -329,6 +330,12 @@ class Files:
                 self.browse(self.location, remember=False)
 
 
-initial = Gio.File.new_for_commandline_arg(sys.argv[1]) if len(sys.argv) > 1 else Gio.File.new_for_path(GLib.get_home_dir())
-Files(initial)
-Gtk.main()
+def open_locations(application, locations, _count, _hint):
+    for location in locations:
+        Files(location, application)
+
+
+application = Gtk.Application(application_id="org.applecy.Files", flags=Gio.ApplicationFlags.HANDLES_OPEN)
+application.connect("activate", lambda app: Files(Gio.File.new_for_path(GLib.get_home_dir()), app))
+application.connect("open", open_locations)
+sys.exit(application.run(sys.argv))
