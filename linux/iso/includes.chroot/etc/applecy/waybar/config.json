@@ -6,25 +6,38 @@
   "margin-bottom": 7,
   "margin-left": 9,
   "margin-right": 9,
-  "modules-left": ["custom/brand", "custom/files", "custom/terminal", "custom/editor", "wlr/taskbar"],
-  "modules-right": ["tray", "pulseaudio", "battery", "custom/settings", "custom/power", "clock"],
+  "modules-left": [
+    "custom/brand",
+    "custom/files",
+    "custom/terminal",
+    "custom/editor",
+    "wlr/taskbar"
+  ],
+  "modules-right": [
+    "tray",
+    "pulseaudio",
+    "battery",
+    "custom/settings",
+    "custom/power",
+    "clock"
+  ],
   "custom/brand": {
-    "format": "◆  ApplecY",
+    "format": "ApplecY",
     "tooltip-format": "Super+D",
     "on-click": "/usr/local/lib/applecy/control applications"
   },
   "custom/files": {
-    "format": "",
+    "format": " ",
     "tooltip-format": "PCManFM · Super+E",
     "on-click": "pcmanfm"
   },
   "custom/terminal": {
-    "format": "",
+    "format": " ",
     "tooltip-format": "Foot · Super+Enter",
     "on-click": "foot --config=/etc/applecy/foot/foot.ini"
   },
   "custom/editor": {
-    "format": "",
+    "format": " ",
     "tooltip-format": "Mousepad",
     "on-click": "mousepad"
   },
@@ -35,25 +48,37 @@
     "on-click": "minimize-raise",
     "all-outputs": false
   },
-  "tray": { "spacing": 10 },
+  "tray": {
+    "spacing": 10
+  },
   "pulseaudio": {
     "format": "{icon}  {volume}%",
     "format-muted": "  —",
-    "format-icons": { "default": ["", "", ""] },
+    "format-icons": {
+      "default": [
+        "",
+        "",
+        ""
+      ]
+    },
     "on-click": "pavucontrol"
   },
   "battery": {
     "format": "  {capacity}%",
     "format-charging": "  {capacity}%",
-    "states": { "low": 15 }
+    "states": {
+      "low": 15
+    }
   },
   "custom/settings": {
-    "format": "",
-    "on-click": "/usr/local/lib/applecy/control settings"
+    "format": " ",
+    "on-click": "/usr/local/lib/applecy/control settings",
+    "tooltip-format": "Settings"
   },
   "custom/power": {
-    "format": "",
-    "on-click": "/usr/local/lib/applecy/control power"
+    "format": " ",
+    "on-click": "/usr/local/lib/applecy/control power",
+    "tooltip-format": "Power"
   },
   "clock": {
     "format": "{:%H:%M}",

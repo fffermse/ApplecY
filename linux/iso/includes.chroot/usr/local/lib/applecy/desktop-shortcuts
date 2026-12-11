@@ -3,17 +3,19 @@ import os
 
 import gi
 
+gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Gtk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
-from gi.repository import Gio, Gtk, GtkLayerShell
+from gi.repository import GdkPixbuf, Gio, Gtk, GtkLayerShell
 
 locale = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG", "")
 russian = locale.startswith("ru")
 
 shortcuts = [
-    ("Домой" if russian else "Home", "user-home", ["pcmanfm", os.path.expanduser("~")]),
+    ("ApplecY", "mark", ["/usr/local/lib/applecy/control", "applications"]),
+    ("Домой" if russian else "Home", "home", ["pcmanfm", os.path.expanduser("~")]),
     ("Компьютер" if russian else "Computer", "computer", ["pcmanfm", "computer:///"]),
-    ("Настройки" if russian else "Settings", "preferences-system", ["/usr/local/lib/applecy/control", "settings"]),
+    ("Настройки" if russian else "Settings", "settings", ["/usr/local/lib/applecy/control", "settings"]),
 ]
 
 window = Gtk.Window()
@@ -42,12 +44,12 @@ def launch(_button, command):
 
 for title, icon, command in shortcuts:
     button = Gtk.Button()
-    button.set_tooltip_text(title)
     button.connect("clicked", launch, command)
 
     group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-    image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.DIALOG)
-    image.set_pixel_size(42)
+    path = f"/usr/share/applecy/icons/{icon}.png"
+    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 48, 48, True)
+    image = Gtk.Image.new_from_pixbuf(pixbuf)
     group.add(image)
     group.add(Gtk.Label(label=title))
     button.add(group)

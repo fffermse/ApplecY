@@ -38,3 +38,7 @@ sudo ./linux/install-session.sh
 ```
 
 Select **ApplecY** from the display manager at the next login. To add the former desktop interface to the launcher, install the optional ApplecY Debian package built above, or use `npm run dist:linux` to build both the package and an AppImage.
+
+## ApplecY artwork
+
+The original logo and desktop icons are stored in `linux/iso/includes.chroot/usr/share/applecy/icons/`. To redraw or export them from source, install `python3-cairo` and run `/usr/bin/python3 linux/graphics/generate-icons.py`.
