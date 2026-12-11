@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=ApplecY Settings
+Name[ru]=Настройки ApplecY
+Exec=/usr/local/lib/applecy/preferences
+Icon=/usr/share/applecy/icons/settings.png
+Categories=Settings;DesktopSettings;
+Terminal=false

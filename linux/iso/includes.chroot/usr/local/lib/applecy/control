@@ -10,11 +10,6 @@ menu() {
 case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
   ru*)
     apps='Приложения'
-    settings='Настройки'
-    network='Сеть'
-    sound='Звук'
-    bluetooth='Bluetooth'
-    display='Дисплей'
     power='Питание'
     logout='Выйти из сеанса'
     reboot='Перезагрузить'
@@ -25,11 +20,6 @@ case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
     ;;
   *)
     apps='Applications'
-    settings='Settings'
-    network='Network'
-    sound='Sound'
-    bluetooth='Bluetooth'
-    display='Display'
     power='Power'
     logout='Log out'
     reboot='Restart'
@@ -45,13 +35,7 @@ case "${1:-}" in
     exec wofi --conf "$config/config" --style "$config/style.css" --show drun --prompt "$apps" --allow-images
     ;;
   settings)
-    choice=$(printf '%s\n' "$network" "$sound" "$bluetooth" "$display" | menu "$settings" 240) || exit 0
-    case "$choice" in
-      "$network") exec nm-connection-editor ;;
-      "$sound") exec pavucontrol ;;
-      "$bluetooth") exec blueman-manager ;;
-      "$display") exec wdisplays ;;
-    esac
+    exec /usr/local/lib/applecy/preferences
     ;;
   power)
     choice=$(printf '%s\n' "$logout" "$reboot" "$shutdown" | menu "$power" 200) || exit 0

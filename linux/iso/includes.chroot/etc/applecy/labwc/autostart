@@ -1,8 +1,9 @@
 #!/bin/sh
 
-swaybg -i /usr/share/backgrounds/applecy/aero-lagoon.jpg -m fill -c '#60b8df' &
+/usr/local/lib/applecy/preferences --session &
 /usr/local/lib/applecy/desktop-shortcuts &
 mako --config /etc/applecy/mako/config &
 lxqt-policykit-agent &
 nm-applet --indicator &
 waybar -c /etc/applecy/waybar/config.json -s /etc/applecy/waybar/style.css &
+/usr/local/lib/applecy/preferences --welcome &

@@ -55,6 +55,11 @@ set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y /usr/local/share/applecy/applecy-desktop.deb
+rm -f /etc/os-release
+install -m 0644 /etc/applecy/os-release /etc/os-release
+chmod 0440 /etc/sudoers.d/applecy-setup
+chown root:root /etc/sudoers.d/applecy-setup /usr/local/lib/applecy/register-account
+visudo -c -f /etc/sudoers.d/applecy-setup
 rm -f /usr/local/share/applecy/applecy-desktop.deb
 rmdir /usr/local/share/applecy 2>/dev/null || true
 HOOK
@@ -62,6 +67,8 @@ chmod 0755 config/hooks/normal/9999-install-applecy.hook.chroot
 
 cp linux/iso/package-lists/applecy.list.chroot config/package-lists/
 cp -a linux/iso/includes.chroot/. config/includes.chroot/
+cp -a linux/iso/bootloaders config/bootloaders
+chown -R 0:0 config/includes.chroot
 
 chmod 0755 config/includes.chroot/etc/applecy/labwc/autostart
 chmod 0755 config/includes.chroot/usr/local/lib/applecy/applecy-session
@@ -85,7 +92,7 @@ lb config \
   --iso-application "ApplecY OS" \
   --iso-publisher "ApplecY Project" \
   --iso-volume "APPLECY_OS" \
-  --bootappend-live "boot=live components username=applecy hostname=applecy locales=ru_RU.UTF-8 keyboard-layouts=us,ru"
+  --bootappend-live "boot=live components persistence quiet live-config.noroot live-config.noautologin username=applecy user-fullname=ApplecY hostname=applecy locales=ru_RU.UTF-8 keyboard-layouts=us,ru"
 
 lb build
 

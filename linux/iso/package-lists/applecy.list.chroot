@@ -19,6 +19,7 @@ network-manager-gnome
 wpasupplicant
 pipewire
 pipewire-audio
+pipewire-bin
 pipewire-pulse
 pipewire-alsa
 wireplumber

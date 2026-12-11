@@ -6,7 +6,7 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
-for command_name in labwc dbus-run-session dbus-update-activation-environment waybar wofi swaybg mako foot pcmanfm mousepad lxqt-policykit-agent nm-applet nm-connection-editor pavucontrol blueman-manager wdisplays notify-send; do
+for command_name in labwc dbus-run-session dbus-update-activation-environment waybar wofi swaybg mako foot pcmanfm mousepad lxqt-policykit-agent nm-applet nm-connection-editor pavucontrol blueman-manager wdisplays pw-play notify-send; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
     echo "Missing required command: $command_name. See linux/README.md." >&2
     exit 1
@@ -20,9 +20,10 @@ fi
 
 source_dir="$(dirname "$(realpath "$0")")/iso/includes.chroot"
 cd "$source_dir"
-find etc/applecy usr/local/lib/applecy usr/share/wayland-sessions usr/share/themes/ApplecY usr/share/backgrounds/applecy usr/share/applecy/icons -type f |
+find etc/applecy usr/local/lib/applecy usr/share/wayland-sessions usr/share/themes/ApplecY usr/share/backgrounds/applecy usr/share/applecy usr/local/share/applications -type f |
 while IFS= read -r file; do
   case "$file" in
+    usr/local/lib/applecy/register-account) continue ;;
     */autostart|usr/local/lib/applecy/*) mode=0755 ;;
     *) mode=0644 ;;
   esac
