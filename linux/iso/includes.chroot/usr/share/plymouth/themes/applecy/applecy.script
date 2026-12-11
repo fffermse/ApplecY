@@ -1,0 +1,67 @@
+Window.SetBackgroundTopColor(0.020, 0.075, 0.145);
+Window.SetBackgroundBottomColor(0.020, 0.075, 0.145);
+
+art = Image("splash.png");
+background = Sprite();
+prompt = Sprite();
+entry = Sprite();
+progress_dot = Image.Text("•", 0.46, 0.84, 0.96);
+for (i = 0; i < 3; i++)
+    dots[i] = Sprite(progress_dot);
+
+fun fit_to_screen ()
+{
+    global.center_x = Window.GetX() + Window.GetWidth() / 2;
+    global.center_y = Window.GetY() + Window.GetHeight() / 2;
+    global.scale = Window.GetWidth() / art.GetWidth();
+    if (Window.GetHeight() / art.GetHeight() < scale)
+        global.scale = Window.GetHeight() / art.GetHeight();
+    image = art.Scale(Math.Int(art.GetWidth() * scale), Math.Int(art.GetHeight() * scale));
+    background.SetImage(image);
+    background.SetPosition(center_x - image.GetWidth() / 2,
+                           center_y - image.GetHeight() / 2, 0);
+    for (i = 0; i < 3; i++)
+        dots[i].SetPosition(center_x + (i - 1) * 20 - progress_dot.GetWidth() / 2,
+                            center_y + 140 * scale, 1);
+}
+
+fit_to_screen();
+
+fun boot_progress (duration, percent)
+{
+    for (i = 0; i < 3; i++)
+        dots[i].SetOpacity(0.35 + 0.65 * (1 + Math.Cos(duration * 5 - i * 1.5)) / 2);
+}
+
+fun normal ()
+{
+    prompt.SetOpacity(0);
+    entry.SetOpacity(0);
+}
+
+fun show_prompt (message, value)
+{
+    prompt_image = Image.Text(message, 1, 1, 1);
+    entry_image = Image.Text(value, 0.72, 0.91, 1);
+    prompt.SetImage(prompt_image);
+    entry.SetImage(entry_image);
+    prompt.SetPosition(center_x - prompt_image.GetWidth() / 2,
+                       center_y + 168 * scale, 2);
+    entry.SetPosition(center_x - entry_image.GetWidth() / 2,
+                      center_y + 168 * scale + prompt_image.GetHeight() + 8, 2);
+    prompt.SetOpacity(1);
+    entry.SetOpacity(1);
+}
+
+fun password (message, count)
+{
+    value = "";
+    for (i = 0; i < count; i++)
+        value += "•";
+    show_prompt(message, value);
+}
+
+Plymouth.SetBootProgressFunction(boot_progress);
+Plymouth.SetDisplayNormalFunction(normal);
+Plymouth.SetDisplayPasswordFunction(password);
+Plymouth.SetDisplayQuestionFunction(show_prompt);

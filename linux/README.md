@@ -54,3 +54,7 @@ The original chime and ambient track can be rebuilt with `python3 linux/graphics
 ## Upstream components
 
 The Live image is built from Debian 13 (Trixie) packages with Debian Live tooling. The package repository configuration, component copyright notices and licenses ship with the image.
+
+## Boot options
+
+ApplecY boots automatically with its splash screen. To show the recovery menu, press Esc when the bootloader starts. The safe graphics entry displays diagnostic messages and starts with basic graphics settings.

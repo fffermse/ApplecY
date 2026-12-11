@@ -5,6 +5,8 @@ systemd-sysv
 linux-image-amd64
 lightdm
 lightdm-gtk-greeter
+plymouth-themes
+plymouth-label
 labwc
 xserver-xorg
 xserver-xorg-video-all

@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=ApplecY
+Description=ApplecY OS boot splash
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/applecy
+ScriptFile=/usr/share/plymouth/themes/applecy/applecy.script
