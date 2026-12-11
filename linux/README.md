@@ -10,6 +10,7 @@ To keep the account, home folder and settings across boots, use a Live USB with 
 
 ## Using the desktop
 
+- Click a desktop shortcut once to select it, or double-click it to open it. **Enter** opens the selected shortcut. File rows in ApplecY Files use the same behavior.
 - **Super+D** opens the search for installed applications. You can also click ApplecY on the taskbar.
 - **Egle** opens web links and is pinned to the taskbar. It uses WebKitGTK and keeps bookmarks in the user profile. The launcher also includes ApplecY Calculator, Photos, a PDF reader and Notes.
 - **Super+E** opens ApplecY Files. **Ctrl+Alt+T** opens the diagnostic terminal.

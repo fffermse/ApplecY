@@ -34,7 +34,11 @@ def window(title, icon, width, height, application):
     header = Gtk.HeaderBar(title=title, show_close_button=True, decoration_layout=":minimize,maximize,close")
     header.pack_start(image(icon, 22))
     view.set_titlebar(header)
-    view.connect("notify::title", lambda source, _change: header.set_title(source.get_title()))
+    def update_header(source, _change):
+        current = source.get_title()
+        if header.get_title() != current:
+            header.set_title(current)
+    view.connect("notify::title", update_header)
     view.set_default_size(width, height)
     view.get_style_context().add_class("applecy-window")
     content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=18)

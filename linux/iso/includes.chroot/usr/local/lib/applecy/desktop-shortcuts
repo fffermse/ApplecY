@@ -13,6 +13,7 @@ russian = locale.startswith("ru")
 
 shortcuts = [
     ("ApplecY", "mark", ["/usr/local/lib/applecy/control", "applications"]),
+    ("Egle", "egle", ["/usr/local/lib/applecy/applecy-egle"]),
     ("Домой" if russian else "Home", "home", ["/usr/local/lib/applecy/applecy-files", os.path.expanduser("~")]),
     ("Компьютер" if russian else "Computer", "computer", ["/usr/local/lib/applecy/applecy-files", "/"]),
     ("Настройки" if russian else "Settings", "settings", ["/usr/local/lib/applecy/control", "settings"]),
@@ -31,20 +32,25 @@ GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.TOP, True)
 GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.LEFT, True)
 GtkLayerShell.set_margin(window, GtkLayerShell.Edge.TOP, 18)
 GtkLayerShell.set_margin(window, GtkLayerShell.Edge.LEFT, 15)
+GtkLayerShell.set_keyboard_mode(window, GtkLayerShell.KeyboardMode.ON_DEMAND)
 
 style = Gtk.CssProvider()
 style.load_from_path("/etc/applecy/shortcuts.css")
 Gtk.StyleContext.add_provider_for_screen(screen, style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
 
-column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+column = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, activate_on_single_click=False)
 window.add(column)
 
-def launch(_button, command):
-    Gio.Subprocess.new(command, Gio.SubprocessFlags.NONE)
 
-for title, icon, command in shortcuts:
-    button = Gtk.Button()
-    button.connect("clicked", launch, command)
+def launch(_column, row):
+    Gio.Subprocess.new(shortcuts[row.get_index()][2], Gio.SubprocessFlags.NONE)
+
+
+column.connect("row-activated", launch)
+
+for title, icon, _command in shortcuts:
+    row = Gtk.ListBoxRow()
+    row.get_accessible().set_name(title)
 
     group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
     path = f"/usr/share/applecy/icons/{icon}.png"
@@ -52,9 +58,10 @@ for title, icon, command in shortcuts:
     image = Gtk.Image.new_from_pixbuf(pixbuf)
     group.add(image)
     group.add(Gtk.Label(label=title))
-    button.add(group)
-    column.add(button)
+    row.add(group)
+    column.add(row)
 
 window.connect("destroy", Gtk.main_quit)
 window.show_all()
+column.unselect_all()
 Gtk.main()
