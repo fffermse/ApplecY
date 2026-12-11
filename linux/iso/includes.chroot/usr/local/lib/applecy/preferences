@@ -1,8 +1,8 @@
 #!/usr/bin/python3
-import getpass
 import json
 import os
 from pathlib import Path
+import getpass
 import platform
 import signal
 import subprocess
@@ -19,7 +19,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 ASSETS = Path("/usr/share/applecy")
 DEFAULT_WALLPAPER = "/usr/share/backgrounds/applecy/aero-lagoon.jpg"
 PREFERENCES = Path(GLib.get_user_config_dir(), "applecy", "preferences.json")
-REGISTER = "/usr/local/lib/applecy/register-account"
+WIZARD = "/usr/local/lib/applecy/setup-wizard"
 PERSONAL_LOGIN = Path("/etc/lightdm/lightdm.conf.d/99-applecy-personal.conf")
 LANGUAGE = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG", "")
 RUSSIAN = LANGUAGE.startswith("ru")
@@ -180,7 +180,7 @@ def settings_window():
         create = Gtk.Button(label=tr("Создать учётную запись", "Create a personal account"))
         create.set_halign(Gtk.Align.START)
         create.connect("clicked", lambda _button: Gio.Subprocess.new(
-            ["/usr/local/lib/applecy/preferences", "--welcome"], Gio.SubprocessFlags.NONE
+            [WIZARD], Gio.SubprocessFlags.NONE
         ))
         content.add(create)
     content.add(heading(tr("Оформление", "Appearance")))
@@ -269,118 +269,11 @@ def settings_window():
     Gtk.main()
 
 
-def full_persistence():
-    try:
-        mounts = Path("/proc/self/mountinfo").read_text().splitlines()
-    except OSError:
-        return False
-    return any(line.split()[4] == "/" and "upperdir=/run/live/persistence/" in line for line in mounts)
-
-
 def can_register():
     return getpass.getuser() == "applecy" and Path("/run/live/medium").is_mount() and not PERSONAL_LOGIN.exists()
 
 
-def welcome():
-    if not can_register():
-        return
-    window, content = frame(tr("Настройка ApplecY OS", "Set up ApplecY OS"), 525, 550)
-    content.add(header(tr("Добро пожаловать в ApplecY", "Welcome to ApplecY")))
-    content.add(label(tr("Создайте локальную учётную запись для входа в ApplecY.",
-                         "Create a local account to sign in to ApplecY.")))
-    if not full_persistence():
-        warning = label(tr("Включён временный режим. Учётная запись и настройки исчезнут после перезагрузки.",
-                           "This is a temporary session. Your account and settings will be cleared on reboot."))
-        warning.get_style_context().add_class("details")
-        content.add(warning)
-
-    name = Gtk.Entry(placeholder_text=tr("Например, Алекс", "For example, Alex"), max_length=80)
-    username = Gtk.Entry(placeholder_text="alex", max_length=31, input_purpose=Gtk.InputPurpose.ALPHA)
-    password = Gtk.Entry(visibility=False, max_length=128, input_purpose=Gtk.InputPurpose.PASSWORD)
-    repeat = Gtk.Entry(visibility=False, max_length=128, input_purpose=Gtk.InputPurpose.PASSWORD)
-    for caption, field in (
-        (tr("Ваше имя", "Your name"), name),
-        (tr("Имя пользователя", "Username"), username),
-        (tr("Пароль · от 8 символов", "Password · 8 characters or more"), password),
-        (tr("Повторите пароль", "Repeat password"), repeat),
-    ):
-        row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        caption_label = label(caption)
-        caption_label.set_mnemonic_widget(field)
-        row.add(caption_label)
-        row.add(field)
-        content.add(row)
-
-    status = label("")
-    content.add(status)
-    actions = Gtk.Box(spacing=8, halign=Gtk.Align.END)
-    demo = Gtk.Button(label=tr("Продолжить в пробном режиме", "Continue in demo mode"))
-    demo.connect("clicked", lambda _button: window.destroy())
-    confirm = Gtk.Button(label=tr("Создать аккаунт", "Create account"), can_default=True)
-    confirm.get_style_context().add_class("suggested-action")
-    actions.add(demo)
-    actions.add(confirm)
-    content.add(actions)
-
-    def complete(process, result):
-        try:
-            _valid, output, _error = process.communicate_utf8_finish(result)
-            outcome = output.strip() if process.get_successful() else "failed"
-        except GLib.Error:
-            outcome = "failed"
-        if outcome in ("success", "restart"):
-            text = (tr("Аккаунт создан. Открывается экран входа.", "Account created. Opening the login screen.")
-                    if outcome == "success" else
-                    tr("Аккаунт создан. Перезапустите сеанс для входа.", "Account created. Restart the session to sign in."))
-            message(status, text)
-            password.set_text("")
-            repeat.set_text("")
-            demo.set_label(tr("Закрыть", "Close"))
-        else:
-            errors = {
-                "invalid": tr("Проверьте имя и пароль. Логин начинается с латинской буквы.",
-                              "Check your name and password. Usernames start with a Latin letter."),
-                "exists": tr("Такое имя пользователя уже есть.", "That username already exists."),
-                "finished": tr("Учётная запись уже создана.", "The personal account has already been created."),
-            }
-            message(status, errors.get(outcome, tr("Не удалось создать аккаунт.", "Could not create the account.")), True)
-            confirm.set_sensitive(True)
-        demo.set_sensitive(True)
-
-    def submit(_button):
-        if not name.get_text().strip() or not username.get_text().strip() or len(password.get_text()) < 8:
-            message(status, tr("Введите имя, логин и пароль от 8 символов.",
-                               "Enter your name, username and a password of at least 8 characters."), True)
-            return
-        if password.get_text() != repeat.get_text():
-            message(status, tr("Пароли не совпадают.", "The passwords do not match."), True)
-            return
-        flags = Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE
-        try:
-            process = Gio.Subprocess.new(["/usr/bin/sudo", "-n", REGISTER], flags)
-        except GLib.Error:
-            message(status, tr("Служба регистрации недоступна.", "The account setup service is unavailable."), True)
-            return
-        confirm.set_sensitive(False)
-        demo.set_sensitive(False)
-        payload = json.dumps({
-            "name": name.get_text().strip(),
-            "username": username.get_text().strip(),
-            "password": password.get_text(),
-        }, ensure_ascii=False)
-        process.communicate_utf8_async(payload + "\n", None, complete)
-
-    confirm.connect("clicked", submit)
-    repeat.connect("activate", lambda _field: confirm.clicked())
-    window.show_all()
-    confirm.grab_default()
-    name.grab_focus()
-    Gtk.main()
-
-
 if sys.argv[1:] == ["--session"]:
     session_media()
-elif sys.argv[1:] == ["--welcome"]:
-    welcome()
 else:
     settings_window()

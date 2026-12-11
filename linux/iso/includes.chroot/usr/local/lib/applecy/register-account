@@ -9,14 +9,66 @@ import re
 import subprocess
 import sys
 import tempfile
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 PERSONAL_LOGIN = Path("/etc/lightdm/lightdm.conf.d/99-applecy-personal.conf")
 GUEST = "applecy"
+LOCALES = {
+    "ru_RU.UTF-8": "ru",
+    "en_US.UTF-8": "en",
+    "en_GB.UTF-8": "en",
+}
 
 
 def command(*args, input=None):
     subprocess.run(args, input=input, text=True, check=True, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL, env={"PATH": "/usr/sbin:/usr/bin", "LANG": "C.UTF-8"})
+
+
+def replace_file(path, content):
+    with tempfile.NamedTemporaryFile(mode="wb", dir=path.parent, delete=False) as file:
+        temporary = Path(file.name)
+        file.write(content)
+    try:
+        temporary.chmod(0o644)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def setup_files(language, timezone, computer, updates):
+    locale = f"LANG={language}\nLANGUAGE={LOCALES[language]}\n"
+    hostname = Path("/etc/hostname")
+    hosts = Path("/etc/hosts")
+    # Container-managed hosts and hostname files are bind mounts; use the live system's
+    # standard layout and retain aliases and comments from all other records.
+    host_lines = [line for line in hosts.read_text().splitlines() if not re.match(r"^127\.0\.1\.1\s", line)]
+    host_lines.append(f"127.0.1.1\t{computer}")
+    period = "1" if updates else "0"
+    return {
+        hostname: (computer + "\n").encode(),
+        hosts: ("\n".join(host_lines) + "\n").encode(),
+        Path("/etc/default/locale"): locale.encode(),
+        Path("/etc/applecy/session-locale"): locale.encode(),
+        Path("/etc/timezone"): (timezone + "\n").encode(),
+        Path("/etc/localtime"): Path("/usr/share/zoneinfo", timezone).read_bytes(),
+        Path("/etc/apt/apt.conf.d/95applecy-security"): (
+            f'APT::Periodic::Update-Package-Lists "{period}";\n'
+            f'APT::Periodic::Unattended-Upgrade "{period}";\n'
+            'Unattended-Upgrade::Origins-Pattern {\n'
+            '  "origin=Debian,codename=trixie-security,label=Debian-Security";\n'
+            '};\n'
+        ).encode(),
+        PERSONAL_LOGIN: b"[Seat:*]\nautologin-user=\nautologin-session=\ngreeter-hide-users=false\n",
+    }
+
+
+def snapshot(path):
+    if path.is_symlink():
+        return path.readlink()
+    if path.exists():
+        return path.read_bytes()
+    return None
 
 
 def main():
@@ -32,10 +84,24 @@ def main():
         try:
             details = json.loads(sys.stdin.buffer.readline(2048))
             username, name, password = (details[key] for key in ("username", "name", "password"))
+            language, timezone, computer, updates = (
+                details[key] for key in ("language", "timezone", "computer", "updates")
+            )
+            license_accepted = details["license_accepted"]
         except (ValueError, KeyError, TypeError):
             return "invalid"
 
-        if not all(isinstance(value, str) for value in (username, name, password)):
+        if not all(isinstance(value, str) for value in (username, name, password, language, timezone, computer)):
+            return "invalid"
+        if license_accepted is not True or type(updates) is not bool or language not in LOCALES:
+            return "invalid"
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", computer):
+            return "invalid"
+        try:
+            ZoneInfo(timezone)
+        except (ValueError, ZoneInfoNotFoundError):
+            return "invalid"
+        if not Path("/usr/share/zoneinfo", timezone).is_file():
             return "invalid"
         if not re.fullmatch(r"[a-z][a-z0-9_-]{1,30}", username):
             return "invalid"
@@ -55,28 +121,34 @@ def main():
             return "exists"
 
         created = False
-        installed = False
+        installed = {}
         try:
+            files = setup_files(language, timezone, computer, updates)
             command("/usr/sbin/useradd", "--create-home", "--user-group", "--shell", "/bin/bash",
                     "--groups", "sudo", "--comment", name, "--", username)
             created = True
             command("/usr/sbin/chpasswd", input=f"{username}:{password}\n")
-            with tempfile.NamedTemporaryFile(mode="w", dir=PERSONAL_LOGIN.parent, delete=False) as config:
-                temporary = Path(config.name)
-                config.write("[Seat:*]\nautologin-user=\nautologin-session=\n")
-            try:
-                temporary.chmod(0o644)
-                temporary.replace(PERSONAL_LOGIN)
-                installed = True
-            finally:
-                temporary.unlink(missing_ok=True)
+            for path, content in files.items():
+                previous = snapshot(path)
+                replace_file(path, content)
+                installed[path] = previous
             command("/usr/sbin/usermod", "--lock", "--expiredate", "1", "--", GUEST)
         except (OSError, subprocess.SubprocessError):
-            if installed:
-                PERSONAL_LOGIN.unlink(missing_ok=True)
+            for path, previous in reversed(installed.items()):
+                if isinstance(previous, bytes):
+                    replace_file(path, previous)
+                else:
+                    path.unlink(missing_ok=True)
+                    if isinstance(previous, Path):
+                        path.symlink_to(previous)
             if created:
                 command("/usr/sbin/userdel", "--remove", "--", username)
             return "failed"
+
+        try:
+            command("/usr/bin/hostnamectl", "set-hostname", computer)
+        except (OSError, subprocess.SubprocessError):
+            pass
 
         try:
             command("/usr/bin/systemd-run", "--on-active=4s", "--unit=applecy-reopen-login",

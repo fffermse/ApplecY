@@ -1,0 +1,476 @@
+#!/usr/bin/python3
+import getpass
+import json
+import os
+from pathlib import Path
+import re
+import sys
+import tempfile
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+GUEST = "applecy"
+LOGIN_CONFIG = Path("/etc/lightdm/lightdm.conf.d/99-applecy-personal.conf")
+LOCALES = {"ru_RU.UTF-8": "Русский · Россия", "en_US.UTF-8": "English · United States",
+           "en_GB.UTF-8": "English · United Kingdom"}
+ZONES = {
+    "Etc/UTC": "UTC", "Europe/Moscow": "Москва · Moscow",
+    "Europe/Kaliningrad": "Калининград · Kaliningrad", "Europe/London": "London",
+    "Europe/Berlin": "Berlin", "Asia/Yekaterinburg": "Екатеринбург · Yekaterinburg",
+    "Asia/Almaty": "Алматы · Almaty", "America/New_York": "New York",
+    "America/Chicago": "Chicago", "America/Los_Angeles": "Los Angeles",
+}
+MARK = "/usr/share/applecy/icons/mark.png"
+REGISTER = "/usr/local/lib/applecy/register-account"
+CONFIG_ROOT = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+DEMO_SETUP = CONFIG_ROOT / "applecy/demo-setup.json"
+HOME_LOCALE = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG", "")
+STEPS = [
+    ("Добро пожаловать", "Welcome"),
+    ("Язык и регион", "Language and region"),
+    ("Соглашение", "License agreement"),
+    ("Дата и время", "Date and time"),
+    ("Имя компьютера", "Computer name"),
+    ("Подключение", "Internet connection"),
+    ("Защита", "Protection"),
+    ("Аккаунт", "Account"),
+    ("Завершение", "Finish"),
+]
+
+
+def available():
+    return getpass.getuser() == GUEST and Path("/run/live/medium").is_mount() and not LOGIN_CONFIG.exists()
+
+
+def persistence():
+    try:
+        mounts = Path("/proc/self/mountinfo").read_text().splitlines()
+    except OSError:
+        return False
+    return any(line.split()[4] == "/" and "upperdir=/run/live/persistence/" in line for line in mounts)
+
+
+if sys.argv[1:] == ["--needed"]:
+    sys.exit(0 if available() and not DEMO_SETUP.is_file() else 1)
+
+if sys.argv[1:] in (["--demo-locale"], ["--demo-timezone"]):
+    if getpass.getuser() == GUEST:
+        key, allowed = ("language", LOCALES) if sys.argv[1] == "--demo-locale" else ("timezone", ZONES)
+        try:
+            value = json.loads(DEMO_SETUP.read_text()).get(key)
+            if value in allowed:
+                print(value)
+        except (OSError, ValueError, AttributeError, TypeError):
+            pass
+    sys.exit(0)
+
+if not available():
+    sys.exit(1)
+
+import gi
+
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
+
+
+class Wizard:
+    def __init__(self):
+        self.index = 0
+        self.done = False
+        self.persistent = persistence()
+        default_locale = "ru_RU.UTF-8" if HOME_LOCALE.startswith("ru") else "en_US.UTF-8"
+        self.language = default_locale
+        self.data = {
+            "language": default_locale, "timezone": "Europe/Moscow" if default_locale.startswith("ru") else "Etc/UTC",
+            "computer": "applecy", "updates": self.persistent, "license_accepted": False,
+            "account": "personal", "name": "", "username": "", "password": "", "repeat": "",
+        }
+
+        self.window = Gtk.Window()
+        self.window.set_name("applecy-setup")
+        self.window.set_decorated(False)
+        self.window.set_default_size(850, 620)
+        self.window.set_icon_from_file(MARK)
+        self.window.connect("delete-event", lambda *_args: True)
+        self.window.connect("destroy", Gtk.main_quit)
+        provider = Gtk.CssProvider()
+        provider.load_from_path("/etc/applecy/setup.css")
+        Gtk.StyleContext.add_provider_for_screen(
+            Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
+        )
+        self.layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        self.window.add(self.layout)
+        self.show_page()
+        self.window.fullscreen()
+
+    def tr(self, russian, english):
+        return russian if self.language.startswith("ru") else english
+
+    def text(self, value, style=None):
+        label = Gtk.Label(label=value, xalign=0, wrap=True)
+        if style:
+            label.get_style_context().add_class(style)
+        return label
+
+    def button(self, title, action, primary=False):
+        button = Gtk.Button(label=title)
+        if primary:
+            button.get_style_context().add_class("wizard-primary")
+        button.connect("clicked", action)
+        return button
+
+    def field(self, title, key, limit, secret=False):
+        entry = Gtk.Entry(max_length=limit, text=self.data[key], visibility=not secret)
+        if secret:
+            entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+        entry.connect("changed", lambda item: self.data.__setitem__(key, item.get_text()))
+        row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        label = self.text(title, "field-title")
+        label.set_mnemonic_widget(entry)
+        row.add(label)
+        row.add(entry)
+        self.body.add(row)
+        return entry
+
+    def selector(self, title, key, options):
+        self.body.add(self.text(title, "field-title"))
+        combo = Gtk.ComboBoxText()
+        for value, description in options.items():
+            combo.append(value, description)
+        combo.set_active_id(self.data[key])
+        combo.connect("changed", lambda item: self.data.__setitem__(key, item.get_active_id()))
+        self.body.add(combo)
+        return combo
+
+    def show_page(self):
+        for widget in self.layout.get_children():
+            widget.destroy()
+
+        header = Gtk.Box(spacing=15, margin=18)
+        header.get_style_context().add_class("wizard-header")
+        icon = GdkPixbuf.Pixbuf.new_from_file_at_scale(MARK, 47, 47, True)
+        header.add(Gtk.Image.new_from_pixbuf(icon))
+        title = self.tr("Настройка ApplecY OS", "ApplecY OS Setup")
+        self.window.set_title(title)
+        header.add(self.text(title, "wizard-title"))
+        self.layout.pack_start(header, False, False, 0)
+
+        central = Gtk.Box()
+        self.layout.pack_start(central, True, True, 0)
+        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5, margin=18)
+        sidebar.get_style_context().add_class("wizard-sidebar")
+        for index, (ru, en) in enumerate(STEPS):
+            state = "step-current" if index == self.index else "step"
+            title = self.tr(ru, en)
+            sidebar.add(self.text(("✓  " if index < self.index else "") + title, state))
+        central.pack_start(sidebar, False, False, 0)
+
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vscrollbar_policy=Gtk.PolicyType.AUTOMATIC)
+        scroll.get_style_context().add_class("wizard-panel")
+        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=28)
+        self.body.set_valign(Gtk.Align.START)
+        scroll.add(self.body)
+        central.pack_start(scroll, True, True, 0)
+
+        footer = Gtk.Box(spacing=10, margin=17)
+        footer.get_style_context().add_class("wizard-footer")
+        self.message = self.text("", "wizard-message")
+        footer.pack_start(self.message, True, True, 0)
+        self.back = self.button(self.tr("‹ Назад", "‹ Back"), self.previous)
+        self.forward = self.button(
+            self.tr("Готово", "Finish") if self.index == len(STEPS) - 1 else self.tr("Далее ›", "Next ›"),
+            self.next, True
+        )
+        self.back.set_sensitive(self.index > 0)
+        footer.add(self.back)
+        footer.add(self.forward)
+        self.layout.pack_start(footer, False, False, 0)
+
+        builders = (
+            self.welcome, self.language_page, self.license_page, self.time_page, self.computer_page,
+            self.network_page, self.protection_page, self.account_page, self.finish_page,
+        )
+        builders[self.index]()
+        self.window.show_all()
+
+    def heading(self, russian, english):
+        self.body.add(self.text(self.tr(russian, english), "page-title"))
+
+    def welcome(self):
+        self.heading("Добро пожаловать в ApplecY", "Welcome to ApplecY")
+        self.body.add(self.text(self.tr(
+            "Настройте язык, время и подключение, затем выберите, как войти в систему.",
+            "Set your language, time and connection, then choose how to sign in."
+        )))
+        if not self.persistent:
+            self.body.add(self.text(self.tr(
+                "Работает временный режим. Чтобы аккаунт, файлы и настройки сохранились после перезагрузки, "
+                "нужен накопитель с постоянной областью.",
+                "This is a temporary session. Keeping your account, files and settings after restart "
+                "requires a drive with a persistence area."
+            ), "wizard-note"))
+
+    def language_page(self):
+        self.heading("Рабочий язык и регион", "Working language and region")
+        self.body.add(self.text(self.tr(
+            "Язык используется при входе и на рабочем столе. Регион задаёт формат даты и времени.",
+            "The language is used at sign-in and on the desktop. The region controls date and time formats."
+        )))
+        self.selector(self.tr("Язык и регион", "Language and region"), "language", LOCALES)
+
+    def license_page(self):
+        self.heading("Соглашение и лицензии", "Agreement and licenses")
+        text = self.tr(
+            "ApplecY OS включает компоненты с открытым исходным кодом. Каждый компонент распространяется "
+            "на условиях собственной лицензии. Тексты лицензий пакетов входят в образ и доступны "
+            "в /usr/share/doc/<пакет>/copyright. Общие тексты лицензий находятся в /usr/share/common-licenses.\n\n"
+            "Оформление и интерфейс ApplecY созданы для проекта ApplecY. Дополнительные сведения "
+            "о компонентах приведены в NOTICE.md проекта.",
+            "ApplecY OS includes open source components. Each component is distributed under its own license. "
+            "Package license and copyright notices are included in the image under /usr/share/doc/<package>/copyright. "
+            "Common license texts are available in /usr/share/common-licenses.\n\n"
+            "The ApplecY artwork and interface were created for the ApplecY Project. See the project's NOTICE.md "
+            "for additional component information."
+        )
+        details = self.text(text, "license-text")
+        self.body.add(details)
+        accept = Gtk.CheckButton(label=self.tr(
+            "Я ознакомился с условиями и принимаю их", "I have read and accept the terms"
+        ), active=self.data["license_accepted"])
+        def changed(widget):
+            self.data["license_accepted"] = widget.get_active()
+            self.forward.set_sensitive(widget.get_active())
+
+        accept.connect("toggled", changed)
+        self.forward.set_sensitive(accept.get_active())
+        self.body.add(accept)
+
+    def time_page(self):
+        self.heading("Дата и время", "Date and time")
+        zone = self.selector(self.tr("Часовой пояс", "Time zone"), "timezone", ZONES)
+        clock = self.text("", "wizard-note")
+
+        def update(*_args):
+            moment = datetime.now(ZoneInfo(self.data["timezone"]))
+            clock.set_text(moment.strftime("%d.%m.%Y   %H:%M   %Z"))
+
+        zone.connect("changed", update)
+        update()
+        self.body.add(clock)
+
+    def computer_page(self):
+        self.heading("Имя компьютера", "Computer name")
+        self.body.add(self.text(self.tr(
+            "Это имя используется для подключения к компьютеру по сети.",
+            "This name identifies your computer on a network."
+        )))
+        self.field(self.tr("Имя компьютера", "Computer name"), "computer", 63)
+
+    def network_page(self):
+        self.heading("Подключение к Интернету", "Connect to the Internet")
+        self.body.add(self.text(self.tr(
+            "Подключите Ethernet или выберите Wi-Fi. Вы можете продолжить без сети.",
+            "Connect Ethernet or choose a Wi-Fi network. You can continue offline."
+        )))
+        result = self.text("", "wizard-note")
+        self.body.add(result)
+
+        def refresh(*_args):
+            result.set_text(self.tr("Проверяю состояние сети…", "Checking the connection…"))
+            launcher = Gio.SubprocessLauncher.new(
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE
+            )
+            launcher.setenv("LC_ALL", "C", True)
+            process = launcher.spawnv(["nmcli", "--wait", "5", "-t", "-f", "STATE,CONNECTIVITY", "general"])
+
+            def status(child, request):
+                try:
+                    _valid, raw, _error = child.communicate_utf8_finish(request)
+                    state, _, internet = raw.strip().partition(":")
+                except GLib.Error:
+                    state, internet = "", ""
+                if internet == "full":
+                    text = self.tr("Интернет подключён.", "Internet connected.")
+                elif internet == "portal":
+                    text = self.tr("Сеть требует подтверждения доступа.", "The network requires sign-in.")
+                elif state == "connected":
+                    text = self.tr("Сеть подключена. Доступ в Интернет не подтверждён.",
+                                   "Network connected. Internet access has not been confirmed.")
+                elif state:
+                    text = self.tr("Активного подключения пока нет.", "There is no active connection.")
+                else:
+                    text = self.tr("Не удалось узнать состояние сети.", "Could not read the network status.")
+                result.set_text(text)
+
+            process.communicate_utf8_async(None, None, status)
+
+        def launch(command):
+            self.window.unfullscreen()
+            process = Gio.Subprocess.new(command, Gio.SubprocessFlags.NONE)
+            def closed(_child, _request):
+                self.window.fullscreen()
+                refresh()
+            process.wait_async(None, closed)
+
+        buttons = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3)
+        buttons.add(self.button(self.tr("Подключиться к сети", "Connect to a network"), lambda _button: launch([
+            "foot", "--config=/etc/applecy/foot/foot.ini", "nmtui-connect"
+        ])))
+        buttons.add(self.button(self.tr("Параметры сети", "Network settings"),
+                                lambda _button: launch(["nm-connection-editor"])))
+        buttons.add(self.button(self.tr("Проверить ещё раз", "Check again"), refresh))
+        self.body.add(buttons)
+        refresh()
+
+    def protection_page(self):
+        self.heading("Защита компьютера", "Protect your computer")
+        text = self.tr(
+            "ApplecY может автоматически устанавливать доступные обновления безопасности.",
+            "ApplecY can automatically install available security updates."
+        )
+        self.body.add(self.text(text))
+        updates = Gtk.CheckButton(label=self.tr("Автоматические обновления безопасности",
+                                               "Automatic security updates"), active=self.data["updates"])
+        updates.connect("toggled", lambda item: self.data.__setitem__("updates", item.get_active()))
+        self.body.add(updates)
+        self.body.add(self.text(self.tr(
+            "Настройка обновлений применяется при создании личного аккаунта.",
+            "Security update settings are applied when you create a personal account."
+        ), "wizard-note"))
+
+    def account_page(self):
+        self.heading("Выберите способ входа", "Choose how to sign in")
+        modes = {
+            "personal": self.tr("Создать личную учётную запись", "Create a personal account"),
+            "demo": self.tr("Продолжить в пробном режиме", "Continue in demo mode"),
+        }
+        mode = self.selector(self.tr("Тип сеанса", "Session type"), "account", modes)
+        fields = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+        self.body.add(fields)
+        body, self.body = self.body, fields
+        self.field(self.tr("Ваше имя", "Your name"), "name", 80)
+        self.field(self.tr("Имя пользователя", "Username"), "username", 31)
+        self.field(self.tr("Пароль · от 8 символов", "Password · 8 characters or more"), "password", 128, True)
+        self.field(self.tr("Повторите пароль", "Repeat password"), "repeat", 128, True)
+        self.body = body
+        fields.set_sensitive(self.data["account"] == "personal")
+        mode.connect("changed", lambda item: fields.set_sensitive(item.get_active_id() == "personal"))
+
+    def finish_page(self):
+        self.heading("Всё готово", "Ready to finish")
+        personal = self.data["account"] == "personal"
+        account = self.data["name"].strip() if personal else self.tr("Пробный режим", "Demo mode")
+        for value in (LOCALES[self.data["language"]], ZONES[self.data["timezone"]], self.data["computer"], account):
+            self.body.add(self.text(value, "wizard-note"))
+        self.body.add(self.text(self.tr(
+            "Нажмите «Готово», чтобы применить настройки и открыть экран входа." if personal else
+            "Нажмите «Готово», чтобы открыть рабочий стол в пробном режиме.",
+            "Choose Finish to apply your settings and open the sign-in screen." if personal else
+            "Choose Finish to open the desktop in demo mode."
+        )))
+
+    def previous(self, _button):
+        if self.index:
+            self.index -= 1
+            self.show_page()
+
+    def next(self, _button):
+        if self.index == 1:
+            self.language = self.data["language"]
+        if self.index == 4:
+            name = self.data["computer"].strip().lower()
+            if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", name):
+                self.message.set_text(self.tr("Используйте латинские буквы, цифры и дефисы.",
+                                              "Use Latin letters, digits and hyphens."))
+                return
+            self.data["computer"] = name
+        if self.index == 7 and self.data["account"] == "personal":
+            name, username, password = (self.data[key].strip() if key != "password" else self.data[key]
+                                        for key in ("name", "username", "password"))
+            if not name or not re.fullmatch(r"[a-z][a-z0-9_-]{1,30}", username) or len(password) < 8:
+                self.message.set_text(self.tr(
+                    "Введите имя, логин латиницей и пароль от 8 символов.",
+                    "Enter your name, a username in Latin letters and a password of at least 8 characters."
+                ))
+                return
+            if password != self.data["repeat"]:
+                self.message.set_text(self.tr("Пароли не совпадают.", "The passwords do not match."))
+                return
+            self.data.update(name=name, username=username)
+        if self.index == len(STEPS) - 1:
+            self.apply()
+        else:
+            self.index += 1
+            self.show_page()
+
+    def apply(self):
+        if self.data["account"] == "demo":
+            try:
+                DEMO_SETUP.parent.mkdir(parents=True, exist_ok=True)
+                with tempfile.NamedTemporaryFile(mode="w", dir=DEMO_SETUP.parent, delete=False) as file:
+                    temporary = Path(file.name)
+                    json.dump({"language": self.data["language"], "timezone": self.data["timezone"]}, file)
+                try:
+                    temporary.replace(DEMO_SETUP)
+                finally:
+                    temporary.unlink(missing_ok=True)
+            except OSError:
+                self.message.set_text(self.tr("Не удалось сохранить настройки сеанса.",
+                                              "Could not save your session settings."))
+                return
+            self.done = True
+            self.window.destroy()
+            return
+
+        self.forward.set_sensitive(False)
+        self.back.set_sensitive(False)
+        self.message.set_text(self.tr("Создаю аккаунт…", "Creating your account…"))
+        flags = Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE
+        try:
+            process = Gio.Subprocess.new(["/usr/bin/sudo", "-n", REGISTER], flags)
+        except GLib.Error:
+            self.registration_failed("")
+            return
+        keys = ("username", "name", "password", "language", "timezone", "computer", "updates", "license_accepted")
+        payload = json.dumps({key: self.data[key] for key in keys}, ensure_ascii=False) + "\n"
+        process.communicate_utf8_async(payload, None, self.registered)
+
+    def registration_failed(self, state):
+        errors = {
+            "exists": self.tr("Такой логин уже занят. Вернитесь к выбору аккаунта.",
+                              "This username is already taken. Go back to the account page."),
+            "invalid": self.tr("Проверьте данные аккаунта и выбранные параметры.",
+                                "Check the account and setup information."),
+        }
+        self.message.set_text(errors.get(state, self.tr("Не удалось создать аккаунт.", "Could not create the account.")))
+        self.forward.set_sensitive(True)
+        self.back.set_sensitive(True)
+
+    def registered(self, process, request):
+        try:
+            _valid, output, _error = process.communicate_utf8_finish(request)
+            outcome = output.strip() if process.get_successful() else ""
+        except GLib.Error:
+            outcome = ""
+        if outcome not in ("success", "restart"):
+            self.registration_failed(outcome)
+            return
+        self.data["password"] = self.data["repeat"] = ""
+        self.message.set_text(self.tr("Аккаунт создан. Открывается экран входа.",
+                                      "Account created. Opening the sign-in screen."))
+        if outcome == "restart":
+            self.message.set_text(self.tr("Аккаунт создан. Откройте экран входа.",
+                                          "Account created. Open the sign-in screen."))
+            self.forward.set_label(self.tr("К экрану входа", "Open sign-in"))
+            self.forward.disconnect_by_func(self.next)
+            self.forward.connect("clicked", lambda _button: Gio.Subprocess.new(
+                ["dm-tool", "switch-to-greeter"], Gio.SubprocessFlags.NONE
+            ))
+            self.forward.set_sensitive(True)
+
+
+wizard = Wizard()
+Gtk.main()
+sys.exit(0 if wizard.done else 1)

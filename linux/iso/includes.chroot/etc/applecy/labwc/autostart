@@ -1,9 +1,22 @@
 #!/bin/sh
 
 /usr/local/lib/applecy/preferences --session &
-/usr/local/lib/applecy/desktop-shortcuts &
-mako --config /etc/applecy/mako/config &
 lxqt-policykit-agent &
+
+wizard=/usr/local/lib/applecy/setup-wizard
+if "$wizard" --needed; then
+  "$wizard" || exit 0
+fi
+demo_locale=$("$wizard" --demo-locale)
+if [ -n "$demo_locale" ]; then
+  export LANG="$demo_locale"
+  export LANGUAGE="${demo_locale%%_*}"
+fi
+demo_zone=$("$wizard" --demo-timezone)
+if [ -n "$demo_zone" ]; then
+  export TZ="$demo_zone"
+fi
+
+/usr/local/lib/applecy/desktop-shortcuts &
 nm-applet --indicator &
 waybar -c /etc/applecy/waybar/config.json -s /etc/applecy/waybar/style.css &
-/usr/local/lib/applecy/preferences --welcome &

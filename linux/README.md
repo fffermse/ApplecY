@@ -4,7 +4,7 @@ ApplecY OS is a bootable live system with a Wayland desktop powered by labwc. Th
 
 ## First boot and personal account
 
-ApplecY opens a welcome screen on the first Live boot. Create a local account with a username and password, or continue in the demo session. After registration, ApplecY ends the demo session and opens the login screen. Sign in with the account just created. The password also authorizes administrative actions.
+ApplecY opens the full-screen setup wizard on the first Live boot. Choose the working language and region, review the licenses, set the time zone and computer name, configure the network, and choose a security update policy. Then create a local account with a username and password, or choose the demo session. After registration, ApplecY ends the setup session and opens the account chooser. Sign in with the account just created. The password also authorizes administrative actions.
 
 To keep the account, home folder and settings across boots, use a Live USB with a writable partition labeled `persistence` and a `persistence.conf` at its root containing the line `/ union`. The image requests persistence when it boots. If no full-system persistence volume is found, the welcome screen labels the session as temporary. The setup utility never partitions drives.
 

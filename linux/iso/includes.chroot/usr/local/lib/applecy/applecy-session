@@ -5,6 +5,10 @@ export XDG_CURRENT_DESKTOP=ApplecY
 export XDG_SESSION_DESKTOP=applecy
 export XDG_SESSION_TYPE=wayland
 export GTK_THEME=Adwaita
+if [ -r /etc/applecy/session-locale ]; then
+  . /etc/applecy/session-locale
+  export LANG LANGUAGE
+fi
 cd "$HOME"
 
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus" ]; then

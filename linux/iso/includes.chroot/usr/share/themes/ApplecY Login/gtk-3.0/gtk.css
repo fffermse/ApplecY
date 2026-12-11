@@ -1,0 +1,30 @@
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
+
+#panel_window {
+  background-image: linear-gradient(to bottom, #257cbd, #124c91);
+  color: #eefbff;
+  border-bottom: 1px solid #a7e7fa;
+}
+#panel_window menubar,
+#panel_window menubar > menuitem {
+  background-color: transparent;
+  color: #eefbff;
+}
+#login_window,
+#shutdown_dialog,
+#restart_dialog {
+  background-image: linear-gradient(to bottom, #f8feff, #d9f3fb);
+  color: #164060;
+  border: 1px solid #9deafa;
+  border-radius: 14px;
+}
+#login_window label { color: #164060; }
+#login_window entry { border-radius: 8px; }
+#login_window button.suggested-action,
+#login_button {
+  background-image: linear-gradient(to bottom, #f0ffce, #a4d964);
+  border-color: #86bb52;
+  border-radius: 8px;
+  color: #194533;
+  text-shadow: none;
+}

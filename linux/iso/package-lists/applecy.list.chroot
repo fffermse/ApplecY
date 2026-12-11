@@ -30,6 +30,7 @@ polkitd
 lxqt-policykit
 qt6-wayland
 sudo
+unattended-upgrades
 curl
 ca-certificates
 locales
