@@ -4,7 +4,7 @@ set -eu
 export XDG_CURRENT_DESKTOP=ApplecY
 export XDG_SESSION_DESKTOP=applecy
 export XDG_SESSION_TYPE=wayland
-export GTK_THEME=Adwaita
+export GTK_THEME=ApplecY
 if [ -r /etc/applecy/session-locale ]; then
   . /etc/applecy/session-locale
   export LANG LANGUAGE

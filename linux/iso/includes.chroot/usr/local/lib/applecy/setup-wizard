@@ -74,6 +74,8 @@ gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
+from applecy_network import NetworkPane
+
 
 class Wizard:
     def __init__(self):
@@ -271,58 +273,10 @@ class Wizard:
     def network_page(self):
         self.heading("Подключение к Интернету", "Connect to the Internet")
         self.body.add(self.text(self.tr(
-            "Подключите Ethernet или выберите Wi-Fi. Вы можете продолжить без сети.",
-            "Connect Ethernet or choose a Wi-Fi network. You can continue offline."
+            "Подключи Ethernet или выбери сеть Wi-Fi. Можно продолжить без подключения.",
+            "Plug in Ethernet or choose a Wi-Fi network. You can continue offline."
         )))
-        result = self.text("", "wizard-note")
-        self.body.add(result)
-
-        def refresh(*_args):
-            result.set_text(self.tr("Проверяю состояние сети…", "Checking the connection…"))
-            launcher = Gio.SubprocessLauncher.new(
-                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE
-            )
-            launcher.setenv("LC_ALL", "C", True)
-            process = launcher.spawnv(["nmcli", "--wait", "5", "-t", "-f", "STATE,CONNECTIVITY", "general"])
-
-            def status(child, request):
-                try:
-                    _valid, raw, _error = child.communicate_utf8_finish(request)
-                    state, _, internet = raw.strip().partition(":")
-                except GLib.Error:
-                    state, internet = "", ""
-                if internet == "full":
-                    text = self.tr("Интернет подключён.", "Internet connected.")
-                elif internet == "portal":
-                    text = self.tr("Сеть требует подтверждения доступа.", "The network requires sign-in.")
-                elif state == "connected":
-                    text = self.tr("Сеть подключена. Доступ в Интернет не подтверждён.",
-                                   "Network connected. Internet access has not been confirmed.")
-                elif state:
-                    text = self.tr("Активного подключения пока нет.", "There is no active connection.")
-                else:
-                    text = self.tr("Не удалось узнать состояние сети.", "Could not read the network status.")
-                result.set_text(text)
-
-            process.communicate_utf8_async(None, None, status)
-
-        def launch(command):
-            self.window.unfullscreen()
-            process = Gio.Subprocess.new(command, Gio.SubprocessFlags.NONE)
-            def closed(_child, _request):
-                self.window.fullscreen()
-                refresh()
-            process.wait_async(None, closed)
-
-        buttons = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=3)
-        buttons.add(self.button(self.tr("Подключиться к сети", "Connect to a network"), lambda _button: launch([
-            "foot", "--config=/etc/applecy/foot/foot.ini", "nmtui-connect"
-        ])))
-        buttons.add(self.button(self.tr("Параметры сети", "Network settings"),
-                                lambda _button: launch(["nm-connection-editor"])))
-        buttons.add(self.button(self.tr("Проверить ещё раз", "Check again"), refresh))
-        self.body.add(buttons)
-        refresh()
+        self.body.add(NetworkPane(self.tr))
 
     def protection_page(self):
         self.heading("Защита компьютера", "Protect your computer")

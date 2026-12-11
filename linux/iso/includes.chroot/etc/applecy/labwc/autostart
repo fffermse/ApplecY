@@ -1,7 +1,7 @@
 #!/bin/sh
 
 /usr/local/lib/applecy/preferences --session &
-lxqt-policykit-agent &
+lxpolkit &
 
 wizard=/usr/local/lib/applecy/setup-wizard
 if "$wizard" --needed; then
@@ -18,5 +18,4 @@ if [ -n "$demo_zone" ]; then
 fi
 
 /usr/local/lib/applecy/desktop-shortcuts &
-nm-applet --indicator &
 waybar -c /etc/applecy/waybar/config.json -s /etc/applecy/waybar/style.css &

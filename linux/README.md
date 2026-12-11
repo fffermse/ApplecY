@@ -11,9 +11,9 @@ To keep the account, home folder and settings across boots, use a Live USB with 
 ## Using the desktop
 
 - **Super+D** opens the search for installed applications. You can also click ApplecY on the taskbar.
-- **Super+E** opens the PCManFM file manager. **Super+Enter** opens the Foot terminal.
+- **Super+E** opens ApplecY Files. **Ctrl+Alt+T** opens the diagnostic terminal.
 - **Super+1–4** switches between workspaces. You can also switch from the desktop context menu. Click an application icon on the taskbar to raise or minimize its window.
-- The gear opens ApplecY Settings for wallpaper and sound preferences, along with network, audio, Bluetooth and display controls. Use the network applet in the taskbar’s notification area to connect to Wi-Fi.
+- The gear opens ApplecY Settings for wallpaper and sound preferences, along with network, audio, Bluetooth and display controls. Use ApplecY Network in the taskbar to connect to Wi-Fi. The first-boot wizard uses the same network panel.
 - The power menu can end the current session, restart or shut down the machine after confirmation.
 
 The startup chime plays on login by default. You can turn it off or enable the quiet ambient track under **ApplecY Settings → ApplecY Sounds**. Wallpaper and sound preferences are saved per user. ApplecY OS currently ships as a live system.
@@ -36,9 +36,9 @@ Install the native desktop dependencies on a system with a display manager that 
 
 ```bash
 sudo apt install labwc xwayland dbus-user-session libglib2.0-bin waybar wofi swaybg \
-  python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 \
-  mako-notifier lxqt-policykit qt6-wayland network-manager network-manager-gnome blueman wdisplays \
-  foot pcmanfm mousepad pavucontrol pipewire-audio pipewire-bin wireplumber libnotify-bin \
+  python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 gir1.2-nm-1.0 \
+  mako-notifier lxpolkit network-manager blueman wdisplays \
+  foot mousepad pavucontrol pipewire-audio pipewire-bin wireplumber libnotify-bin \
   udisks2 gvfs gvfs-backends adwaita-icon-theme fonts-noto-core fonts-dejavu-core fonts-font-awesome
 sudo ./linux/install-session.sh
 ```

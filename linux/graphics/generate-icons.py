@@ -164,6 +164,15 @@ def settings(ctx):
         symbol(ctx)
 
 
+def network(ctx):
+    glass_tile(ctx, "#d5fbff", "#64c4ed", "#2565a4")
+    for radius in (36, 24, 12):
+        ctx.arc(64, 81, radius, 3.93, 5.50)
+        outline(ctx, "#efffff", 6)
+    circle(ctx, 64, 84, 5)
+    symbol(ctx)
+
+
 def terminal(ctx):
     glass_tile(ctx, "#cef9ff", "#49c7da", "#16768c")
     rounded(ctx, 25, 34, 78, 59, 9)
@@ -210,6 +219,7 @@ for name, draw in {
     "files": files,
     "computer": computer,
     "settings": settings,
+    "network": network,
     "terminal": terminal,
     "editor": editor,
     "power": power,

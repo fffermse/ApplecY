@@ -16,6 +16,7 @@ libglib2.0-bin
 python3-gi
 gir1.2-gtk-3.0
 gir1.2-gtklayershell-0.1
+gir1.2-nm-1.0
 network-manager
 network-manager-gnome
 wpasupplicant
@@ -29,8 +30,7 @@ alsa-utils
 bluez
 blueman
 polkitd
-lxqt-policykit
-qt6-wayland
+lxpolkit
 sudo
 unattended-upgrades
 curl

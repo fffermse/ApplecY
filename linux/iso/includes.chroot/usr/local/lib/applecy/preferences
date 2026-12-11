@@ -3,7 +3,6 @@ import json
 import os
 from pathlib import Path
 import getpass
-import platform
 import signal
 import subprocess
 import sys
@@ -250,7 +249,7 @@ def settings_window():
     content.add(heading(tr("Устройства и подключение", "Devices and connectivity")))
     devices = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4)
     for name, program in (
-        (tr("Сеть", "Network"), "nm-connection-editor"),
+        (tr("Сеть", "Network"), "/usr/local/lib/applecy/applecy-network"),
         (tr("Звук", "Audio"), "pavucontrol"),
         ("Bluetooth", "blueman-manager"),
         (tr("Дисплей", "Display"), "wdisplays"),
@@ -260,8 +259,7 @@ def settings_window():
         devices.add(button)
     content.add(devices)
 
-    about = label(tr(f"ApplecY OS · {platform.machine()} · ядро Linux {platform.release()}",
-                     f"ApplecY OS · {platform.machine()} · Linux kernel {platform.release()}"))
+    about = label("ApplecY OS")
     about.get_style_context().add_class("details")
     content.add(about)
     content.add(status)

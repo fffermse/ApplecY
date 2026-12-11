@@ -1,0 +1,79 @@
+"""Shared components for the ApplecY desktop tools."""
+import os
+from pathlib import Path
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import GdkPixbuf, Gtk
+
+ICONS = Path("/usr/share/applecy/icons")
+LANGUAGE = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG", "")
+
+
+def tr(ru, en):
+    return ru if LANGUAGE.startswith("ru") else en
+
+
+def image(name, size):
+    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ICONS / f"{name}.png"), size, size, True)
+    return Gtk.Image.new_from_pixbuf(pixbuf)
+
+
+def label(text="", subtitle=False):
+    widget = Gtk.Label(label=text, xalign=0, wrap=True)
+    if subtitle:
+        widget.get_style_context().add_class("applecy-muted")
+    return widget
+
+
+def heading(title, icon):
+    grid = Gtk.Grid(column_homogeneous=True)
+    grid.attach(image(icon, 44), 0, 0, 1, 1)
+    grid.get_child_at(0, 0).set_halign(Gtk.Align.START)
+    title_label = Gtk.Label(label=title, wrap=True, justify=Gtk.Justification.CENTER)
+    title_label.get_style_context().add_class("applecy-heading")
+    grid.attach(title_label, 1, 0, 2, 1)
+    grid.attach(Gtk.Box(), 3, 0, 1, 1)
+    return grid
+
+
+def window(title, icon, width, height):
+    view = Gtk.Window(title=title)
+    view.set_icon_from_file(str(ICONS / f"{icon}.png"))
+    view.set_default_size(width, height)
+    view.get_style_context().add_class("applecy-window")
+    view.connect("destroy", Gtk.main_quit)
+    content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin=18)
+    content.pack_start(heading(title, icon), False, False, 0)
+    view.add(content)
+    return view, content
+
+
+def button(text, callback, primary=False):
+    widget = Gtk.Button(label=text)
+    if primary:
+        widget.get_style_context().add_class("suggested-action")
+    widget.connect("clicked", callback)
+    return widget
+
+
+def ask_text(parent, title, caption, current="", password=False):
+    dialog = Gtk.Dialog(title=title, transient_for=parent, modal=True, use_header_bar=True)
+    dialog.add_button(tr("Отмена", "Cancel"), Gtk.ResponseType.CANCEL)
+    submit = dialog.add_button(tr("Готово", "Done"), Gtk.ResponseType.OK)
+    submit.get_style_context().add_class("suggested-action")
+    dialog.set_default_response(Gtk.ResponseType.OK)
+    body = dialog.get_content_area()
+    body.set_spacing(8)
+    body.set_border_width(15)
+    body.add(label(caption))
+    field = Gtk.Entry(text=current, visibility=not password, activates_default=True, width_chars=32)
+    if password:
+        field.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+    body.add(field)
+    dialog.show_all()
+    value = field.get_text() if dialog.run() == Gtk.ResponseType.OK else None
+    dialog.destroy()
+    return value

@@ -1,0 +1,9 @@
+#!/usr/bin/python3
+from applecy_network import NetworkPane
+from applecy_ui import tr, window
+from gi.repository import Gtk
+
+view, body = window(tr("Сеть ApplecY", "ApplecY Network"), "settings", 520, 425)
+body.pack_start(NetworkPane(tr), True, True, 0)
+view.show_all()
+Gtk.main()

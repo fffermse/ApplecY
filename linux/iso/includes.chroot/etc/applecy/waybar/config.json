@@ -9,12 +9,12 @@
   "modules-left": [
     "custom/brand",
     "custom/files",
-    "custom/terminal",
     "custom/editor",
     "wlr/taskbar"
   ],
   "modules-right": [
     "tray",
+    "custom/network",
     "pulseaudio",
     "battery",
     "custom/settings",
@@ -28,13 +28,8 @@
   },
   "custom/files": {
     "format": " ",
-    "tooltip-format": "PCManFM · Super+E",
-    "on-click": "pcmanfm"
-  },
-  "custom/terminal": {
-    "format": " ",
-    "tooltip-format": "Foot · Super+Enter",
-    "on-click": "foot --config=/etc/applecy/foot/foot.ini"
+    "tooltip-format": "ApplecY · Super+E",
+    "on-click": "/usr/local/lib/applecy/applecy-files"
   },
   "custom/editor": {
     "format": " ",
@@ -83,5 +78,10 @@
   "clock": {
     "format": "{:%H:%M}",
     "tooltip-format": "{:%d.%m.%Y}\n<tt>{calendar}</tt>"
+  },
+  "custom/network": {
+    "format": " ",
+    "tooltip-format": "Wi-Fi",
+    "on-click": "/usr/local/lib/applecy/applecy-network"
   }
 }

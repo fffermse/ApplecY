@@ -2,8 +2,7 @@
 <openbox_menu>
   <menu id="root-menu" label="ApplecY">
     <item label="Applications"><action name="Execute" command="/usr/local/lib/applecy/control applications"/></item>
-    <item label="Files"><action name="Execute" command="pcmanfm"/></item>
-    <item label="Terminal"><action name="Execute" command="foot --config=/etc/applecy/foot/foot.ini"/></item>
+    <item label="Files"><action name="Execute" command="/usr/local/lib/applecy/applecy-files"/></item>
     <menu id="applecy-desktops" label="Workspaces">
       <item label="1"><action name="GoToDesktop" to="1"/></item>
       <item label="2"><action name="GoToDesktop" to="2"/></item>

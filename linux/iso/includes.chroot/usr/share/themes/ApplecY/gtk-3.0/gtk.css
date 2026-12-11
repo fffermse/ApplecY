@@ -1,0 +1,42 @@
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
+
+window.background, dialog.background {
+  background-color: #edf8fd;
+  color: #123b5e;
+}
+
+headerbar, .titlebar, toolbar, notebook > header {
+  background-image: linear-gradient(to bottom, #e5f7ff, #b6e2f5);
+  color: #164060;
+  border-color: #92cce4;
+}
+
+button {
+  background-image: linear-gradient(to bottom, #ffffff, #deeff7);
+  border-color: #a4ccdf;
+  border-radius: 7px;
+  color: #164060;
+}
+
+button:hover { background-image: linear-gradient(to bottom, #ffffff, #c0e8f7); }
+
+button.suggested-action {
+  background-image: linear-gradient(to bottom, #effac7, #a9d970);
+  border-color: #83b84b;
+  color: #183c25;
+  text-shadow: none;
+}
+
+entry, list, treeview.view, viewport { background-color: #f9fdff; color: #173c60; }
+entry { border-color: #9dcce2; }
+list row:selected, treeview.view:selected { background-color: #c1e9fa; color: #123b5e; }
+
+.applecy-window {
+  background-image: linear-gradient(to bottom, #f8feff, #deeff8);
+  color: #163d61;
+}
+.applecy-heading { font-size: 19px; font-weight: 800; color: #123f67; }
+.applecy-muted { color: #3d647c; }
+.applecy-file-sidebar { background: #e5f4fb; border: 1px solid #b1d9e8; border-radius: 10px; padding: 8px; }
+.applecy-list { border: 1px solid #afd7e8; border-radius: 8px; }
+.applecy-action-row { padding: 7px 8px; }

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ApplecY Files
+Name[ru]=Файлы ApplecY
+Exec=/usr/local/lib/applecy/applecy-files %u
+Icon=/usr/share/applecy/icons/files.png
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;
+Terminal=false

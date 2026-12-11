@@ -44,7 +44,7 @@ tooltip label { color: #153f63; }
 }
 
 #custom-files,
-#custom-terminal,
+#custom-network,
 #custom-editor,
 #custom-settings,
 #custom-power {
@@ -57,13 +57,13 @@ tooltip label { color: #153f63; }
 }
 
 #custom-files { background-image: url("/usr/share/applecy/icons/files.png"); }
-#custom-terminal { background-image: url("/usr/share/applecy/icons/terminal.png"); }
+#custom-network { background-image: url("/usr/share/applecy/icons/network.png"); }
 #custom-editor { background-image: url("/usr/share/applecy/icons/editor.png"); }
 #custom-settings { background-image: url("/usr/share/applecy/icons/settings.png"); }
 #custom-power { background-image: url("/usr/share/applecy/icons/power.png"); }
 
 #custom-files:hover,
-#custom-terminal:hover,
+#custom-network:hover,
 #custom-editor:hover,
 #custom-settings:hover,
 #custom-power:hover { background-color: rgba(179, 238, 255, 0.25); }
