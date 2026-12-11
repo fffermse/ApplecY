@@ -172,6 +172,11 @@ def main():
             pass
 
         try:
+            command("/usr/bin/systemctl", "try-restart", "accounts-daemon.service")
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+        try:
             command("/usr/bin/systemd-run", "--on-active=4s", "--unit=applecy-reopen-login",
                     "/usr/bin/systemctl", "restart", "lightdm.service")
         except (OSError, subprocess.SubprocessError):
