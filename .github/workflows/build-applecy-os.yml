@@ -42,9 +42,15 @@ jobs:
       # in a trixie chroot (lb_binary_syslinux: "cp: cannot stat '/root/isolinux/isolinux.bin'").
       - name: Build Debian 13 Live ISO (inside a debian:trixie container)
         run: |
+          image=docker.io/library/debian:trixie
+          if ! docker pull "$image"; then
+            image=mirror.gcr.io/library/debian:trixie
+            docker pull "$image"
+          fi
+
           docker run --rm --privileged \
             -v "$PWD":/work -w /work \
-            debian:trixie \
+            "$image" \
             bash -euxo pipefail -c '
               export DEBIAN_FRONTEND=noninteractive
               apt-get update
