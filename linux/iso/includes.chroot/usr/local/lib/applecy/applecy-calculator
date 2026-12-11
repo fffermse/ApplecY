@@ -59,6 +59,7 @@ class Calculator(Gtk.Application):
             for col, value in enumerate(values):
                 key = button(value, lambda _source, sign=value: self.press(sign), primary=value == "=")
                 key.set_size_request(58, 39)
+                key.set_focus_on_click(False)
                 if value in ("C", "⌫"):
                     name = tr("Очистить", "Clear") if value == "C" else tr("Удалить символ", "Backspace")
                     key.set_tooltip_text(name)
@@ -66,7 +67,7 @@ class Calculator(Gtk.Application):
                 keypad.attach(key, col, row, 1, 1)
         content.add(keypad)
         view.show_all()
-        self.display.grab_focus()
+        self.display.grab_focus_without_selecting()
 
     def press(self, sign):
         field = self.display
@@ -83,7 +84,7 @@ class Calculator(Gtk.Application):
         else:
             field.delete_selection()
             field.set_position(field.insert_text(sign, field.get_position()))
-        field.grab_focus()
+        field.grab_focus_without_selecting()
 
     def calculate(self, _entry=None):
         try:

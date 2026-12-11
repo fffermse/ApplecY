@@ -80,8 +80,9 @@ class Browser(Gtk.Application):
                 existing = self.view.current()
                 if existing and not is_web(existing.get_uri()):
                     existing.load_uri(uri)
+                    existing.grab_focus()
                 else:
-                    self.view.new_tab(uri)
+                    self.view.new_tab(uri).grab_focus()
 
 
 class BrowserWindow:
@@ -129,7 +130,7 @@ class BrowserWindow:
         add.set_tooltip_text(tr("Новая вкладка", "New tab"))
         add.show()
         self.tabs.set_action_widget(add, Gtk.PackType.END)
-        self.tabs.connect("switch-page", lambda *_args: GLib.idle_add(self.sync))
+        self.tabs.connect("switch-page", self.switch_tab)
         self.content.pack_start(self.tabs, True, True, 0)
         self.status = label("", subtitle=True)
         self.status.set_margin_start(12)
@@ -186,6 +187,7 @@ class BrowserWindow:
         web.connect("create", self.create_tab)
         web.connect("close", self.close_tab)
         web.connect("decide-policy", self.policy)
+        web.connect("load-changed", self.load_changed)
         web.connect("load-failed", self.load_failed)
         web.connect("load-failed-with-tls-errors", self.tls_failed)
         web.connect("permission-request", self.permission)
@@ -272,12 +274,16 @@ class BrowserWindow:
         widget.set_text(title)
         widget.set_tooltip_text(title)
 
-    def sync(self, source=None):
+    def switch_tab(self, _tabs, _page, _num):
+        self.notice("")
+        GLib.idle_add(self.sync, None, True)
+
+    def sync(self, source=None, update_address=False):
         web = self.current()
         if not web or (source and source != web):
             return False
         uri = web.get_uri()
-        if not self.entry.has_focus():
+        if update_address or not self.entry.has_focus():
             self.entry.set_text(uri if is_web(uri) else "")
         tls, _certificate, errors = web.get_tls_info()
         trusted = (uri or "").startswith("https://") and tls and not errors
@@ -307,6 +313,10 @@ class BrowserWindow:
             web.stop_loading()
         else:
             web.reload()
+
+    def load_changed(self, web, event):
+        if event == WebKit2.LoadEvent.COMMITTED and web == self.current():
+            self.notice("")
 
     def load_failed(self, web, _event, uri, error):
         if web != self.current():
@@ -422,7 +432,7 @@ class BrowserWindow:
                 self.reload_page()
             elif key == Gdk.KEY_d:
                 self.toggle_bookmark(None)
-            elif key == Gdk.KEY_Tab:
+            elif key in (Gdk.KEY_Tab, Gdk.KEY_ISO_Left_Tab):
                 step = -1 if event.state & Gdk.ModifierType.SHIFT_MASK else 1
                 self.tabs.set_current_page((self.tabs.get_current_page() + step) % self.tabs.get_n_pages())
             else:
