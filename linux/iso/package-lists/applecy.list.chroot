@@ -11,6 +11,9 @@ xserver-xorg-video-all
 xwayland
 dbus-user-session
 libglib2.0-bin
+python3-gi
+gir1.2-gtk-3.0
+gir1.2-gtklayershell-0.1
 network-manager
 network-manager-gnome
 wpasupplicant

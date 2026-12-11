@@ -1,0 +1,58 @@
+#!/usr/bin/python3
+import os
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gio, Gtk, GtkLayerShell
+
+locale = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG", "")
+russian = locale.startswith("ru")
+
+shortcuts = [
+    ("Домой" if russian else "Home", "user-home", ["pcmanfm", os.path.expanduser("~")]),
+    ("Компьютер" if russian else "Computer", "computer", ["pcmanfm", "computer:///"]),
+    ("Настройки" if russian else "Settings", "preferences-system", ["/usr/local/lib/applecy/control", "settings"]),
+]
+
+window = Gtk.Window()
+screen = window.get_screen()
+window.set_visual(screen.get_rgba_visual())
+window.set_app_paintable(True)
+window.set_name("applecy-shortcuts")
+
+GtkLayerShell.init_for_window(window)
+GtkLayerShell.set_namespace(window, "applecy-shortcuts")
+GtkLayerShell.set_layer(window, GtkLayerShell.Layer.BOTTOM)
+GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.TOP, True)
+GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.LEFT, True)
+GtkLayerShell.set_margin(window, GtkLayerShell.Edge.TOP, 18)
+GtkLayerShell.set_margin(window, GtkLayerShell.Edge.LEFT, 15)
+
+style = Gtk.CssProvider()
+style.load_from_path("/etc/applecy/shortcuts.css")
+Gtk.StyleContext.add_provider_for_screen(screen, style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+column = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+window.add(column)
+
+def launch(_button, command):
+    Gio.Subprocess.new(command, Gio.SubprocessFlags.NONE)
+
+for title, icon, command in shortcuts:
+    button = Gtk.Button()
+    button.set_tooltip_text(title)
+    button.connect("clicked", launch, command)
+
+    group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    image = Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.DIALOG)
+    image.set_pixel_size(42)
+    group.add(image)
+    group.add(Gtk.Label(label=title))
+    button.add(group)
+    column.add(button)
+
+window.connect("destroy", Gtk.main_quit)
+window.show_all()
+Gtk.main()

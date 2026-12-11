@@ -4,7 +4,8 @@ set -eu
 export XDG_CURRENT_DESKTOP=ApplecY
 export XDG_SESSION_DESKTOP=applecy
 export XDG_SESSION_TYPE=wayland
-export GTK_THEME=Adwaita:dark
+export GTK_THEME=Adwaita
+cd "$HOME"
 
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus" ]; then
   export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"

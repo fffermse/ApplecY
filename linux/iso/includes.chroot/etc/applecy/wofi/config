@@ -1,6 +1,8 @@
 width=480
-height=370
-location=center
+height=390
+location=bottom_left
+xoffset=10
+yoffset=-36
 hide_scroll=true
 insensitive=true
 no_actions=true

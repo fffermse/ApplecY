@@ -1,13 +1,13 @@
 # ApplecY OS Live
 
-ApplecY is a bootable Debian 13 (Trixie) live system with a Wayland desktop powered by labwc. The desktop opens after login with its own wallpaper, window theme, status bar, dock and application launcher. The former Electron interface is available as **ApplecY** in the application launcher.
+ApplecY is a bootable Debian 13 (Trixie) live system with a Wayland desktop powered by labwc. The desktop opens after login with its own wallpaper, window theme, desktop shortcuts, taskbar and application launcher. The former Electron interface is available as **ApplecY** in the application launcher.
 
 ## Using the desktop
 
-- **Super+D** opens the search for installed applications. You can also click ApplecY in the top panel or the grid in the dock.
+- **Super+D** opens the search for installed applications. You can also click ApplecY on the taskbar.
 - **Super+E** opens the PCManFM file manager. **Super+Enter** opens the Foot terminal.
-- **Super+1–4** switches between workspaces. You can also switch from the desktop context menu. Click an application icon in the dock's task list to raise or minimize its window.
-- The gear opens network, audio, Bluetooth and display settings. Use the network applet in the top panel to connect to Wi-Fi.
+- **Super+1–4** switches between workspaces. You can also switch from the desktop context menu. Click an application icon on the taskbar to raise or minimize its window.
+- The gear opens network, audio, Bluetooth and display settings. Use the network applet in the taskbar’s notification area to connect to Wi-Fi.
 - The power menu can end the current session, restart or shut down the machine after confirmation. The Live ISO logs in automatically, so ending a live session can return to a fresh session.
 
 The Live ISO starts a temporary session. Changes to the live user's home and system settings disappear after reboot unless you have configured Debian Live persistence. The file manager can open compatible removable drives. ApplecY OS currently ships as a live system.
@@ -30,6 +30,7 @@ Install the native desktop dependencies on a system with a display manager that 
 
 ```bash
 sudo apt install labwc xwayland dbus-user-session libglib2.0-bin waybar wofi swaybg \
+  python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 \
   mako-notifier lxqt-policykit qt6-wayland network-manager network-manager-gnome blueman wdisplays \
   foot pcmanfm mousepad pavucontrol pipewire-audio wireplumber libnotify-bin \
   udisks2 gvfs gvfs-backends adwaita-icon-theme fonts-noto-core fonts-dejavu-core fonts-font-awesome

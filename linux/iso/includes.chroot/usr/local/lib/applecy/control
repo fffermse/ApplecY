@@ -3,10 +3,11 @@ set -eu
 
 config=/etc/applecy/wofi
 menu() {
-  wofi --conf "$config/config" --style "$config/style.css" --dmenu --prompt "$1"
+  wofi --conf "$config/config" --style "$config/style.css" --dmenu \
+    --cache-file /dev/null --location bottom_right --width 310 --xoffset -38 --height "$2" --prompt "$1"
 }
 
-case "${LANG:-}" in
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
   ru*)
     apps='Приложения'
     settings='Настройки'
@@ -44,7 +45,7 @@ case "${1:-}" in
     exec wofi --conf "$config/config" --style "$config/style.css" --show drun --prompt "$apps" --allow-images
     ;;
   settings)
-    choice=$(printf '%s\n' "$network" "$sound" "$bluetooth" "$display" | menu "$settings") || exit 0
+    choice=$(printf '%s\n' "$network" "$sound" "$bluetooth" "$display" | menu "$settings" 240) || exit 0
     case "$choice" in
       "$network") exec nm-connection-editor ;;
       "$sound") exec pavucontrol ;;
@@ -53,12 +54,12 @@ case "${1:-}" in
     esac
     ;;
   power)
-    choice=$(printf '%s\n' "$logout" "$reboot" "$shutdown" | menu "$power") || exit 0
+    choice=$(printf '%s\n' "$logout" "$reboot" "$shutdown" | menu "$power" 200) || exit 0
     case "$choice" in
       "$logout"|"$reboot"|"$shutdown") ;;
       *) exit 0 ;;
     esac
-    answer=$(printf '%s\n' "$cancel" "$choice" | menu "$confirm") || exit 0
+    answer=$(printf '%s\n' "$cancel" "$choice" | menu "$confirm" 160) || exit 0
     [ "$answer" = "$choice" ] || exit 0
 
     case "$choice" in

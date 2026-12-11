@@ -13,6 +13,11 @@ for command_name in labwc dbus-run-session dbus-update-activation-environment wa
   fi
 done
 
+if ! /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "3.0"); gi.require_version("GtkLayerShell", "0.1")' 2>/dev/null; then
+  echo "Missing GTK Python bindings. See linux/README.md." >&2
+  exit 1
+fi
+
 source_dir="$(dirname "$(realpath "$0")")/iso/includes.chroot"
 cd "$source_dir"
 find etc/applecy usr/local/lib/applecy usr/share/wayland-sessions usr/share/themes/ApplecY usr/share/backgrounds/applecy -type f |

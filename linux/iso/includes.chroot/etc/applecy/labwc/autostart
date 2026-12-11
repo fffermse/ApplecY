@@ -1,6 +1,7 @@
 #!/bin/sh
 
-swaybg -i /usr/share/backgrounds/applecy/jade-valley.jpg -m fill -c '#0b1615' &
+swaybg -i /usr/share/backgrounds/applecy/aero-lagoon.jpg -m fill -c '#60b8df' &
+/usr/local/lib/applecy/desktop-shortcuts &
 mako --config /etc/applecy/mako/config &
 lxqt-policykit-agent &
 nm-applet --indicator &
