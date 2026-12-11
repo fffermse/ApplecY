@@ -175,7 +175,10 @@ class BrowserWindow:
         web = WebKit2.WebView.new_with_related_view(related) if related else WebKit2.WebView.new_with_context(self.context)
         web.get_settings().set_enable_developer_extras(False)
         tab = Gtk.Box(spacing=6)
-        name = Gtk.Label(label=tr("Новая вкладка", "New tab"), ellipsize=Pango.EllipsizeMode.END, max_width_chars=24)
+        name = Gtk.Label(
+            label=tr("Новая вкладка", "New tab"), ellipsize=Pango.EllipsizeMode.END,
+            width_chars=14, max_width_chars=24, xalign=0,
+        )
         tab.pack_start(name, True, True, 0)
         close = self.tool(tab, "×", tr("Закрыть вкладку", "Close tab"), lambda _b: self.close_tab(web))
         close.set_size_request(28, 26)
