@@ -3,7 +3,7 @@ name: Build ApplecY OS Live ISO
 on:
   push:
     branches: [main]
-    paths:
+    paths: &iso-paths
       - 'index.html'
       - 'engine/**'
       - 'electron/**'
@@ -11,6 +11,8 @@ on:
       - 'linux/iso/**'
       - 'linux/build-live-iso.sh'
       - '.github/workflows/build-applecy-os.yml'
+  pull_request:
+    paths: *iso-paths
   workflow_dispatch:
 
 permissions:
@@ -33,7 +35,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Build ApplecY Debian package
-        run: npm run dist:linux
+        run: npx electron-builder --linux deb --publish never
 
       # live-build must be Debian 13's (20250505+), not Ubuntu 24.04's 3.0~a57 from 2012:
       # that one symlinks its syslinux theme to Syslinux 4.x paths which do not exist

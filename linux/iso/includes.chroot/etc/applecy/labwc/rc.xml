@@ -1,17 +1,28 @@
 <?xml version="1.0"?>
 <labwc_config>
+  <theme>
+    <name>ApplecY</name>
+    <cornerRadius>10</cornerRadius>
+    <titlebar>
+      <layout>icon:iconify,max,close</layout>
+    </titlebar>
+    <font place="ActiveWindow"><name>Noto Sans</name><size>10</size><weight>bold</weight></font>
+    <font place="InactiveWindow"><name>Noto Sans</name><size>10</size></font>
+  </theme>
+  <desktops>
+    <names><name>1</name><name>2</name><name>3</name><name>4</name></names>
+    <popupTime>0</popupTime>
+  </desktops>
   <keyboard>
-    <keybind key="W-Return">
-      <action name="Execute" command="foot"/>
-    </keybind>
-    <keybind key="W-e">
-      <action name="Execute" command="pcmanfm"/>
-    </keybind>
-    <keybind key="W-d">
-      <action name="Execute" command="wofi --show drun"/>
-    </keybind>
-    <keybind key="C-A-t">
-      <action name="Execute" command="foot"/>
-    </keybind>
+    <default/>
+    <keybind key="W-Return"><action name="Execute" command="foot --config=/etc/applecy/foot/foot.ini"/></keybind>
+    <keybind key="C-A-t"><action name="Execute" command="foot --config=/etc/applecy/foot/foot.ini"/></keybind>
+    <keybind key="W-e"><action name="Execute" command="pcmanfm"/></keybind>
+    <keybind key="W-d"><action name="Execute" command="/usr/local/lib/applecy/control applications"/></keybind>
+    <keybind key="W-1"><action name="GoToDesktop" to="1"/></keybind>
+    <keybind key="W-2"><action name="GoToDesktop" to="2"/></keybind>
+    <keybind key="W-3"><action name="GoToDesktop" to="3"/></keybind>
+    <keybind key="W-4"><action name="GoToDesktop" to="4"/></keybind>
   </keyboard>
+  <mouse><default/></mouse>
 </labwc_config>

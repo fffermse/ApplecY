@@ -1,73 +1,39 @@
-# ApplecY on Linux — first desktop prototype
+# ApplecY OS Live
 
-This folder contains the first Linux desktop integration layer. The current ApplecY UI remains the existing HTML/JavaScript application; Electron is used as its Linux host while Linux provides the kernel, drivers, compositor and system services.
+ApplecY is a bootable Debian 13 (Trixie) live system with a Wayland desktop powered by labwc. The desktop opens after login with its own wallpaper, window theme, status bar, dock and application launcher. The former Electron interface is available as **ApplecY** in the application launcher.
 
-## Current scope
+## Using the desktop
 
-- Linux x64 package targets: Debian package (`.deb`) and AppImage.
-- Electron detects an explicit `APPLECY_KIOSK=1` session flag and opens ApplecY fullscreen without window decorations.
-- A prototype Wayland session launcher for labwc is provided.
-- A sandboxed preload bridge exposes basic system information and native open/save dialogs to the UI through a small IPC allowlist.
-- The existing Windows build remains separate and unchanged.
+- **Super+D** opens the search for installed applications. You can also click ApplecY in the top panel or the grid in the dock.
+- **Super+E** opens the PCManFM file manager. **Super+Enter** opens the Foot terminal.
+- **Super+1–4** switches between workspaces. You can also switch from the desktop context menu. Click an application icon in the dock's task list to raise or minimize its window.
+- The gear opens network, audio, Bluetooth and display settings. Use the network applet in the top panel to connect to Wi-Fi.
+- The power menu can end the current session, restart or shut down the machine after confirmation. The Live ISO logs in automatically, so ending a live session can return to a fresh session.
 
-This is an early desktop-shell prototype, **not yet a complete installable ApplecY distribution or ISO**.
+The Live ISO starts a temporary session. Changes to the live user's home and system settings disappear after reboot unless you have configured Debian Live persistence. The file manager can open compatible removable drives. ApplecY OS currently ships as a live system.
 
-## Build on Debian 13 / Ubuntu
+## Build the Live ISO
 
-Install Node.js 22, npm, and the native tools required by Electron:
-
-```bash
-npm install --no-audit --no-fund
-npm run dist:linux
-```
-
-The generated packages are placed in `release/`.
-
-## Test safely
-
-1. Build the Linux package or download the Linux artifact from GitHub Actions.
-2. Install and test it inside a virtual machine first (QEMU/KVM, VirtualBox, or VMware).
-3. Confirm graphics, audio, networking, keyboard layout, file access and shutdown/reboot behavior.
-4. Do not select ApplecY as the main login session on your everyday computer until the VM test is successful.
-
-## Enable the experimental labwc session
-
-Install the runtime dependencies (Debian package dependencies include labwc, D-Bus user sessions, NetworkManager, PipeWire, WirePlumber, PolicyKit and Xwayland), install the ApplecY Linux package, then from a checkout of this repository run:
-
-```bash
-sudo ./linux/install-session.sh
-```
-
-Log out and choose **ApplecY** in the display manager's session selector. The session starts labwc and launches ApplecY in kiosk mode.
-
-To return to a normal desktop, log out and choose your usual desktop session (GNOME, KDE, Xfce, etc.).
-
-## Next engineering milestones
-
-1. Replace demo-only UI actions with a documented, least-privilege system API.
-2. Implement file manager operations, app launching, settings persistence and notifications through dedicated system services.
-3. Add a native settings/control service using D-Bus and existing Linux services instead of running privileged shell commands from the UI.
-4. Add a Debian live-build recipe and produce a bootable ISO only after the desktop session is reliable.
-5. Add installer integration, update strategy, recovery mode and hardware compatibility testing.
-
-## Security rules
-
-- Never run the Electron desktop as root.
-- Do not disable Chromium/Electron sandboxing to make the session start.
-- Do not expose unrestricted shell execution to the renderer.
-- Privileged operations must be handled by narrow, audited system services and explicit user authorization.
-
-
-## Build the first ApplecY OS Live ISO
-
-The repository now includes an experimental Debian 13 (Trixie) Live ISO recipe. It builds an amd64 hybrid ISO containing the ApplecY Debian package, labwc Wayland session, LightDM autologin for the temporary live user, and a small set of desktop utilities.
-
-From a Debian/Ubuntu build host with live-build, debootstrap, xorriso, squashfs-tools and GRUB/Syslinux image tools installed:
+Run the following on a Debian 13 build host with Node.js 22, live-build, debootstrap, xorriso, squashfs-tools, GRUB for BIOS and UEFI, and Syslinux with the isolinux package.
 
 ```bash
 npm install --no-audit --no-fund
-npm run dist:linux
+npx electron-builder --linux deb --publish never
 sudo ./linux/build-live-iso.sh
 ```
 
-The ISO and SHA-256 checksum are written to `release/`. GitHub Actions also builds the ISO automatically and publishes it as the `ApplecY-OS-Live-ISO` workflow artifact. This first image is a **live-session prototype**, not yet an installer. Test it in QEMU/VirtualBox/VMware before writing it to a USB drive or booting on physical hardware. The current ApplecY shell is still the existing Electron-hosted UI; native system settings, persistent installation, disk partitioning and an installer are future milestones.
+The hybrid amd64 ISO and checksum are written to `release/`. The GitHub Actions workflow publishes them as `ApplecY-OS-Live-ISO`. Boot the image in a VM or from USB. The boot configuration supports BIOS and UEFI.
+
+## Add the ApplecY session to Debian 13
+
+Install the native desktop dependencies on a system with a display manager that lists Wayland sessions.
+
+```bash
+sudo apt install labwc xwayland dbus-user-session libglib2.0-bin waybar wofi swaybg \
+  mako-notifier lxqt-policykit qt6-wayland network-manager network-manager-gnome blueman wdisplays \
+  foot pcmanfm mousepad pavucontrol pipewire-audio wireplumber libnotify-bin \
+  udisks2 gvfs gvfs-backends adwaita-icon-theme fonts-noto-core fonts-dejavu-core fonts-font-awesome
+sudo ./linux/install-session.sh
+```
+
+Select **ApplecY** from the display manager at the next login. To add the former desktop interface to the launcher, install the optional ApplecY Debian package built above, or use `npm run dist:linux` to build both the package and an AppImage.

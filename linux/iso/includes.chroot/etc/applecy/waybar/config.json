@@ -1,0 +1,81 @@
+[
+  {
+    "name": "status",
+    "layer": "top",
+    "position": "top",
+    "height": 38,
+    "margin-top": 10,
+    "margin-left": 14,
+    "margin-right": 14,
+    "modules-left": ["custom/brand"],
+    "modules-center": ["clock"],
+    "modules-right": ["tray", "pulseaudio", "battery", "custom/settings", "custom/power"],
+    "custom/brand": {
+      "format": "◆  ApplecY",
+      "tooltip": false,
+      "on-click": "/usr/local/lib/applecy/control applications"
+    },
+    "clock": {
+      "format": "{:%d.%m  ·  %H:%M}",
+      "tooltip-format": "<tt>{calendar}</tt>"
+    },
+    "tray": { "spacing": 10 },
+    "pulseaudio": {
+      "format": "{icon}  {volume}%",
+      "format-muted": "  —",
+      "format-icons": { "default": ["", "", ""] },
+      "on-click": "pavucontrol"
+    },
+    "battery": {
+      "format": "  {capacity}%",
+      "format-charging": "  {capacity}%",
+      "states": { "low": 15 }
+    },
+    "custom/settings": {
+      "format": "",
+      "tooltip": false,
+      "on-click": "/usr/local/lib/applecy/control settings"
+    },
+    "custom/power": {
+      "format": "",
+      "tooltip": false,
+      "on-click": "/usr/local/lib/applecy/control power"
+    }
+  },
+  {
+    "name": "dock",
+    "layer": "top",
+    "position": "bottom",
+    "height": 58,
+    "width": 218,
+    "margin-bottom": 18,
+    "modules-center": ["custom/apps", "custom/files", "custom/terminal", "custom/editor", "wlr/taskbar"],
+    "custom/apps": {
+      "format": "",
+      "tooltip-format": "Super+D",
+      "on-click": "/usr/local/lib/applecy/control applications"
+    },
+    "custom/files": {
+      "format": "",
+      "tooltip-format": "Super+E",
+      "on-click": "pcmanfm"
+    },
+    "custom/terminal": {
+      "format": "",
+      "tooltip-format": "Super+Enter",
+      "on-click": "foot --config=/etc/applecy/foot/foot.ini"
+    },
+    "custom/editor": {
+      "format": "",
+      "tooltip-format": "Mousepad",
+      "on-click": "mousepad"
+    },
+    "wlr/taskbar": {
+      "format": "{icon}",
+      "icon-size": 21,
+      "tooltip-format": "{title}",
+      "on-click": "minimize-raise",
+      "all-outputs": false
+    }
+  }
+]

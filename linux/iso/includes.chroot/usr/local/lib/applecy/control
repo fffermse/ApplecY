@@ -1,0 +1,73 @@
+#!/bin/sh
+set -eu
+
+config=/etc/applecy/wofi
+menu() {
+  wofi --conf "$config/config" --style "$config/style.css" --dmenu --prompt "$1"
+}
+
+case "${LANG:-}" in
+  ru*)
+    apps='Приложения'
+    settings='Настройки'
+    network='Сеть'
+    sound='Звук'
+    bluetooth='Bluetooth'
+    display='Дисплей'
+    power='Питание'
+    logout='Выйти из сеанса'
+    reboot='Перезагрузить'
+    shutdown='Выключить'
+    confirm='Подтвердить действие?'
+    cancel='Отмена'
+    failed='Не удалось выполнить действие'
+    ;;
+  *)
+    apps='Applications'
+    settings='Settings'
+    network='Network'
+    sound='Sound'
+    bluetooth='Bluetooth'
+    display='Display'
+    power='Power'
+    logout='Log out'
+    reboot='Restart'
+    shutdown='Shut down'
+    confirm='Confirm action?'
+    cancel='Cancel'
+    failed='Could not complete the action'
+    ;;
+esac
+
+case "${1:-}" in
+  applications)
+    exec wofi --conf "$config/config" --style "$config/style.css" --show drun --prompt "$apps" --allow-images
+    ;;
+  settings)
+    choice=$(printf '%s\n' "$network" "$sound" "$bluetooth" "$display" | menu "$settings") || exit 0
+    case "$choice" in
+      "$network") exec nm-connection-editor ;;
+      "$sound") exec pavucontrol ;;
+      "$bluetooth") exec blueman-manager ;;
+      "$display") exec wdisplays ;;
+    esac
+    ;;
+  power)
+    choice=$(printf '%s\n' "$logout" "$reboot" "$shutdown" | menu "$power") || exit 0
+    case "$choice" in
+      "$logout"|"$reboot"|"$shutdown") ;;
+      *) exit 0 ;;
+    esac
+    answer=$(printf '%s\n' "$cancel" "$choice" | menu "$confirm") || exit 0
+    [ "$answer" = "$choice" ] || exit 0
+
+    case "$choice" in
+      "$logout") labwc --exit && exit 0 ;;
+      "$reboot") systemctl reboot && exit 0 ;;
+      "$shutdown") systemctl poweroff && exit 0 ;;
+    esac
+    notify-send --urgency=critical "$power" "$failed"
+    exit 1
+    ;;
+  *) exit 2 ;;
+esac

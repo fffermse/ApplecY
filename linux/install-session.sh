@@ -6,16 +6,22 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
-for command_name in labwc applecy; do
+for command_name in labwc dbus-run-session dbus-update-activation-environment waybar wofi swaybg mako foot pcmanfm mousepad lxqt-policykit-agent nm-applet nm-connection-editor pavucontrol blueman-manager wdisplays notify-send; do
   if ! command -v "$command_name" >/dev/null 2>&1; then
-    echo "Missing required command: $command_name" >&2
+    echo "Missing required command: $command_name. See linux/README.md." >&2
     exit 1
   fi
 done
 
-install -d -m 0755 /usr/local/lib/applecy /usr/share/wayland-sessions /etc/applecy/labwc
-install -m 0755 linux/session/applecy-session /usr/local/lib/applecy/applecy-session
-install -m 0644 linux/session/applecy.desktop /usr/share/wayland-sessions/applecy.desktop
-install -m 0755 linux/session/autostart /etc/applecy/labwc/autostart
+source_dir="$(dirname "$(realpath "$0")")/iso/includes.chroot"
+cd "$source_dir"
+find etc/applecy usr/local/lib/applecy usr/share/wayland-sessions usr/share/themes/ApplecY usr/share/backgrounds/applecy -type f |
+while IFS= read -r file; do
+  case "$file" in
+    */autostart|usr/local/lib/applecy/*) mode=0755 ;;
+    *) mode=0644 ;;
+  esac
+  install -D -m "$mode" "$file" "/$file"
+done
 
 echo "ApplecY session installed. Select ApplecY from your display manager's session menu."

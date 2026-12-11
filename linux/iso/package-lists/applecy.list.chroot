@@ -10,6 +10,7 @@ xserver-xorg
 xserver-xorg-video-all
 xwayland
 dbus-user-session
+libglib2.0-bin
 network-manager
 network-manager-gnome
 wpasupplicant
@@ -22,6 +23,8 @@ alsa-utils
 bluez
 blueman
 polkitd
+lxqt-policykit
+qt6-wayland
 sudo
 curl
 ca-certificates
@@ -29,6 +32,8 @@ locales
 console-setup
 fonts-dejavu-core
 fonts-noto-core
+fonts-font-awesome
+adwaita-icon-theme
 fonts-noto-cjk
 firmware-linux
 firmware-linux-nonfree
@@ -38,6 +43,11 @@ pcmanfm
 foot
 waybar
 wofi
+swaybg
+mako-notifier
+libnotify-bin
+mousepad
+wdisplays
 wl-clipboard
 grim
 slurp

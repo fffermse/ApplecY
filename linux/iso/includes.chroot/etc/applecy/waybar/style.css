@@ -1,0 +1,87 @@
+* {
+  font-family: "Noto Sans", "FontAwesome", sans-serif;
+  font-size: 13px;
+  min-height: 0;
+}
+
+window#waybar { background: transparent; color: #e7f6ef; }
+
+window#waybar.status > box,
+window#waybar.dock > box {
+  background: rgba(15, 30, 28, 0.96);
+  border: 1px solid #395c53;
+  border-radius: 13px;
+}
+
+window#waybar.status > box { padding: 0 7px; }
+window#waybar.dock > box { padding: 4px 7px; border-radius: 18px; }
+
+tooltip {
+  background: #142523;
+  border: 1px solid #42655c;
+  border-radius: 8px;
+}
+
+tooltip label { color: #effbf6; }
+
+#custom-brand {
+  padding: 0 12px;
+  color: #adf1d7;
+  font-weight: 800;
+}
+
+#taskbar button {
+  color: #b2cdc4;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  margin: 4px 1px;
+  box-shadow: none;
+  text-shadow: none;
+}
+
+#taskbar button.active {
+  background: #284b41;
+  border-color: #3a6559;
+  color: #c9f8e6;
+}
+
+#taskbar button:hover,
+#custom-brand:hover,
+#custom-settings:hover,
+#custom-power:hover,
+#custom-files:hover,
+#custom-terminal:hover,
+#custom-editor:hover {
+  background: #25473e;
+  color: #ddf9ee;
+}
+
+#clock { font-weight: 700; padding: 0 10px; }
+#tray, #pulseaudio, #battery { padding: 0 8px; }
+#battery.low:not(.charging) { color: #ffabb7; }
+
+#custom-settings,
+#custom-power {
+  font-size: 15px;
+  padding: 0 8px;
+  margin: 4px 1px;
+  border-radius: 7px;
+}
+
+#custom-apps,
+#custom-files,
+#custom-terminal,
+#custom-editor {
+  background: #1d3832;
+  color: #bcdfd2;
+  border: 1px solid #2d4d45;
+  border-radius: 11px;
+  margin: 2px 3px;
+  min-width: 41px;
+  font-size: 18px;
+}
+
+#custom-apps { background: #a4e8cd; color: #142923; border-color: #b6f4dd; }
+#custom-apps:hover { background: #c3f6e2; }
+#taskbar { margin-left: 8px; }

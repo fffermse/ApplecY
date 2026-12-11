@@ -1,0 +1,27 @@
+* {
+  font: 14px "Noto Sans";
+  color: #effbf6;
+}
+
+window {
+  background: #142523;
+  border: 1px solid #42655c;
+  border-radius: 18px;
+}
+
+#outer-box { padding: 14px; }
+
+#input {
+  margin-bottom: 12px;
+  padding: 12px;
+  background: #0c1918;
+  border: 1px solid #385851;
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+#input:focus { border-color: #8edfc1; }
+#entry { padding: 9px 10px; border-radius: 8px; }
+#entry:selected { background: #294d43; }
+#entry image { margin-right: 10px; }
+#text:selected { color: #c5f8e3; }
