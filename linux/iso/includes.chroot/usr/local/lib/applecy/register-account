@@ -41,6 +41,19 @@ def replace_file(path, content):
         temporary.unlink(missing_ok=True)
 
 
+def hide_guest(path):
+    original = path.read_text()
+    match = re.search(r"^hidden-users\s*=([^\n]*)$", original, re.MULTILINE)
+    if match:
+        users = match.group(1).split()
+        if GUEST not in users:
+            users.append(GUEST)
+        return (original[:match.start()] + "hidden-users=" + " ".join(users) +
+                original[match.end():]).encode()
+    return re.sub(r"^\[UserList\]$", f"[UserList]\nhidden-users={GUEST}", original,
+                  count=1, flags=re.MULTILINE).encode()
+
+
 def setup_files(language, timezone, computer, updates):
     locale = f"LANG={language}\nLANGUAGE={LOCALES[language]}\n"
     hostname = Path("/etc/hostname")
@@ -50,6 +63,9 @@ def setup_files(language, timezone, computer, updates):
     host_lines = [line for line in hosts.read_text().splitlines() if not re.match(r"^127\.0\.1\.1\s", line)]
     host_lines.append(f"127.0.1.1\t{computer}")
     period = "1" if updates else "0"
+    users = Path("/etc/lightdm/users.conf")
+    accounts = Path("/var/lib/AccountsService/users")
+    accounts.mkdir(parents=True, mode=0o700, exist_ok=True)
     return {
         hostname: (computer + "\n").encode(),
         hosts: ("\n".join(host_lines) + "\n").encode(),
@@ -64,6 +80,8 @@ def setup_files(language, timezone, computer, updates):
             '  "origin=Debian,codename=trixie-security,label=Debian-Security";\n'
             '};\n'
         ).encode(),
+        users: hide_guest(users),
+        accounts / GUEST: b"[User]\nSystemAccount=true\n",
         PERSONAL_LOGIN: b"[Seat:*]\nautologin-user=\nautologin-session=\ngreeter-hide-users=false\n",
     }
 
