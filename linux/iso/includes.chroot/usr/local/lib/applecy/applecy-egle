@@ -1,0 +1,438 @@
+#!/usr/bin/python3
+"""Egle, the ApplecY web browser."""
+import base64
+import ipaddress
+import json
+import re
+import sys
+from pathlib import Path
+from urllib.parse import quote_plus, urlsplit
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("WebKit2", "4.1")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango, WebKit2
+
+from applecy_ui import ICONS, button, label, tr, window
+
+SEARCH = "https://duckduckgo.com/"
+BOOKMARKS = Path(GLib.get_user_config_dir()) / "applecy" / "egle-bookmarks.json"
+HOME = "/usr/share/applecy/egle/new-tab.html"
+
+
+def is_web(uri):
+    try:
+        parts = urlsplit(uri or "")
+        return parts.scheme in ("https", "http") and bool(parts.hostname)
+    except ValueError:
+        return False
+
+
+def address(text):
+    text = text.strip()
+    if not text:
+        return None
+    if text.lower().startswith(("http://", "https://")):
+        return text if is_web(text) else None
+    if "://" in text:
+        return None
+    if not any(char.isspace() for char in text):
+        try:
+            parts = urlsplit("//" + text)
+            host = parts.hostname or ""
+            try:
+                ipaddress.ip_address(host)
+                return "http://" + text
+            except ValueError:
+                pass
+            if host.lower() == "localhost":
+                return "http://" + text
+            if "." in host and re.fullmatch(r"[\w.-]+", host):
+                return "https://" + text
+        except ValueError:
+            pass
+    return SEARCH + "?q=" + quote_plus(text)
+
+
+class Browser(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.applecy.Egle", flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        self.view = None
+
+    def do_activate(self):
+        if self.view is None:
+            self.view = BrowserWindow(self)
+            self.view.window.connect("destroy", self.on_destroy)
+            self.view.new_tab()
+            self.view.window.show_all()
+        self.view.window.present()
+
+    def on_destroy(self, _window):
+        self.view = None
+
+    def do_open(self, files, _count, _hint):
+        self.activate()
+        for file in files:
+            uri = file.get_uri()
+            if is_web(uri):
+                existing = self.view.current()
+                if existing and not is_web(existing.get_uri()):
+                    existing.load_uri(uri)
+                else:
+                    self.view.new_tab(uri)
+
+
+class BrowserWindow:
+    def __init__(self, app):
+        self.window, self.content = window("Egle", "egle", 1080, 720, app)
+        self.window.set_size_request(550, 370)
+        self.content.set_margin_top(0)
+        self.content.set_margin_bottom(0)
+        self.content.set_margin_start(0)
+        self.content.set_margin_end(0)
+        self.content.set_spacing(0)
+
+        profile = Path(GLib.get_user_data_dir()) / "applecy" / "egle"
+        profile.mkdir(parents=True, exist_ok=True)
+        cache = Path(GLib.get_user_cache_dir()) / "applecy" / "egle"
+        storage = WebKit2.WebsiteDataManager(base_data_directory=str(profile), base_cache_directory=str(cache))
+        self.context = WebKit2.WebContext.new_with_website_data_manager(storage)
+        self.context.set_sandbox_enabled(True)
+        self.context.get_cookie_manager().set_persistent_storage(
+            str(profile / "cookies.sqlite"), WebKit2.CookiePersistentStorage.SQLITE,
+        )
+        self.context.connect("download-started", self.download_started)
+        self.window.connect("destroy", self.cleanup)
+        self.downloads = set()
+        self.bookmarks = self.read_bookmarks()
+
+        toolbar = Gtk.Box(spacing=6, margin_start=10, margin_end=10, margin_top=8, margin_bottom=8)
+        self.content.pack_start(toolbar, False, False, 0)
+        self.back = self.tool(toolbar, "‹", tr("Назад", "Back"), lambda _b: self.current().go_back())
+        self.forward = self.tool(toolbar, "›", tr("Вперёд", "Forward"), lambda _b: self.current().go_forward())
+        self.reload = self.tool(toolbar, "↻", tr("Обновить / остановить", "Reload / stop"), self.reload_page)
+
+        self.entry = Gtk.Entry(placeholder_text=tr("Поиск или адрес сайта", "Search or enter an address"))
+        self.entry.set_icon_activatable(Gtk.EntryIconPosition.PRIMARY, False)
+        self.entry.connect("activate", self.navigate)
+        self.entry.connect("focus-out-event", lambda *_args: self.sync())
+        toolbar.pack_start(self.entry, True, True, 0)
+        self.tool(toolbar, "⌂", tr("Начальная страница", "Home"), lambda _b: self.home(self.current()))
+        self.star = self.tool(toolbar, "☆", tr("В закладки", "Bookmark this page"), self.toggle_bookmark)
+        self.tool(toolbar, "☰", tr("Список закладок", "Bookmarks"), self.show_bookmarks)
+
+        self.tabs = Gtk.Notebook(scrollable=True)
+        self.tabs.get_style_context().add_class("egle-tabs")
+        add = button("+", lambda _b: self.new_tab(focus=True))
+        add.set_tooltip_text(tr("Новая вкладка", "New tab"))
+        add.show()
+        self.tabs.set_action_widget(add, Gtk.PackType.END)
+        self.tabs.connect("switch-page", lambda *_args: GLib.idle_add(self.sync))
+        self.content.pack_start(self.tabs, True, True, 0)
+        self.status = label("", subtitle=True)
+        self.status.set_margin_start(12)
+        self.status.set_margin_end(12)
+        self.status.set_margin_top(6)
+        self.status.set_margin_bottom(6)
+        self.status.set_ellipsize(Pango.EllipsizeMode.END)
+        self.status.set_no_show_all(True)
+        self.content.pack_start(self.status, False, False, 0)
+        self.window.connect("key-press-event", self.keyboard)
+
+    def cleanup(self, _window):
+        for download in tuple(self.downloads):
+            download.cancel()
+        self.context.disconnect_by_func(self.download_started)
+
+    @staticmethod
+    def tool(parent, symbol, hint, callback):
+        widget = button(symbol, callback)
+        widget.set_tooltip_text(hint)
+        widget.get_accessible().set_name(hint)
+        widget.set_size_request(38, 34)
+        parent.pack_start(widget, False, False, 0)
+        return widget
+
+    def current(self):
+        return self.tabs.get_nth_page(self.tabs.get_current_page())
+
+    def notice(self, message):
+        self.status.set_text(message)
+        self.status.set_visible(bool(message))
+
+    def error(self, detail):
+        dialog = Gtk.MessageDialog(
+            transient_for=self.window, modal=True, message_type=Gtk.MessageType.ERROR,
+            buttons=Gtk.ButtonsType.CLOSE, text=tr("Egle", "Egle"), secondary_text=detail,
+        )
+        dialog.run()
+        dialog.destroy()
+
+    def new_tab(self, uri=None, related=None, focus=False):
+        web = WebKit2.WebView.new_with_related_view(related) if related else WebKit2.WebView.new_with_context(self.context)
+        web.get_settings().set_enable_developer_extras(False)
+        tab = Gtk.Box(spacing=6)
+        name = Gtk.Label(label=tr("Новая вкладка", "New tab"), ellipsize=Pango.EllipsizeMode.END, max_width_chars=24)
+        tab.pack_start(name, True, True, 0)
+        close = self.tool(tab, "×", tr("Закрыть вкладку", "Close tab"), lambda _b: self.close_tab(web))
+        close.set_size_request(28, 26)
+        tab.show_all()
+        web.connect("notify::title", self.update_tab, name)
+        for setting in ("uri", "estimated-load-progress", "is-loading", "title"):
+            web.connect("notify::" + setting, lambda source, _change: self.sync(source))
+        web.get_back_forward_list().connect("changed", lambda *_args: self.sync(web))
+        web.connect("create", self.create_tab)
+        web.connect("close", self.close_tab)
+        web.connect("decide-policy", self.policy)
+        web.connect("load-failed", self.load_failed)
+        web.connect("load-failed-with-tls-errors", self.tls_failed)
+        web.connect("permission-request", self.permission)
+        page = self.tabs.append_page(web, tab)
+        self.tabs.set_tab_reorderable(web, True)
+        web.show()
+        self.tabs.set_current_page(page)
+        if uri:
+            web.load_uri(uri)
+        elif related is None:
+            self.home(web)
+        if focus:
+            self.entry.grab_focus()
+        return web
+
+    def close_tab(self, web):
+        page = self.tabs.page_num(web)
+        if page < 0:
+            return
+        if self.tabs.get_n_pages() == 1:
+            self.new_tab(focus=True)
+        self.tabs.remove_page(page)
+        web.destroy()
+        self.sync()
+
+    def create_tab(self, web, action):
+        uri = action.get_request().get_uri()
+        return self.new_tab(related=web) if is_web(uri) or uri == "about:blank" else None
+
+    @staticmethod
+    def policy(_web, decision, kind):
+        if kind == WebKit2.PolicyDecisionType.RESPONSE:
+            if not decision.is_mime_type_supported():
+                if decision.is_main_frame_main_resource():
+                    decision.download()
+                else:
+                    decision.ignore()
+                return True
+            return False
+        uri = decision.get_navigation_action().get_request().get_uri()
+        if is_web(uri) or uri == "about:blank":
+            return False
+        decision.ignore()
+        return True
+
+    def permission(self, web, request):
+        if not isinstance(request, (WebKit2.UserMediaPermissionRequest, WebKit2.GeolocationPermissionRequest)):
+            request.deny()
+            return True
+        origin = urlsplit(web.get_uri() or "").hostname or ""
+        if not origin or not (web.get_uri() or "").startswith("https://"):
+            request.deny()
+            return True
+        feature = (
+            tr("камеру или микрофон", "your camera or microphone")
+            if isinstance(request, WebKit2.UserMediaPermissionRequest)
+            else tr("местоположение", "your location")
+        )
+        dialog = Gtk.MessageDialog(
+            transient_for=self.window, modal=True, message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE, text=tr("Разрешение для сайта", "Site permission"),
+            secondary_text=tr(f"Разрешить {origin} использовать {feature}?", f"Allow {origin} to use {feature}?"),
+        )
+        dialog.add_button(tr("Запретить", "Block"), Gtk.ResponseType.CANCEL)
+        dialog.add_button(tr("Разрешить", "Allow"), Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        if dialog.run() == Gtk.ResponseType.ACCEPT:
+            request.allow()
+        else:
+            request.deny()
+        dialog.destroy()
+        return True
+
+    @staticmethod
+    def home(web):
+        icon = base64.b64encode((ICONS / "egle.png").read_bytes()).decode("ascii")
+        source = Path(HOME).read_text(encoding="utf-8")
+        source = source.replace("{{icon}}", icon).replace("{{language}}", tr("ru", "en"))
+        web.load_html(source, None)
+
+    @staticmethod
+    def update_tab(web, _change, widget):
+        title = web.get_title() or tr("Новая вкладка", "New tab")
+        widget.set_text(title)
+        widget.set_tooltip_text(title)
+
+    def sync(self, source=None):
+        web = self.current()
+        if not web or (source and source != web):
+            return False
+        uri = web.get_uri()
+        if not self.entry.has_focus():
+            self.entry.set_text(uri if is_web(uri) else "")
+        tls, _certificate, errors = web.get_tls_info()
+        trusted = (uri or "").startswith("https://") and tls and not errors
+        lock = "changes-prevent-symbolic" if trusted else "network-workgroup-symbolic"
+        self.entry.set_icon_from_icon_name(Gtk.EntryIconPosition.PRIMARY, lock)
+        self.entry.set_progress_fraction(web.get_estimated_load_progress() if web.is_loading() else 0)
+        self.back.set_sensitive(web.can_go_back())
+        self.forward.set_sensitive(web.can_go_forward())
+        self.reload.set_label("×" if web.is_loading() else "↻")
+        self.star.set_sensitive(is_web(uri))
+        self.star.set_label("★" if uri in self.bookmarks else "☆")
+        return False
+
+    def navigate(self, _entry):
+        uri = address(self.entry.get_text())
+        if not uri:
+            self.notice(tr("Укажите веб-адрес или поисковый запрос.", "Enter a web address or search query."))
+            return
+        self.notice("")
+        web = self.current()
+        web.load_uri(uri)
+        web.grab_focus()
+
+    def reload_page(self, _button=None):
+        web = self.current()
+        if web.is_loading():
+            web.stop_loading()
+        else:
+            web.reload()
+
+    def load_failed(self, web, _event, uri, error):
+        if web != self.current():
+            return False
+        if error.matches(WebKit2.network_error_quark(), WebKit2.NetworkError.CANCELLED):
+            return False
+        if error.matches(WebKit2.policy_error_quark(), WebKit2.PolicyError.FRAME_LOAD_INTERRUPTED_BY_POLICY_CHANGE):
+            return False
+        self.notice(tr(f"Не удалось открыть {uri}. Проверьте адрес и подключение.", f"Could not open {uri}. Check the address and connection."))
+        return False
+
+    def tls_failed(self, web, _uri, _certificate, _errors):
+        if web == self.current():
+            self.notice(tr("Подключение остановлено: сертификат сайта не прошёл проверку.", "Connection blocked because the site's certificate could not be verified."))
+        return True
+
+    def download_started(self, _context, download):
+        self.downloads.add(download)
+        download.connect("decide-destination", self.save_download)
+        download.connect("finished", lambda task: self.downloads.discard(task))
+        download.connect("finished", self.download_finished)
+        download.connect("failed", self.download_failed)
+
+    def save_download(self, download, suggested):
+        chooser = Gtk.FileChooserDialog(
+            title=tr("Сохранить загрузку", "Save download"), transient_for=self.window,
+            action=Gtk.FileChooserAction.SAVE, modal=True, create_folders=True,
+            do_overwrite_confirmation=True,
+        )
+        chooser.add_buttons(tr("Отмена", "Cancel"), Gtk.ResponseType.CANCEL, tr("Сохранить", "Save"), Gtk.ResponseType.ACCEPT)
+        chooser.set_current_name(Path(suggested).name or "download")
+        folder = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
+        if folder and Path(folder).is_dir():
+            chooser.set_current_folder(folder)
+        if chooser.run() == Gtk.ResponseType.ACCEPT:
+            download.set_allow_overwrite(True)
+            download.set_destination(chooser.get_uri())
+            self.notice(tr("Загрузка файла…", "Downloading file…"))
+        else:
+            download.cancel()
+        chooser.destroy()
+        return True
+
+    def download_finished(self, download):
+        if download.get_destination() and download.get_estimated_progress() >= 1:
+            path = Gio.File.new_for_uri(download.get_destination()).get_basename()
+            self.notice(tr(f"Файл сохранён: {path}", f"File saved: {path}"))
+
+    def download_failed(self, _download, error):
+        if not error.matches(WebKit2.download_error_quark(), WebKit2.DownloadError.CANCELLED_BY_USER):
+            self.notice(tr("Загрузку файла не удалось завершить.", "The file download could not be completed."))
+
+    @staticmethod
+    def read_bookmarks():
+        try:
+            data = json.loads(BOOKMARKS.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return {uri: name for uri, name in data.items() if is_web(uri) and isinstance(name, str)}
+        except (OSError, ValueError):
+            pass
+        return {}
+
+    def toggle_bookmark(self, _button):
+        web = self.current()
+        uri = web.get_uri()
+        if not is_web(uri):
+            return
+        updated = self.bookmarks.copy()
+        if uri in updated:
+            del updated[uri]
+        else:
+            updated[uri] = web.get_title() or uri
+        try:
+            BOOKMARKS.parent.mkdir(parents=True, exist_ok=True)
+            data = json.dumps(updated, ensure_ascii=False, indent=2).encode("utf-8")
+            Gio.File.new_for_path(str(BOOKMARKS)).replace_contents(data, None, False, Gio.FileCreateFlags.PRIVATE, None)
+        except (GLib.Error, OSError):
+            self.error(tr("Не удалось сохранить закладки.", "Could not save your bookmarks."))
+            return
+        self.bookmarks = updated
+        self.sync()
+
+    def show_bookmarks(self, anchor):
+        popover = Gtk.Popover.new(anchor)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=10)
+        popover.add(box)
+        if not self.bookmarks:
+            box.add(label(tr("Пока нет закладок", "No bookmarks yet"), subtitle=True))
+        else:
+            scroll = Gtk.ScrolledWindow(min_content_width=280, max_content_height=300, propagate_natural_height=True)
+            entries = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+            for uri, name in self.bookmarks.items():
+                link = button(name[:90], lambda _b, item=uri: (popover.popdown(), self.current().load_uri(item)))
+                link.set_tooltip_text(uri)
+                entries.add(link)
+            scroll.add(entries)
+            box.add(scroll)
+        popover.connect("closed", lambda widget: widget.destroy())
+        popover.show_all()
+        popover.popup()
+
+    def keyboard(self, _window, event):
+        key = Gdk.keyval_to_lower(event.keyval)
+        if event.state & Gdk.ModifierType.CONTROL_MASK:
+            if key == Gdk.KEY_l:
+                self.entry.grab_focus()
+                self.entry.select_region(0, -1)
+            elif key == Gdk.KEY_t:
+                self.new_tab(focus=True)
+            elif key == Gdk.KEY_w:
+                self.close_tab(self.current())
+            elif key == Gdk.KEY_r:
+                self.reload_page()
+            elif key == Gdk.KEY_d:
+                self.toggle_bookmark(None)
+            elif key == Gdk.KEY_Tab:
+                step = -1 if event.state & Gdk.ModifierType.SHIFT_MASK else 1
+                self.tabs.set_current_page((self.tabs.get_current_page() + step) % self.tabs.get_n_pages())
+            else:
+                return False
+            return True
+        if key == Gdk.KEY_F5:
+            self.reload_page()
+            return True
+        return False
+
+
+if __name__ == "__main__":
+    sys.exit(Browser().run(sys.argv))

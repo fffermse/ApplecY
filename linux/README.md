@@ -11,6 +11,7 @@ To keep the account, home folder and settings across boots, use a Live USB with 
 ## Using the desktop
 
 - **Super+D** opens the search for installed applications. You can also click ApplecY on the taskbar.
+- **Egle** opens web links and is pinned to the taskbar. It uses WebKitGTK and keeps bookmarks in the user profile. The launcher also includes ApplecY Calculator, Photos, a PDF reader and Notes.
 - **Super+E** opens ApplecY Files. **Ctrl+Alt+T** opens the diagnostic terminal.
 - **Super+1–4** switches between workspaces. You can also switch from the desktop context menu. Click an application icon on the taskbar to raise or minimize its window.
 - The gear opens ApplecY Settings for wallpaper and sound preferences, along with network, audio, Bluetooth and display controls. Use ApplecY Network in the taskbar to connect to Wi-Fi. The first-boot wizard uses the same network panel.
@@ -37,6 +38,8 @@ Install the native desktop dependencies on a system with a display manager that 
 ```bash
 sudo apt install labwc xwayland dbus-user-session libglib2.0-bin waybar wofi swaybg \
   python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 gir1.2-nm-1.0 \
+  python3-gi-cairo gir1.2-webkit2-4.1 gir1.2-poppler-0.18 webp-pixbuf-loader \
+  glib-networking bubblewrap xdg-dbus-proxy xdg-utils gstreamer1.0-plugins-good gstreamer1.0-libav \
   mako-notifier lxpolkit network-manager blueman wdisplays \
   foot pavucontrol pipewire-audio pipewire-bin wireplumber libnotify-bin \
   udisks2 gvfs gvfs-backends adwaita-icon-theme fonts-noto-core fonts-dejavu-core fonts-font-awesome

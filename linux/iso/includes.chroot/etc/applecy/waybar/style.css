@@ -43,6 +43,7 @@ tooltip label { color: #153f63; }
     linear-gradient(to bottom, #f8ffdd, #ade35b);
 }
 
+#custom-egle,
 #custom-files,
 #custom-network,
 #custom-editor,
@@ -56,12 +57,14 @@ tooltip label { color: #153f63; }
   border-radius: 6px;
 }
 
+#custom-egle { background-image: url("/usr/share/applecy/icons/egle.png"); }
 #custom-files { background-image: url("/usr/share/applecy/icons/files.png"); }
 #custom-network { background-image: url("/usr/share/applecy/icons/network.png"); }
 #custom-editor { background-image: url("/usr/share/applecy/icons/editor.png"); }
 #custom-settings { background-image: url("/usr/share/applecy/icons/settings.png"); }
 #custom-power { background-image: url("/usr/share/applecy/icons/power.png"); }
 
+#custom-egle:hover,
 #custom-files:hover,
 #custom-network:hover,
 #custom-editor:hover,

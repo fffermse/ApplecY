@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ApplecY PDF Reader
+Name[ru]=Документы PDF ApplecY
+Exec=/usr/local/lib/applecy/applecy-viewer pdf %U
+Icon=/usr/share/applecy/icons/pdf.png
+Categories=Office;Viewer;
+MimeType=application/pdf;
+Terminal=false
+StartupWMClass=org.applecy.PDF

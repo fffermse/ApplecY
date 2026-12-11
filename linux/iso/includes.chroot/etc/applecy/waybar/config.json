@@ -8,6 +8,7 @@
   "margin-right": 9,
   "modules-left": [
     "custom/brand",
+    "custom/egle",
     "custom/files",
     "custom/editor",
     "wlr/taskbar"
@@ -25,6 +26,11 @@
     "format": "ApplecY",
     "tooltip-format": "Super+D",
     "on-click": "/usr/local/lib/applecy/control applications"
+  },
+  "custom/egle": {
+    "format": " ",
+    "tooltip-format": "Egle",
+    "on-click": "/usr/local/lib/applecy/applecy-egle"
   },
   "custom/files": {
     "format": " ",

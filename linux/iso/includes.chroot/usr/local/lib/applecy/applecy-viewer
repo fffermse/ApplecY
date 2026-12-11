@@ -1,0 +1,224 @@
+#!/usr/bin/python3
+"""Read photos and PDF documents in native ApplecY windows."""
+import sys
+from math import ceil
+
+import gi
+
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
+gi.require_version("Poppler", "0.18")
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, Poppler
+
+from applecy_ui import ask_text, button, image, label, tr, window
+
+PHOTO = "photo"
+PDF = "pdf"
+
+
+class Reader(Gtk.Application):
+    def __init__(self, mode):
+        self.mode = mode
+        suffix = "Photos" if mode == PHOTO else "PDF"
+        super().__init__(application_id=f"org.applecy.{suffix}", flags=Gio.ApplicationFlags.HANDLES_OPEN)
+
+    def do_activate(self):
+        view = self.get_active_window() or Viewer(self, self.mode).window
+        view.present()
+
+    def do_open(self, files, _count, _hint):
+        for file in files:
+            view = Viewer(self, self.mode)
+            view.load(file)
+            view.window.present()
+
+
+class Viewer:
+    def __init__(self, application, mode):
+        self.mode = mode
+        self.title = tr("Фото ApplecY", "ApplecY Photos") if mode == PHOTO else tr("Документы PDF", "PDF Reader")
+        icon = "photos" if mode == PHOTO else "pdf"
+        self.window, self.content = window(self.title, icon, 850, 620, application)
+        self.document = None
+        self.page = None
+        self.index = 0
+        self.photo = None
+        self.zoom = 1.0
+
+        toolbar = Gtk.Box(spacing=8)
+        self.content.pack_start(toolbar, False, False, 0)
+        toolbar.pack_start(button(tr("Открыть…", "Open…"), self.choose, primary=True), False, False, 0)
+        toolbar.pack_start(Gtk.Box(hexpand=True), True, True, 0)
+        if mode == PDF:
+            self.previous = button(tr("‹ Страница", "‹ Page"), lambda _b: self.change_page(-1))
+            self.next = button(tr("Страница ›", "Page ›"), lambda _b: self.change_page(1))
+            self.page_label = Gtk.Label(width_chars=10)
+            for widget in (self.previous, self.page_label, self.next):
+                toolbar.pack_start(widget, False, False, 0)
+        else:
+            self.rotate = button(tr("Повернуть", "Rotate"), self.rotate_image)
+            toolbar.pack_start(self.rotate, False, False, 0)
+        self.smaller = button("−", lambda _b: self.change_zoom(1 / 1.25))
+        self.fit = button(tr("Вписать", "Fit"), lambda _b: self.change_zoom())
+        self.larger = button("+", lambda _b: self.change_zoom(1.25))
+        self.smaller.set_tooltip_text(tr("Уменьшить", "Zoom out"))
+        self.larger.set_tooltip_text(tr("Увеличить", "Zoom in"))
+        for widget in (self.larger, self.fit, self.smaller):
+            toolbar.pack_end(widget, False, False, 0)
+
+        self.stack = Gtk.Stack(vexpand=True)
+        self.content.pack_start(self.stack, True, True, 0)
+        empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        empty.add(image(icon, 80))
+        prompt = label(tr("Откройте фотографию", "Open a photo") if mode == PHOTO else tr("Откройте PDF", "Open a PDF"))
+        prompt.get_style_context().add_class("applecy-heading")
+        empty.add(prompt)
+        self.stack.add_named(empty, "empty")
+        self.scroll = Gtk.ScrolledWindow()
+        self.scroll.get_style_context().add_class("applecy-viewer")
+        self.canvas = Gtk.DrawingArea()
+        self.canvas.connect("draw", self.draw)
+        self.scroll.add(self.canvas)
+        self.scroll.connect("size-allocate", lambda _scroll, size: self.measure(size))
+        self.stack.add_named(self.scroll, "document")
+        self.window.connect("key-press-event", self.keyboard)
+        self.window.show_all()
+        self.refresh()
+
+    def choose(self, _button=None):
+        chooser = Gtk.FileChooserDialog(
+            title=tr("Открыть файл", "Open file"), transient_for=self.window, action=Gtk.FileChooserAction.OPEN, modal=True,
+        )
+        chooser.add_buttons(tr("Отмена", "Cancel"), Gtk.ResponseType.CANCEL, tr("Открыть", "Open"), Gtk.ResponseType.ACCEPT)
+        formats = Gtk.FileFilter()
+        if self.mode == PHOTO:
+            formats.set_name(tr("Изображения", "Images"))
+            formats.add_pixbuf_formats()
+        else:
+            formats.set_name("PDF")
+            formats.add_mime_type("application/pdf")
+        chooser.add_filter(formats)
+        chosen = chooser.get_file() if chooser.run() == Gtk.ResponseType.ACCEPT else None
+        chooser.destroy()
+        if chosen:
+            self.load(chosen)
+
+    def load(self, file):
+        try:
+            if self.mode == PHOTO:
+                stream = file.read(None)
+                try:
+                    picture = GdkPixbuf.Pixbuf.new_from_stream_at_scale(stream, 4800, 4800, True, None)
+                finally:
+                    stream.close(None)
+                self.photo = picture.apply_embedded_orientation()
+            else:
+                self.load_pdf(file)
+        except GLib.Error as error:
+            dialog = Gtk.MessageDialog(
+                transient_for=self.window, modal=True, message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.CLOSE,
+                text=tr("Не удалось открыть файл", "Could not open the file"), secondary_text=error.message,
+            )
+            dialog.run()
+            dialog.destroy()
+            return
+        name = file.get_basename() or self.title
+        self.window.set_title(f"{name} · {self.title}")
+        self.zoom = 1.0
+        self.refresh()
+
+    def load_pdf(self, file):
+        try:
+            document = Poppler.Document.new_from_gfile(file, None, None)
+        except GLib.Error as error:
+            if not error.matches(Poppler.error_quark(), Poppler.Error.ENCRYPTED):
+                raise
+            password = ask_text(self.window, tr("Защищённый PDF", "Protected PDF"), tr("Пароль документа", "Document password"), password=True)
+            if password is None:
+                raise error
+            document = Poppler.Document.new_from_gfile(file, password, None)
+        self.document = document
+        self.index = 0
+        self.page = document.get_page(0)
+
+    def refresh(self):
+        ready = self.photo is not None or self.page is not None
+        self.stack.set_visible_child_name("document" if ready else "empty")
+        self.smaller.set_sensitive(ready and self.zoom > 0.4)
+        self.larger.set_sensitive(ready and self.zoom < 4)
+        self.fit.set_sensitive(ready)
+        if self.mode == PDF:
+            total = self.document.get_n_pages() if self.document else 0
+            self.previous.set_sensitive(self.index > 0)
+            self.next.set_sensitive(self.index + 1 < total)
+            self.page_label.set_text(f"{self.index + 1} / {total}" if total else "—")
+        else:
+            self.rotate.set_sensitive(ready)
+        self.measure(self.scroll.get_allocation())
+
+    def dimensions(self):
+        if self.photo:
+            return self.photo.get_width(), self.photo.get_height()
+        if self.page:
+            return self.page.get_size()
+        return 0, 0
+
+    def scaled(self, size):
+        width, height = self.dimensions()
+        if not width or not height:
+            return 0, 0, 0
+        scale = max(0.01, min((size.width - 30) / width, (size.height - 30) / height)) * self.zoom
+        return width * scale, height * scale, scale
+
+    def measure(self, size):
+        width, height, _scale = self.scaled(size)
+        self.canvas.set_size_request(ceil(width) + 24, ceil(height) + 24)
+        self.canvas.queue_draw()
+
+    def draw(self, canvas, cr):
+        width, height, scale = self.scaled(self.scroll.get_allocation())
+        if not scale:
+            return False
+        size = canvas.get_allocation()
+        cr.translate(max(12, (size.width - width) / 2), max(12, (size.height - height) / 2))
+        cr.rectangle(0, 0, width, height)
+        cr.set_source_rgb(1, 1, 1)
+        cr.fill()
+        cr.scale(scale, scale)
+        if self.photo:
+            Gdk.cairo_set_source_pixbuf(cr, self.photo, 0, 0)
+            cr.paint()
+        else:
+            self.page.render(cr)
+        return False
+
+    def change_zoom(self, multiplier=None):
+        self.zoom = 1.0 if multiplier is None else min(4.0, max(0.4, self.zoom * multiplier))
+        self.refresh()
+
+    def rotate_image(self, _button):
+        if self.photo:
+            self.photo = self.photo.rotate_simple(GdkPixbuf.PixbufRotation.CLOCKWISE)
+            self.refresh()
+
+    def change_page(self, direction):
+        if self.document and 0 <= self.index + direction < self.document.get_n_pages():
+            self.index += direction
+            self.page = self.document.get_page(self.index)
+            self.scroll.get_vadjustment().set_value(0)
+            self.refresh()
+
+    def keyboard(self, _window, event):
+        if event.state & Gdk.ModifierType.CONTROL_MASK and event.keyval == Gdk.KEY_o:
+            self.choose()
+            return True
+        if self.mode == PDF and event.keyval in (Gdk.KEY_Left, Gdk.KEY_Right):
+            self.change_page(-1 if event.keyval == Gdk.KEY_Left else 1)
+            return True
+        return False
+
+
+if __name__ == "__main__":
+    mode = sys.argv.pop(1)
+    sys.exit(Reader(mode).run(sys.argv))

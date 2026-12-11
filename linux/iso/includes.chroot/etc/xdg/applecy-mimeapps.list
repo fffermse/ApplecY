@@ -2,3 +2,13 @@
 inode/directory=org.applecy.Files.desktop;
 text/plain=org.applecy.Notes.desktop;
 text/markdown=org.applecy.Notes.desktop;
+x-scheme-handler/http=org.applecy.Egle.desktop;
+x-scheme-handler/https=org.applecy.Egle.desktop;
+image/jpeg=org.applecy.Photos.desktop;
+image/png=org.applecy.Photos.desktop;
+image/gif=org.applecy.Photos.desktop;
+image/webp=org.applecy.Photos.desktop;
+image/bmp=org.applecy.Photos.desktop;
+image/tiff=org.applecy.Photos.desktop;
+image/svg+xml=org.applecy.Photos.desktop;
+application/pdf=org.applecy.PDF.desktop;

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ApplecY Calculator
+Name[ru]=Калькулятор ApplecY
+Exec=/usr/local/lib/applecy/applecy-calculator
+Icon=/usr/share/applecy/icons/calculator.png
+Categories=Utility;Calculator;
+Terminal=false
+StartupWMClass=org.applecy.Calculator

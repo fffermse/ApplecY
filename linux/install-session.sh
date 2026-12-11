@@ -13,7 +13,7 @@ for command_name in labwc dbus-run-session dbus-update-activation-environment wa
   fi
 done
 
-if ! /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "3.0"); gi.require_version("GtkLayerShell", "0.1"); gi.require_version("NM", "1.0")' 2>/dev/null; then
+if ! /usr/bin/python3 -c 'import gi; gi.require_version("Gtk", "3.0"); gi.require_version("WebKit2", "4.1"); gi.require_version("Poppler", "0.18"); gi.require_version("GtkLayerShell", "0.1"); gi.require_version("NM", "1.0")' 2>/dev/null; then
   echo "Missing desktop Python bindings. See linux/README.md." >&2
   exit 1
 fi

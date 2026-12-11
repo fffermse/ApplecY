@@ -215,6 +215,68 @@ def editor(ctx):
     outline(ctx, "#924e42", 2.5)
 
 
+def egle(ctx):
+    glass_tile(ctx, "#d4fff8", "#3ac6c5", "#17558e")
+    circle(ctx, 64, 63, 35)
+    gradient(ctx, 29, 98, (0, "#edfffa"), (0.53, "#85e0f0"), (1, "#1c7bb6"))
+    ctx.fill_preserve()
+    outline(ctx, "#e9ffff", 3)
+    ctx.arc(64, 62, 25, 0.14 * pi, 0.86 * pi)
+    outline(ctx, "#286d9bce", 1.8)
+    polygon(ctx, [(42, 84), (56, 55), (85, 40), (71, 72)])
+    gradient(ctx, 40, 84, (0, "#f5ffbc"), (1, "#76d776"))
+    ctx.fill_preserve()
+    outline(ctx, "#225f6a", 3)
+    polygon(ctx, [(56, 55), (85, 40), (64, 64)])
+    solid(ctx, "#fcfff0")
+    ctx.fill()
+    circle(ctx, 64, 63, 5)
+    symbol(ctx)
+
+
+def calculator(ctx):
+    glass_tile(ctx, "#eeeaff", "#a9a0ef", "#5d51ad")
+    rounded(ctx, 33, 25, 62, 78, 10)
+    symbol(ctx)
+    rounded(ctx, 42, 35, 44, 16, 5)
+    solid(ctx, "#8ccfc6")
+    ctx.fill()
+    for x in (43, 61, 79):
+        for y in (61, 75, 89):
+            rounded(ctx, x, y, 10, 7, 3)
+            solid(ctx, "#6960b4" if x < 79 else "#318d88")
+            ctx.fill()
+
+
+def photos(ctx):
+    glass_tile(ctx, "#dcfff0", "#78d8ba", "#217f86")
+    rounded(ctx, 25, 31, 78, 64, 10)
+    symbol(ctx)
+    rounded(ctx, 32, 38, 64, 50, 5)
+    gradient(ctx, 38, 88, (0, "#9feeff"), (1, "#44a6da"))
+    ctx.fill()
+    circle(ctx, 77, 52, 7)
+    solid(ctx, "#ffed9a")
+    ctx.fill()
+    polygon(ctx, [(33, 85), (51, 57), (66, 75), (77, 65), (95, 85)])
+    gradient(ctx, 59, 85, (0, "#cefbab"), (1, "#4ebd81"))
+    ctx.fill()
+
+
+def pdf(ctx):
+    glass_tile(ctx, "#fff0df", "#f99a87", "#b94c5d")
+    polygon(ctx, [(36, 24), (72, 24), (92, 45), (92, 102), (36, 102)])
+    symbol(ctx)
+    polygon(ctx, [(72, 24), (92, 45), (72, 45)])
+    solid(ctx, "#ffc5b4")
+    ctx.fill()
+    ctx.move_to(56, 76)
+    ctx.curve_to(57, 57, 72, 53, 70, 61)
+    ctx.curve_to(67, 76, 51, 93, 49, 85)
+    ctx.curve_to(46, 78, 77, 73, 79, 81)
+    outline(ctx, "#bc4c63", 4)
+
+
 def power(ctx):
     glass_tile(ctx, "#ffe0cd", "#f8907e", "#c44f5e")
     ctx.arc(64, 65, 25, -pi / 4, 5 * pi / 4)
@@ -236,6 +298,10 @@ for name, draw in {
     "network": network,
     "terminal": terminal,
     "editor": editor,
+    "egle": egle,
+    "calculator": calculator,
+    "photos": photos,
+    "pdf": pdf,
     "power": power,
 }.items():
     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, SIZE, SIZE)
