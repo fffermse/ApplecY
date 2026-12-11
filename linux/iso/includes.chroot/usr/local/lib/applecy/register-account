@@ -28,9 +28,14 @@ def command(*args, input=None):
 def replace_file(path, content):
     with tempfile.NamedTemporaryFile(mode="wb", dir=path.parent, delete=False) as file:
         temporary = Path(file.name)
-        file.write(content)
+        if isinstance(content, bytes):
+            file.write(content)
     try:
-        temporary.chmod(0o644)
+        if isinstance(content, Path):
+            temporary.unlink()
+            temporary.symlink_to(content)
+        else:
+            temporary.chmod(0o644)
         temporary.replace(path)
     finally:
         temporary.unlink(missing_ok=True)
@@ -51,7 +56,7 @@ def setup_files(language, timezone, computer, updates):
         Path("/etc/default/locale"): locale.encode(),
         Path("/etc/applecy/session-locale"): locale.encode(),
         Path("/etc/timezone"): (timezone + "\n").encode(),
-        Path("/etc/localtime"): Path("/usr/share/zoneinfo", timezone).read_bytes(),
+        Path("/etc/localtime"): Path("/usr/share/zoneinfo", timezone),
         Path("/etc/apt/apt.conf.d/95applecy-security"): (
             f'APT::Periodic::Update-Package-Lists "{period}";\n'
             f'APT::Periodic::Unattended-Upgrade "{period}";\n'
@@ -135,12 +140,10 @@ def main():
             command("/usr/sbin/usermod", "--lock", "--expiredate", "1", "--", GUEST)
         except (OSError, subprocess.SubprocessError):
             for path, previous in reversed(installed.items()):
-                if isinstance(previous, bytes):
-                    replace_file(path, previous)
-                else:
+                if previous is None:
                     path.unlink(missing_ok=True)
-                    if isinstance(previous, Path):
-                        path.symlink_to(previous)
+                else:
+                    replace_file(path, previous)
             if created:
                 command("/usr/sbin/userdel", "--remove", "--", username)
             return "failed"
