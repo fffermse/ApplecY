@@ -436,9 +436,11 @@ class BrowserWindow:
             progress.set_fraction(1)
             cancel.destroy()
             destination = Gio.File.new_for_uri(download.get_destination())
+            name = destination.get_basename()
+            self.notice(tr(f"Файл сохранён: {name}", f"File saved: {name}"))
             try:
                 Gio.Subprocess.new(("notify-send", "--app-name=Egle", "--icon=" + str(ICONS / "egle.png"),
-                                    tr("Файл загружен", "Download complete"), destination.get_basename()),
+                                    tr("Файл загружен", "Download complete"), name),
                                    Gio.SubprocessFlags.NONE)
             except GLib.Error:
                 pass
@@ -453,8 +455,7 @@ class BrowserWindow:
             status.set_tooltip_text(error.message)
             progress.hide()
             cancel.destroy()
-        if not cancelled:
-            self.notice(message)
+        self.notice(message)
 
     @staticmethod
     def read_bookmarks():

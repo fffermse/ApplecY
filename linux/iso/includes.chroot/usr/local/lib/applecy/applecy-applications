@@ -65,6 +65,7 @@ class Applications(Gtk.Application):
         self.apps = {}
         self.view = None
         self.busy = False
+        self.package_bus = None
 
     def do_command_line(self, line):
         args = line.get_arguments()[1:]
@@ -179,7 +180,9 @@ class Applications(Gtk.Application):
         destination = "org.freedesktop.PackageKit"
         interface = destination + ".Transaction"
         try:
-            bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+            if self.package_bus is None:
+                self.package_bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+            bus = self.package_bus
             result = bus.call_sync(destination, "/org/freedesktop/PackageKit", destination, "CreateTransaction",
                                    None, None, Gio.DBusCallFlags.NONE, 5000, None)
             path = result.unpack()[0]
