@@ -26,6 +26,7 @@ class Files:
         self.enumeration = None
         self.application = application
         self.copy_in_progress = False
+        self.closed = False
         self.volume_monitor = Gio.VolumeMonitor.get()
         self.window, self.content = window("Pathfinder", "files", 800, 530, application)
         self.window.connect("key-press-event", self.shortcuts)
@@ -86,6 +87,7 @@ class Files:
         self.window.show_all()
 
     def close(self, _window, signals, clipboard):
+        self.closed = True
         if self.enumeration:
             self.enumeration.cancel()
         for signal in signals:
@@ -177,7 +179,7 @@ class Files:
                 if cancel.is_cancelled():
                     return
                 if values:
-                    entries.extend(info for info in values if self.show_hidden or not info.get_is_hidden())
+                    entries.extend(info for info in values if self.show_hidden or not is_hidden(info))
                     iterator.next_files_async(64, GLib.PRIORITY_DEFAULT, cancel, batch)
                 else:
                     iterator.close_async(GLib.PRIORITY_DEFAULT, None)
@@ -204,7 +206,7 @@ class Files:
             line.pack_start(icon, False, False, 0)
             title = Gtk.Label(label=info.get_display_name(), xalign=0, ellipsize=Pango.EllipsizeMode.END)
             line.pack_start(title, True, True, 0)
-            if not row.is_directory:
+            if not row.is_directory and info.has_attribute("standard::size"):
                 line.pack_end(label(GLib.format_size(info.get_size()), subtitle=True), False, False, 0)
             row.add(line)
             self.list.add(row)
@@ -254,8 +256,12 @@ class Files:
         self.copy_in_progress = True
         self.paste_action.set_sensitive(False)
         self.note(tr("Копирование…", "Copying…"))
+        self.application.hold()
 
         def complete(success):
+            self.application.release()
+            if self.closed:
+                return
             self.copy_in_progress = False
             self.update_paste()
             if not success:
@@ -359,6 +365,12 @@ class Files:
                 self.note(tr("На этом накопителе корзина недоступна.", "Trash is unavailable on this drive."))
             else:
                 self.browse(self.location, remember=False)
+
+
+def is_hidden(info):
+    if info.has_attribute("standard::is-hidden"):
+        return info.get_is_hidden()
+    return info.get_name().startswith(".")
 
 
 def children(folder):

@@ -77,7 +77,8 @@ class Workstation:
         row.pack_start(label(caption), True, True, 0)
         widget.add(row)
         widget.connect("clicked", callback)
-        parent.pack_start(widget, False, False, 0)
+        horizontal = parent.get_orientation() == Gtk.Orientation.HORIZONTAL
+        parent.pack_start(widget, horizontal, True, 0)
         return widget
 
     def launch(self, argv):
@@ -147,6 +148,8 @@ class Workstation:
         controls.add(button(tr("Остановить", "Stop"), lambda _b: self.stop_music()))
         controls.add(button(tr("Моя музыка", "My music"),
                             lambda _b: self.open_folder(GLib.UserDirectory.DIRECTORY_MUSIC, "Music")))
+        controls.add(button(tr("Авторы и лицензия", "Credits and license"),
+                            lambda _b: self.launch([TOOLS + "applecy-editor", str(ASSETS / "music/CREDITS.txt")])))
         page.pack_start(controls, False, False, 0)
 
     def play_music(self, title, filename):
@@ -175,15 +178,15 @@ class Workstation:
 
     def pictures(self, page):
         self.heading(page, "Frutiger Aqua")
-        gallery = Gtk.FlowBox(min_children_per_line=2, max_children_per_line=5,
-                              column_spacing=8, row_spacing=8, selection_mode=Gtk.SelectionMode.NONE)
+        gallery = Gtk.FlowBox(min_children_per_line=2, max_children_per_line=5, homogeneous=True,
+                              column_spacing=6, row_spacing=8, selection_mode=Gtk.SelectionMode.NONE)
         for russian, english, filename in PICTURES:
             path = ASSETS / "pictures" / (filename + ".jpg")
             widget = Gtk.Button()
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5, margin=5)
-            thumbnail = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), 115, 115, True)
+            thumbnail = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), 100, 100, True)
             card.add(Gtk.Image.new_from_pixbuf(thumbnail))
-            caption = Gtk.Label(label=tr(russian, english), wrap=True, max_width_chars=16)
+            caption = Gtk.Label(label=tr(russian, english), wrap=True, max_width_chars=13)
             card.add(caption)
             widget.add(card)
             widget.connect("clicked", lambda _b, file=path: self.launch([TOOLS + "applecy-viewer", "photo", str(file)]))
