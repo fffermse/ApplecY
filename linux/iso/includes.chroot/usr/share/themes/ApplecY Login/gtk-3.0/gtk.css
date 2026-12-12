@@ -1,6 +1,21 @@
 @import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
 
-#panel_window { background: transparent; border: 0; }
+#panel_window, #panel_window menubar {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  color: #effcff;
+}
+#panel_window menubar > menuitem {
+  color: #effcff;
+  margin: 0 3px 10px;
+}
+#panel_window menubar > menuitem > image {
+  padding: 6px;
+  border: 1px solid rgba(204, 247, 255, .76);
+  border-radius: 9px;
+  background: rgba(15, 77, 125, .75);
+}
 
 #login_window,
 #shutdown_dialog,

@@ -435,6 +435,13 @@ class BrowserWindow:
             status.set_text(tr("Сохранено в «Загрузки»", "Saved to Downloads"))
             progress.set_fraction(1)
             cancel.destroy()
+            destination = Gio.File.new_for_uri(download.get_destination())
+            try:
+                Gio.Subprocess.new(("notify-send", "--app-name=Egle", "--icon=" + str(ICONS / "egle.png"),
+                                    tr("Файл загружен", "Download complete"), destination.get_basename()),
+                                   Gio.SubprocessFlags.NONE)
+            except GLib.Error:
+                pass
 
     def download_failed(self, download, error):
         cancelled = error.matches(WebKit2.download_error_quark(), WebKit2.DownloadError.CANCELLED_BY_USER)

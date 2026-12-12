@@ -1,4 +1,5 @@
 """Read desktop notifications from the session's Mako notification service."""
+from datetime import datetime
 import re
 
 from applecy_ui import Gtk, button, label, tr
@@ -75,7 +76,7 @@ class Notifications:
                 continue
             key = (row.get("id"), *values)
             if key not in self.entries:
-                self.entries[key] = values
+                self.entries[key] = (*values, datetime.now().astimezone().strftime("%H:%M"))
                 changed = True
         while len(self.entries) > 60:
             key = next(iter(self.entries))
@@ -97,15 +98,18 @@ class Notifications:
     def render(self):
         for widget in self.content.get_children():
             widget.destroy()
-        entries = [item for key, item in self.entries.items() if key not in self.cleared]
+        ordered = sorted(self.entries, key=lambda key: key[0] or 0, reverse=True)
+        entries = [self.entries[key] for key in ordered if key not in self.cleared]
         self.clear.set_sensitive(bool(entries))
         if not entries:
             self.content.add(label(tr("Новых уведомлений нет", "No notifications"), subtitle=True))
-        for source, heading, body in reversed(entries):
+        for source, heading, body, time in entries:
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
             card.get_style_context().add_class("applecy-notification-card")
-            if source:
-                card.add(label(source, subtitle=True))
+            info = Gtk.Box(spacing=8)
+            info.pack_start(label(source, subtitle=True), True, True, 0)
+            info.pack_start(label(time, subtitle=True), False, False, 0)
+            card.add(info)
             if heading:
                 title = label(heading)
                 title.get_style_context().add_class("applecy-notification-title")
@@ -113,6 +117,7 @@ class Notifications:
             if body:
                 card.add(label(re.sub(r"</?(?:b|i|u)>", "", body), subtitle=True))
             for child in card.get_children():
-                child.set_max_width_chars(32)
+                if isinstance(child, Gtk.Label):
+                    child.set_max_width_chars(32)
             self.content.add(card)
         self.content.show_all()

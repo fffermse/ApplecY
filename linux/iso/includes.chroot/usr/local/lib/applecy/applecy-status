@@ -14,7 +14,8 @@ from applecy_notifications import Notifications
 import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
-from gi.repository import Gdk, Gio, GLib, GtkLayerShell
+gi.require_version("NM", "1.0")
+from gi.repository import Gdk, Gio, GLib, GtkLayerShell, NM
 
 LIB = "/usr/local/lib/applecy/"
 STATE = "status-pins.json"
@@ -129,7 +130,7 @@ class Status:
         self.volume = self.icon_action("audio-volume-high-symbolic", tr("Громкость", "Volume"),
                                        lambda *_: self.run("pavucontrol"))
         self.battery = self.icon_action("battery-good-symbolic", tr("Заряд", "Battery"))
-        self.usb = self.icon_action("drive-removable-media-symbolic", tr("USB-накопители", "USB drives"),
+        self.usb = self.icon_action("drive-harddisk-usb-symbolic", tr("USB-накопители", "USB drives"),
                                     lambda *_: self.run(LIB + "applecy-computer"))
         self.usb.set_no_show_all(True)
         self.clock = self.action("", tr("Дата и время", "Date and Time"), lambda *_: self.run(LIB + "applecy-clock"))
@@ -142,7 +143,7 @@ class Status:
         self.clock.add(clock)
         self.messages = self.action("", tr("Уведомления", "Notifications"), self.toggle_messages)
         message_content = Gtk.Box(spacing=2)
-        message_content.add(Gtk.Image.new_from_icon_name("dialog-information-symbolic", Gtk.IconSize.MENU))
+        message_content.add(Gtk.Image.new_from_icon_name("preferences-system-notifications-symbolic", Gtk.IconSize.MENU))
         self.badge_label = Gtk.Label()
         self.badge_label.get_style_context().add_class("status-badge")
         message_content.add(self.badge_label)
@@ -157,6 +158,8 @@ class Status:
         self.system_bus = None
         self.usb_poll_in_flight = False
         self.internet = Gio.NetworkMonitor.get_default()
+        self.network_manager = None
+        NM.Client.new_async(None, self.network_ready)
         GLib.timeout_add_seconds(2, self.notifications.poll)
 
         self.hidden = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
@@ -371,14 +374,43 @@ class Status:
             elif key == "layout":
                 widget.set_tooltip_text(f"{language} · {self.names[key]}")
 
+    def network_ready(self, _source, result):
+        try:
+            self.network_manager = NM.Client.new_finish(result)
+        except GLib.Error:
+            return
+        self.update_network()
+
+    def update_network(self):
+        icon = "network-wired-symbolic" if self.internet.get_network_available() else "network-offline-symbolic"
+        text = tr("Сеть", "Network")
+        manager = self.network_manager
+        if manager and manager.get_nm_running():
+            primary = manager.get_primary_connection()
+            devices = primary.get_devices() if primary else manager.get_devices()
+            wireless = [device for device in devices if isinstance(device, NM.DeviceWifi)]
+            access_point = next((device.get_active_access_point() for device in wireless
+                                 if device.get_active_access_point()), None)
+            if access_point:
+                strength = access_point.get_strength()
+                grade = ("none" if strength == 0 else "weak" if strength < 25 else "ok" if strength < 50
+                         else "good" if strength < 75 else "excellent")
+                icon = f"network-wireless-signal-{grade}-symbolic"
+                ssid = access_point.get_ssid()
+                name = NM.utils_ssid_to_utf8(ssid.get_data()) if ssid else "Wi-Fi"
+                text = f"{name} · {strength}%"
+            elif not primary and wireless and manager.wireless_get_enabled():
+                icon = "network-wireless-offline-symbolic"
+                text = tr("Wi‑Fi не подключён", "Wi-Fi disconnected")
+        self.network.get_image().set_from_icon_name(icon, Gtk.IconSize.MENU)
+        self.network.set_tooltip_text(text)
+
     def refresh(self):
         instant = datetime.now().astimezone()
         self.time_label.set_text(instant.strftime("%H:%M"))
         self.date_label.set_text(instant.strftime("%d.%m.%Y"))
         self.clock.set_tooltip_text(instant.strftime("%d.%m.%Y"))
-        self.network.get_image().set_from_icon_name(
-            "network-wireless-signal-excellent-symbolic" if self.internet.get_network_available() else "network-offline-symbolic",
-            Gtk.IconSize.MENU)
+        self.update_network()
         self.poll_usb()
         temp = temperature()
         if temp is not None:
