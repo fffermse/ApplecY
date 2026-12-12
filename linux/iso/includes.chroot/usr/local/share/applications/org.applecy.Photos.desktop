@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=ApplecY Photos
+Name[ru]=Фото ApplecY
+Exec=/usr/local/lib/applecy/applecy-viewer photo %U
+Icon=/usr/share/applecy/icons/photos.png
+Categories=Graphics;Viewer;
+MimeType=image/jpeg;image/png;image/gif;image/webp;image/bmp;image/tiff;image/svg+xml;
+Terminal=false
+StartupWMClass=org.applecy.Photos

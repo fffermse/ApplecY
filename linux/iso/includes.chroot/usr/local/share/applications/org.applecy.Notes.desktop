@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Folio
+GenericName=Document Editor
+GenericName[ru]=Редактор документов
+Exec=/usr/local/lib/applecy/applecy-editor %u
+Icon=/usr/share/applecy/icons/editor.png
+Categories=Utility;TextEditor;
+MimeType=text/plain;text/markdown;application/x-applecy-folio;
+Terminal=false
+StartupWMClass=org.applecy.Notes

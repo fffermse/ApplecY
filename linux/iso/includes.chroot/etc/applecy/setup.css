@@ -1,0 +1,67 @@
+#applecy-setup {
+  background-image: linear-gradient(to bottom, #1053aa, #217bb9 50%, #124b94);
+  color: #edfbff;
+  font: 15px "Noto Sans";
+}
+
+#applecy-setup .wizard-title { color: #f0fcff; font-size: 22px; font-weight: 800; }
+#applecy-setup .wizard-header { padding: 0 8px; }
+#applecy-setup .wizard-sidebar { min-width: 174px; padding: 8px 0; }
+
+#applecy-setup .step,
+#applecy-setup .step-current {
+  border-radius: 8px;
+  color: #e4f6ff;
+  font-size: 14px;
+  padding: 8px 11px;
+}
+
+#applecy-setup .step-current {
+  background-image: linear-gradient(to bottom, #dcffce, #a4da7a);
+  color: #174433;
+  font-weight: 800;
+}
+
+#applecy-setup .wizard-panel {
+  background-image: linear-gradient(to bottom, #f8feff, #d9f3fb);
+  border: 1px solid #b2eeff;
+  border-radius: 16px 0 0 16px;
+  color: #174064;
+}
+
+#applecy-setup .page-title {
+  color: #10436e;
+  font-size: 28px;
+  font-weight: 800;
+  margin-bottom: 5px;
+}
+
+#applecy-setup .field-title { color: #174064; font-weight: 700; }
+#applecy-setup .wizard-note,
+#applecy-setup .license-text {
+  background: #e5f7fc;
+  border: 1px solid #a9d8e9;
+  border-radius: 10px;
+  padding: 11px 13px;
+}
+
+#applecy-setup .wizard-message { color: #f9fcff; font-weight: 700; }
+
+#applecy-setup button {
+  background-image: linear-gradient(to bottom, #ffffff, #cceaf7);
+  border: 1px solid #8cc4dc;
+  border-radius: 9px;
+  color: #164060;
+  padding: 5px 12px;
+}
+
+#applecy-setup button.wizard-primary {
+  background-image: linear-gradient(to bottom, #f0ffce, #a4d964);
+  border-color: #b6e482;
+  color: #194533;
+  font-weight: 800;
+}
+#applecy-setup button:hover { background-image: linear-gradient(to bottom, #ffffff, #bcecf7); }
+#applecy-setup button.wizard-primary:hover { background-image: linear-gradient(to bottom, #ffffff, #bce983); }
+#applecy-setup button:disabled { opacity: 0.53; }
+#applecy-setup entry { border-radius: 7px; }

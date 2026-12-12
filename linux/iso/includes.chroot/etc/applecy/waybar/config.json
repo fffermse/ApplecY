@@ -1,0 +1,54 @@
+{
+  "name": "taskbar",
+  "layer": "top",
+  "position": "bottom",
+  "height": 48,
+  "margin-bottom": 7,
+  "margin-left": 9,
+  "margin-right": 9,
+  "modules-left": [
+    "custom/brand",
+    "custom/egle",
+    "custom/files",
+    "custom/editor",
+    "wlr/taskbar"
+  ],
+  "modules-right": [
+    "tray",
+    "custom/status-space"
+  ],
+  "custom/brand": {
+    "format": "ApplecY",
+    "tooltip-format": "Super+D",
+    "on-click": "/usr/local/lib/applecy/control applications"
+  },
+  "custom/egle": {
+    "format": " ",
+    "tooltip-format": "Egle",
+    "on-click": "/usr/local/lib/applecy/applecy-egle"
+  },
+  "custom/files": {
+    "format": " ",
+    "tooltip-format": "Super+E",
+    "on-click": "/usr/local/lib/applecy/applecy-files"
+  },
+  "custom/editor": {
+    "format": " ",
+    "tooltip-format": "Folio",
+    "on-click": "/usr/local/lib/applecy/applecy-editor"
+  },
+  "wlr/taskbar": {
+    "format": "{icon} {name}",
+    "icon-size": 18,
+    "tooltip-format": "{title}",
+    "on-click": "minimize-raise",
+    "all-outputs": false
+  },
+  "tray": {
+    "spacing": 10
+  },
+  "custom/status-space": {
+    "format": " ",
+    "tooltip": false
+  }
+}

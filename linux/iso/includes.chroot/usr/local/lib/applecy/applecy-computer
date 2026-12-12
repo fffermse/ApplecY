@@ -1,0 +1,305 @@
+#!/usr/bin/python3
+"""Storage and media overview for the ApplecY desktop."""
+import sys
+from pathlib import Path
+from urllib.parse import urlsplit
+
+from applecy_ui import GdkPixbuf, Gtk, button, image, label, tr, window
+from gi.repository import Gio, GLib
+
+ASSETS = Path("/usr/share/applecy")
+TOOLS = "/usr/local/lib/applecy/"
+TRACKS = (
+    ("Dream Culture", "dream-culture"),
+    ("Floating Cities", "floating-cities"),
+    ("Dreams Become Real", "dreams-become-real"),
+)
+PICTURES = (
+    ("Стеклянная лагуна", "Glass Lagoon", "glass-lagoon"),
+    ("Свет медуз", "Jellyfish Light", "jellyfish-light"),
+    ("Хрустальный водопад", "Crystal Falls", "crystal-falls"),
+    ("Коралловый сад", "Coral Garden", "coral-garden"),
+    ("Жемчужина заката", "Pearl at Sunset", "pearl-at-sunset"),
+)
+
+
+class Workstation:
+    def __init__(self, app):
+        self.window, self.content = window("Workstation", "computer", 850, 530, app)
+        self.player = None
+        self.monitor = Gio.VolumeMonitor.get()
+        self.cancellable = Gio.Cancellable()
+        self.tabs = Gtk.Notebook(scrollable=True)
+        self.tabs.get_style_context().add_class("workstation-tabs")
+        self.content.pack_start(self.tabs, True, True, 0)
+        self.status = label("", subtitle=True)
+        self.content.pack_start(self.status, False, False, 0)
+        self.storage = self.page(tr("Папки и диски", "Folders and drives"))
+        self.music(self.page(tr("Музыка", "Music")))
+        self.pictures(self.page(tr("Изображения", "Pictures")))
+        self.network(self.page(tr("Сеть", "Network")))
+        self.sharing(self.page(tr("Обмен файлами", "File sharing")))
+        self.system(self.page(tr("Система", "System")))
+        signals = [
+            self.monitor.connect(name, self.refresh_storage)
+            for name in ("mount-added", "mount-removed", "volume-added", "volume-removed")
+        ]
+        self.window.connect("destroy", self.close, signals)
+        self.refresh_storage()
+        self.window.show_all()
+
+    def close(self, _window, signals):
+        self.cancellable.cancel()
+        self.stop_music()
+        for signal in signals:
+            self.monitor.disconnect(signal)
+
+    def announce(self, message):
+        self.status.set_text(message)
+
+    def page(self, caption):
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=13, margin=18)
+        scroll.add(content)
+        self.tabs.append_page(scroll, Gtk.Label(label=caption))
+        return content
+
+    @staticmethod
+    def heading(parent, caption):
+        title = label(caption)
+        title.get_style_context().add_class("applecy-heading")
+        parent.pack_start(title, False, False, 0)
+
+    @staticmethod
+    def action(parent, caption, icon, callback):
+        widget = Gtk.Button(halign=Gtk.Align.FILL)
+        row = Gtk.Box(spacing=10, margin=8)
+        row.pack_start(image(icon, 32), False, False, 0)
+        row.pack_start(label(caption), True, True, 0)
+        widget.add(row)
+        widget.connect("clicked", callback)
+        horizontal = parent.get_orientation() == Gtk.Orientation.HORIZONTAL
+        parent.pack_start(widget, horizontal, True, 0)
+        return widget
+
+    def launch(self, argv):
+        try:
+            Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE)
+        except GLib.Error:
+            self.announce(tr("Не удалось открыть приложение.", "Could not open the application."))
+
+    def open(self, file):
+        self.launch([TOOLS + "applecy-files", file.get_uri()])
+
+    def open_folder(self, kind, fallback):
+        directory = Path(GLib.get_user_special_dir(kind) or (Path.home() / fallback))
+        try:
+            directory.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            self.announce(tr("Не удалось создать папку.", "Could not create the folder."))
+            return
+        self.open(Gio.File.new_for_path(str(directory)))
+
+    def refresh_storage(self, *_args):
+        for child in self.storage.get_children():
+            child.destroy()
+        self.heading(self.storage, tr("Личные папки", "Personal folders"))
+        folders = Gtk.Box(spacing=8, homogeneous=True)
+        self.storage.pack_start(folders, False, False, 0)
+        self.action(folders, tr("Мои файлы", "Home folder"), "home",
+                    lambda _b: self.open(Gio.File.new_for_path(str(Path.home()))))
+        self.action(folders, tr("Документы", "Documents"), "files",
+                    lambda _b: self.open_folder(GLib.UserDirectory.DIRECTORY_DOCUMENTS, "Documents"))
+        self.action(folders, tr("Загрузки", "Downloads"), "files",
+                    lambda _b: self.open_folder(GLib.UserDirectory.DIRECTORY_DOWNLOAD, "Downloads"))
+        self.heading(self.storage, tr("Накопители", "Drives"))
+        self.drive_card(tr("Системный диск", "System drive"), Gio.File.new_for_path("/"))
+        for mount in self.monitor.get_mounts():
+            if not mount.is_shadowed():
+                root = mount.get_root()
+                self.drive_card(mount.get_name(), root)
+        for volume in self.monitor.get_volumes():
+            if not volume.get_mount() and volume.can_mount():
+                self.action(self.storage, volume.get_name(), "computer",
+                            lambda _b, item=volume: self.mount_volume(item))
+        self.storage.show_all()
+
+    def drive_card(self, name, directory):
+        group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_bottom=4)
+        group.get_style_context().add_class("applecy-drive-card")
+        self.storage.pack_start(group, False, False, 0)
+        self.action(group, name, "computer", lambda _button: self.open(directory))
+        meter = Gtk.ProgressBar()
+        meter.set_show_text(True)
+        meter.set_no_show_all(True)
+        group.pack_start(meter, False, False, 0)
+        if not directory.is_native():
+            return
+
+        def measured(file, result):
+            try:
+                info = file.query_filesystem_info_finish(result)
+            except GLib.Error:
+                return
+            total = info.get_attribute_uint64("filesystem::size")
+            free = info.get_attribute_uint64("filesystem::free")
+            if total and meter.get_parent() and not self.cancellable.is_cancelled():
+                meter.set_fraction(max(0, min(1, (total - free) / total)))
+                meter.set_text(tr(f"Свободно {GLib.format_size(free)} из {GLib.format_size(total)}",
+                                  f"{GLib.format_size(free)} free of {GLib.format_size(total)}"))
+                meter.show()
+        directory.query_filesystem_info_async("filesystem::size,filesystem::free",
+            GLib.PRIORITY_DEFAULT, self.cancellable, measured)
+
+    def system(self, page):
+        self.heading(page, tr("Устройство", "Device"))
+        cpu = tr("Не определён", "Unavailable")
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                cpu = line.partition(":")[2].strip()
+                break
+        memory = next((line.split()[1] for line in Path("/proc/meminfo").read_text().splitlines()
+                       if line.startswith("MemTotal:")), "0")
+        for title, value in ((tr("Процессор", "Processor"), cpu),
+                             (tr("Оперативная память", "Memory"), GLib.format_size(int(memory) * 1024))):
+            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, margin=7)
+            row.add(label(title, subtitle=True))
+            row.add(label(value))
+            page.pack_start(row, False, False, 0)
+        self.action(page, tr("Настройки экрана", "Display settings"), "settings",
+                    lambda _button: self.launch(["wdisplays"]))
+        self.action(page, tr("Настройки ApplecY", "ApplecY Settings"), "settings",
+                    lambda _button: self.launch([TOOLS + "control", "settings"]))
+
+    def mount_volume(self, volume):
+        def mounted(target, result):
+            try:
+                target.mount_finish(result)
+                mount = target.get_mount()
+                if mount and not self.cancellable.is_cancelled():
+                    self.open(mount.get_root())
+            except GLib.Error:
+                if not self.cancellable.is_cancelled():
+                    self.announce(tr("Не удалось открыть накопитель.", "Could not open the drive."))
+
+        volume.mount(Gio.MountMountFlags.NONE, Gtk.MountOperation(parent=self.window), self.cancellable, mounted)
+
+    def music(self, page):
+        self.heading(page, tr("Коллекция Frutiger Aero", "Frutiger Aero collection"))
+        page.add(label("Kevin MacLeod · Creative Commons BY 4.0", subtitle=True))
+        for title, filename in TRACKS:
+            self.action(page, "▶  " + title, "music",
+                        lambda _b, name=title, track=filename: self.play_music(name, track))
+        controls = Gtk.Box(spacing=8)
+        controls.add(button(tr("Остановить", "Stop"), lambda _b: self.stop_music()))
+        controls.add(button(tr("Моя музыка", "My music"),
+                            lambda _b: self.open_folder(GLib.UserDirectory.DIRECTORY_MUSIC, "Music")))
+        controls.add(button(tr("Авторы и лицензия", "Credits and license"),
+                            lambda _b: self.launch([TOOLS + "applecy-editor", str(ASSETS / "music/CREDITS.txt")])))
+        page.pack_start(controls, False, False, 0)
+
+    def play_music(self, title, filename):
+        self.stop_music()
+        try:
+            self.player = Gio.Subprocess.new([
+                "/usr/bin/pw-play", str(ASSETS / "music" / (filename + ".ogg"))
+            ], Gio.SubprocessFlags.NONE)
+        except GLib.Error:
+            self.announce(tr("Не удалось запустить звук.", "Could not start playback."))
+            return
+        self.announce(title + " · Kevin MacLeod")
+        self.player.wait_async(None, self.music_finished)
+
+    def music_finished(self, player, result):
+        player.wait_finish(result)
+        if self.player is player:
+            self.player = None
+            self.announce("" if player.get_successful() else tr("Не удалось воспроизвести файл.", "Could not play audio."))
+
+    def stop_music(self):
+        if self.player:
+            player, self.player = self.player, None
+            player.force_exit()
+            self.announce("")
+
+    def pictures(self, page):
+        self.heading(page, "Frutiger Aqua")
+        gallery = Gtk.FlowBox(min_children_per_line=2, max_children_per_line=5, homogeneous=True,
+                              column_spacing=6, row_spacing=8, selection_mode=Gtk.SelectionMode.NONE)
+        for russian, english, filename in PICTURES:
+            path = ASSETS / "pictures" / (filename + ".jpg")
+            widget = Gtk.Button()
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5, margin=5)
+            thumbnail = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), 100, 100, True)
+            card.add(Gtk.Image.new_from_pixbuf(thumbnail))
+            caption = Gtk.Label(label=tr(russian, english), wrap=True, max_width_chars=13)
+            card.add(caption)
+            widget.add(card)
+            widget.connect("clicked", lambda _b, file=path: self.launch([TOOLS + "applecy-viewer", "photo", str(file)]))
+            gallery.add(widget)
+        page.pack_start(gallery, False, False, 0)
+        page.pack_start(button(tr("Мои изображения", "My pictures"),
+            lambda _b: self.open_folder(GLib.UserDirectory.DIRECTORY_PICTURES, "Pictures")), False, False, 0)
+
+    def network(self, page):
+        self.heading(page, tr("Подключения", "Connections"))
+        self.action(page, tr("Настройки Wi-Fi", "Wi-Fi settings"), "network",
+                    lambda _b: self.launch([TOOLS + "applecy-network"]))
+        self.action(page, tr("Устройства и папки в локальной сети", "Devices and folders on the local network"), "network",
+                    lambda _b: self.open(Gio.File.new_for_uri("network:///")))
+
+    def sharing(self, page):
+        self.heading(page, tr("Подключить общую папку", "Connect to a shared folder"))
+        page.add(label(tr("Укажите адрес сетевой папки SMB, SFTP или WebDAV.",
+                          "Enter the address of an SMB, SFTP or WebDAV share.")))
+        connection = Gtk.Box(spacing=8)
+        self.address = Gtk.Entry(placeholder_text="smb://server/share", hexpand=True)
+        self.address.connect("activate", self.connect_share)
+        connection.add(self.address)
+        self.connect_button = button(tr("Подключиться", "Connect"), self.connect_share, primary=True)
+        connection.add(self.connect_button)
+        page.pack_start(connection, False, False, 0)
+
+    def connect_share(self, _widget):
+        uri = self.address.get_text().strip()
+        try:
+            parts = urlsplit(uri)
+            valid = (parts.scheme in {"smb", "sftp", "dav", "davs"} and parts.hostname
+                     and parts.password is None and not any(character.isspace() for character in uri))
+        except ValueError:
+            valid = False
+        if not valid:
+            self.announce(tr("Укажите адрес сетевой папки.", "Enter a valid address for the shared folder."))
+            return
+        self.announce(tr("Подключаюсь…", "Connecting…"))
+        self.address.set_sensitive(False)
+        self.connect_button.set_sensitive(False)
+
+        def mounted(file, result):
+            if self.cancellable.is_cancelled():
+                return
+            self.address.set_sensitive(True)
+            self.connect_button.set_sensitive(True)
+            try:
+                file.mount_enclosing_volume_finish(result)
+            except GLib.Error as error:
+                if not error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.ALREADY_MOUNTED):
+                    self.announce(tr("Не удалось подключиться к общей папке.", "Could not connect to the shared folder."))
+                    return
+            self.announce("")
+            self.open(file)
+
+        Gio.File.new_for_uri(uri).mount_enclosing_volume(
+            Gio.MountMountFlags.NONE, Gtk.MountOperation(parent=self.window), self.cancellable, mounted,
+        )
+
+
+def activate(app):
+    view = app.get_active_window() or Workstation(app).window
+    view.present()
+
+
+if __name__ == "__main__":
+    application = Gtk.Application(application_id="org.applecy.Workstation")
+    application.connect("activate", activate)
+    sys.exit(application.run(sys.argv))

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ApplecY Network
+Name[ru]=Сеть ApplecY
+Exec=/usr/local/lib/applecy/applecy-network
+Icon=/usr/share/applecy/icons/network.png
+Categories=Settings;DesktopSettings;
+Terminal=false
+StartupWMClass=org.applecy.Network

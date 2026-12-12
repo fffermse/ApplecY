@@ -1,0 +1,6 @@
+NAME="ApplecY OS"
+PRETTY_NAME="ApplecY OS"
+ID=applecy
+ID_LIKE=debian
+HOME_URL="https://github.com/fffermse/ApplecY"
+BUG_REPORT_URL="https://github.com/fffermse/ApplecY/issues"

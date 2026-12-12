@@ -55,6 +55,28 @@ set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y /usr/local/share/applecy/applecy-desktop.deb
+sed -i -e 's/^# ru_RU[.]UTF-8 UTF-8$/ru_RU.UTF-8 UTF-8/' -e 's/^# en_US[.]UTF-8 UTF-8$/en_US.UTF-8 UTF-8/' -e 's/^# en_GB[.]UTF-8 UTF-8$/en_GB.UTF-8 UTF-8/' /etc/locale.gen
+locale-gen
+systemctl enable systemd-timesyncd.service
+update-mime-database /usr/local/share/mime
+update-desktop-database /usr/local/share/applications
+rm -f /etc/os-release
+install -m 0644 /etc/applecy/os-release /etc/os-release
+chmod 0440 /etc/sudoers.d/applecy-setup
+chown root:root /etc/sudoers.d/applecy-setup /usr/local/lib/applecy/register-account
+visudo -c -f /etc/sudoers.d/applecy-setup
+dpkg-query -W -f='${Package}\n' | LC_ALL=C sort -u > /usr/share/applecy/base-packages
+# The distro kernel packages create their initramfs before the custom theme is copied.
+update-initramfs -u -k all
+manifest=$(mktemp)
+trap 'rm -f "$manifest"' EXIT
+for initrd in /boot/initrd.img-*; do
+  lsinitramfs "$initrd" > "$manifest"
+  for asset in applecy.plymouth applecy.script splash.png farewell.png restart.png glass-bubble.png; do
+    grep -Fx "usr/share/plymouth/themes/applecy/$asset" "$manifest"
+  done
+  grep -Fx 'etc/plymouth/plymouthd.conf' "$manifest"
+done
 rm -f /usr/local/share/applecy/applecy-desktop.deb
 rmdir /usr/local/share/applecy 2>/dev/null || true
 HOOK
@@ -62,9 +84,17 @@ chmod 0755 config/hooks/normal/9999-install-applecy.hook.chroot
 
 cp linux/iso/package-lists/applecy.list.chroot config/package-lists/
 cp -a linux/iso/includes.chroot/. config/includes.chroot/
+cp -a linux/iso/bootloaders config/bootloaders
+install -m 0644 linux/iso/includes.chroot/usr/share/plymouth/themes/applecy/splash.png \
+  config/bootloaders/grub-pc/splash.png
+install -m 0644 linux/iso/includes.chroot/usr/share/plymouth/themes/applecy/splash.png \
+  config/bootloaders/syslinux_common/splash.png
+chown -R 0:0 config/includes.chroot
 
 chmod 0755 config/includes.chroot/etc/applecy/labwc/autostart
 chmod 0755 config/includes.chroot/usr/local/lib/applecy/applecy-session
+
+LIVE_BOOT_ARGS="boot=live components persistence noeject live-config.noroot live-config.noautologin username=applecy user-fullname=ApplecY hostname=applecy locales=ru_RU.UTF-8 keyboard-layouts=us,ru"
 
 lb config \
   --mode debian \
@@ -85,7 +115,8 @@ lb config \
   --iso-application "ApplecY OS" \
   --iso-publisher "ApplecY Project" \
   --iso-volume "APPLECY_OS" \
-  --bootappend-live "boot=live components username=applecy hostname=applecy locales=ru_RU.UTF-8 keyboard-layouts=us,ru"
+  --bootappend-live "$LIVE_BOOT_ARGS quiet splash loglevel=0 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0" \
+  --bootappend-live-failsafe "$LIVE_BOOT_ARGS nosplash nomodeset noapic nolapic"
 
 lb build
 

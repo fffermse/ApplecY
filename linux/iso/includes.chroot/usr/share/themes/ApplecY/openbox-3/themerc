@@ -1,0 +1,23 @@
+border.width: 1
+window.active.border.color: #4b9fc8
+window.inactive.border.color: #8fb7ca
+window.active.title.bg.color: #b7e5fa
+window.inactive.title.bg.color: #d3ebf5
+window.active.label.text.color: #10436a
+window.inactive.label.text.color: #4a6b80
+window.active.button.unpressed.image.color: #12608d
+window.inactive.button.unpressed.image.color: #668393
+window.label.text.justify: left
+window.titlebar.padding.width: 10
+window.titlebar.padding.height: 6
+window.button.hover.bg.corner-radius: 6
+
+menu.items.padding.x: 10
+menu.items.padding.y: 5
+menu.items.bg.color: #eefaff
+menu.items.text.color: #163d61
+menu.items.active.bg.color: #c9efef
+menu.items.active.text.color: #133a58
+menu.border.color: #77bedb
+menu.border.width: 1
+menu.separator.color: #a9d7e8

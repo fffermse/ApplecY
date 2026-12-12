@@ -1,0 +1,188 @@
+#!/usr/bin/python3 -I
+"""Bootstrap one personal account from the ApplecY Live setup session."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import subprocess
+import sys
+import tempfile
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+PERSONAL_LOGIN = Path("/etc/lightdm/lightdm.conf.d/99-applecy-personal.conf")
+GUEST = "applecy"
+LOCALES = {
+    "ru_RU.UTF-8": "ru",
+    "en_US.UTF-8": "en",
+    "en_GB.UTF-8": "en",
+}
+
+
+def command(*args, input=None):
+    subprocess.run(args, input=input, text=True, check=True, stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, env={"PATH": "/usr/sbin:/usr/bin", "LANG": "C.UTF-8"})
+
+
+def replace_file(path, content):
+    with tempfile.NamedTemporaryFile(mode="wb", dir=path.parent, delete=False) as file:
+        temporary = Path(file.name)
+        if isinstance(content, bytes):
+            file.write(content)
+    try:
+        if isinstance(content, Path):
+            temporary.unlink()
+            temporary.symlink_to(content)
+        else:
+            temporary.chmod(0o644)
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def hide_guest(path):
+    original = path.read_text()
+    match = re.search(r"^hidden-users\s*=([^\n]*)$", original, re.MULTILINE)
+    if match:
+        users = match.group(1).split()
+        if GUEST not in users:
+            users.append(GUEST)
+        return (original[:match.start()] + "hidden-users=" + " ".join(users) +
+                original[match.end():]).encode()
+    return re.sub(r"^\[UserList\]$", f"[UserList]\nhidden-users={GUEST}", original,
+                  count=1, flags=re.MULTILINE).encode()
+
+
+def setup_files(language, timezone, computer, updates):
+    locale = f"LANG={language}\nLANGUAGE={LOCALES[language]}\n"
+    hostname = Path("/etc/hostname")
+    hosts = Path("/etc/hosts")
+    # Container-managed hosts and hostname files are bind mounts; use the live system's
+    # standard layout and retain aliases and comments from all other records.
+    host_lines = [line for line in hosts.read_text().splitlines() if not re.match(r"^127\.0\.1\.1\s", line)]
+    host_lines.append(f"127.0.1.1\t{computer}")
+    period = "1" if updates else "0"
+    users = Path("/etc/lightdm/users.conf")
+    accounts = Path("/var/lib/AccountsService/users")
+    accounts.mkdir(parents=True, mode=0o700, exist_ok=True)
+    return {
+        hostname: (computer + "\n").encode(),
+        hosts: ("\n".join(host_lines) + "\n").encode(),
+        Path("/etc/default/locale"): locale.encode(),
+        Path("/etc/applecy/session-locale"): locale.encode(),
+        Path("/etc/timezone"): (timezone + "\n").encode(),
+        Path("/etc/localtime"): Path("/usr/share/zoneinfo", timezone),
+        Path("/etc/apt/apt.conf.d/95applecy-security"): (
+            f'APT::Periodic::Update-Package-Lists "{period}";\n'
+            f'APT::Periodic::Unattended-Upgrade "{period}";\n'
+            'Unattended-Upgrade::Origins-Pattern {\n'
+            '  "origin=Debian,codename=trixie-security,label=Debian-Security";\n'
+            '};\n'
+        ).encode(),
+        users: hide_guest(users),
+        accounts / GUEST: b"[User]\nSystemAccount=true\n",
+        PERSONAL_LOGIN: b"[Seat:*]\nautologin-user=\nautologin-session=\ngreeter-hide-users=false\n",
+    }
+
+
+def snapshot(path):
+    if path.is_symlink():
+        return path.readlink()
+    if path.exists():
+        return path.read_bytes()
+    return None
+
+
+def main():
+    if os.geteuid() != 0 or os.environ.get("SUDO_USER") != GUEST or len(sys.argv) != 1:
+        return "denied"
+    if not Path("/run/live/medium").is_mount():
+        return "denied"
+
+    with open("/run/lock/applecy-register.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if PERSONAL_LOGIN.exists():
+            return "finished"
+        try:
+            details = json.loads(sys.stdin.buffer.readline(2048))
+            username, name, password = (details[key] for key in ("username", "name", "password"))
+            language, timezone, computer, updates = (
+                details[key] for key in ("language", "timezone", "computer", "updates")
+            )
+            license_accepted = details["license_accepted"]
+        except (ValueError, KeyError, TypeError):
+            return "invalid"
+
+        if not all(isinstance(value, str) for value in (username, name, password, language, timezone, computer)):
+            return "invalid"
+        if license_accepted is not True or type(updates) is not bool or language not in LOCALES:
+            return "invalid"
+        if not re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", computer):
+            return "invalid"
+        try:
+            ZoneInfo(timezone)
+        except (ValueError, ZoneInfoNotFoundError):
+            return "invalid"
+        if not Path("/usr/share/zoneinfo", timezone).is_file():
+            return "invalid"
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{1,30}", username):
+            return "invalid"
+        if not name or len(name) > 80 or any(c in ":," or not c.isprintable() for c in name):
+            return "invalid"
+        if not 8 <= len(password) <= 128 or any(c in ":\x00\n\r" for c in password):
+            return "invalid"
+
+        try:
+            pwd.getpwnam(username)
+        except KeyError:
+            pass
+        else:
+            return "exists"
+
+        if Path("/home", username).exists() or Path("/home", username).is_symlink():
+            return "exists"
+
+        created = False
+        installed = {}
+        try:
+            files = setup_files(language, timezone, computer, updates)
+            command("/usr/sbin/useradd", "--create-home", "--user-group", "--shell", "/bin/bash",
+                    "--groups", "sudo", "--comment", name, "--", username)
+            created = True
+            command("/usr/sbin/chpasswd", input=f"{username}:{password}\n")
+            for path, content in files.items():
+                previous = snapshot(path)
+                replace_file(path, content)
+                installed[path] = previous
+            command("/usr/sbin/usermod", "--lock", "--expiredate", "1", "--", GUEST)
+        except (OSError, subprocess.SubprocessError):
+            for path, previous in reversed(installed.items()):
+                if previous is None:
+                    path.unlink(missing_ok=True)
+                else:
+                    replace_file(path, previous)
+            if created:
+                command("/usr/sbin/userdel", "--remove", "--", username)
+            return "failed"
+
+        try:
+            command("/usr/bin/hostnamectl", "set-hostname", computer)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+        try:
+            command("/usr/bin/systemctl", "try-restart", "accounts-daemon.service")
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+        try:
+            command("/usr/bin/systemd-run", "--on-active=4s", "--unit=applecy-reopen-login",
+                    "/usr/bin/systemctl", "restart", "lightdm.service")
+        except (OSError, subprocess.SubprocessError):
+            return "restart"
+        return "success"
+
+
+if __name__ == "__main__":
+    print(main())

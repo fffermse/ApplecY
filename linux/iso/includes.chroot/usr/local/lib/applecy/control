@@ -1,0 +1,58 @@
+#!/bin/sh
+set -eu
+
+config=/etc/applecy/wofi
+menu() {
+  wofi --conf "$config/config" --style "$config/style.css" --dmenu \
+    --cache-file /dev/null --location bottom_right --width 310 --xoffset -38 --height "$2" --prompt "$1"
+}
+
+case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+  ru*)
+    apps='Приложения'
+    power='Питание'
+    logout='Выйти из сеанса'
+    reboot='Перезагрузить'
+    shutdown='Выключить'
+    confirm='Подтвердить действие?'
+    cancel='Отмена'
+    failed='Не удалось выполнить действие'
+    ;;
+  *)
+    apps='Applications'
+    power='Power'
+    logout='Log out'
+    reboot='Restart'
+    shutdown='Shut down'
+    confirm='Confirm action?'
+    cancel='Cancel'
+    failed='Could not complete the action'
+    ;;
+esac
+
+case "${1:-}" in
+  applications)
+    exec /usr/local/lib/applecy/applecy-launcher
+    ;;
+  settings)
+    exec /usr/local/lib/applecy/preferences
+    ;;
+  power)
+    choice=$(printf '%s\n' "$logout" "$reboot" "$shutdown" | menu "$power" 200) || exit 0
+    case "$choice" in
+      "$logout"|"$reboot"|"$shutdown") ;;
+      *) exit 0 ;;
+    esac
+    answer=$(printf '%s\n' "$cancel" "$choice" | menu "$confirm" 160) || exit 0
+    [ "$answer" = "$choice" ] || exit 0
+
+    case "$choice" in
+      "$logout") labwc --exit && exit 0 ;;
+      "$reboot") systemctl reboot >/dev/null 2>&1 && exit 0 ;;
+      "$shutdown") systemctl poweroff >/dev/null 2>&1 && exit 0 ;;
+    esac
+    notify-send --urgency=critical "$power" "$failed"
+    exit 1
+    ;;
+  *) exit 2 ;;
+esac

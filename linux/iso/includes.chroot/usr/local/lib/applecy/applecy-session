@@ -1,5 +1,27 @@
 #!/bin/sh
 set -eu
+
 export XDG_CURRENT_DESKTOP=ApplecY
 export XDG_SESSION_DESKTOP=applecy
-exec dbus-run-session -- labwc -C /etc/applecy/labwc
+export XDG_SESSION_TYPE=wayland
+export GTK_THEME=ApplecY
+export XKB_DEFAULT_LAYOUT=us,ru
+export XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle,grp:win_space_toggle
+if [ -r /etc/applecy/session-locale ]; then
+  . /etc/applecy/session-locale
+  export LANG LANGUAGE
+fi
+export NPM_CONFIG_PREFIX="$HOME/.local"
+export PATH="$HOME/.local/bin:$PATH"
+cd "$HOME"
+xdg-user-dirs-update || true
+
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus" ]; then
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
+fi
+
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+  exec dbus-run-session -- labwc -C /etc/applecy/labwc
+fi
+
+exec labwc -C /etc/applecy/labwc

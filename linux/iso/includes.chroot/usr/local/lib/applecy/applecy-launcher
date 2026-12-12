@@ -1,0 +1,91 @@
+#!/usr/bin/python3
+import sys
+
+from applecy_ui import Gtk, label, tr
+import gi
+gi.require_version("Gdk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gdk, Gio, GLib, GtkLayerShell
+
+
+def open_menu(app):
+    active = app.get_active_window()
+    if active:
+        active.destroy()
+        return
+    window = Gtk.ApplicationWindow(application=app)
+    window.set_name("applecy-launcher")
+    GtkLayerShell.init_for_window(window)
+    GtkLayerShell.set_layer(window, GtkLayerShell.Layer.OVERLAY)
+    GtkLayerShell.set_exclusive_zone(window, -1)
+    GtkLayerShell.set_keyboard_mode(window, GtkLayerShell.KeyboardMode.EXCLUSIVE)
+    for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM, GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT):
+        GtkLayerShell.set_anchor(window, edge, True)
+
+    overlay = Gtk.Overlay()
+    window.add(overlay)
+    backdrop = Gtk.EventBox(visible_window=False)
+    backdrop.add(Gtk.Box())
+    # Keep the release on the backdrop so Waybar cannot reopen the menu.
+    backdrop.connect("button-press-event", lambda *_: True)
+    backdrop.connect("button-release-event", lambda *_: window.destroy() or True)
+    overlay.add(backdrop)
+
+    card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+    card.set_size_request(350, 370)
+    card.get_style_context().add_class("applecy-launcher-panel")
+    blocker = Gtk.EventBox(visible_window=False, halign=Gtk.Align.START, valign=Gtk.Align.END,
+                           margin_start=10, margin_bottom=62)
+    blocker.add(card)
+    blocker.connect("button-press-event", lambda *_: True)
+    overlay.add_overlay(blocker)
+
+    heading = label(tr("Приложения", "Applications"))
+    heading.get_style_context().add_class("applecy-heading")
+    card.pack_start(heading, False, False, 0)
+    search = Gtk.SearchEntry(placeholder_text=tr("Найти приложение", "Find an application"))
+    card.pack_start(search, False, False, 0)
+    scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+    items = Gtk.ListBox(activate_on_single_click=True)
+    scroll.add(items)
+    card.pack_start(scroll, True, True, 0)
+
+    def launch(_list, row):
+        if row:
+            try:
+                row.entry.launch([], window.get_display().get_app_launch_context())
+            except GLib.Error:
+                search.set_placeholder_text(tr("Приложение не открылось", "Could not open the application"))
+            else:
+                window.destroy()
+
+    def visible(row):
+        return search.get_text().strip().casefold() in row.terms
+
+    for entry in sorted(Gio.AppInfo.get_all(), key=lambda item: item.get_display_name().casefold()):
+        if not entry.should_show():
+            continue
+        row = Gtk.ListBoxRow()
+        row.entry = entry
+        name = entry.get_display_name()
+        row.terms = f"{name} {entry.get_name()} {entry.get_description() or ''}".casefold()
+        line = Gtk.Box(spacing=10, margin=7)
+        icon = Gtk.Image.new_from_gicon(entry.get_icon() or Gio.ThemedIcon.new("application-x-executable"), Gtk.IconSize.MENU)
+        icon.set_pixel_size(26)
+        line.pack_start(icon, False, False, 0)
+        line.pack_start(label(name), True, True, 0)
+        row.add(line)
+        items.add(row)
+    items.set_filter_func(visible)
+    items.connect("row-activated", launch)
+    search.connect("changed", lambda _entry: items.invalidate_filter())
+    search.connect("activate", lambda _entry: launch(items, next((row for row in items.get_children() if visible(row)), None)))
+    window.connect("key-press-event", lambda _window, event: (window.destroy() or True) if event.keyval == Gdk.KEY_Escape else False)
+    window.show_all()
+    search.grab_focus()
+
+
+if __name__ == "__main__":
+    app = Gtk.Application(application_id="org.applecy.Launcher")
+    app.connect("activate", open_menu)
+    sys.exit(app.run(sys.argv))

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Egle
+GenericName=Web Browser
+GenericName[ru]=Веб-браузер
+Comment=Browse the web
+Comment[ru]=Работа в интернете
+Exec=/usr/local/lib/applecy/applecy-egle %u
+Icon=/usr/share/applecy/icons/egle.png
+Categories=Network;WebBrowser;
+MimeType=x-scheme-handler/http;x-scheme-handler/https;
+Terminal=false
+StartupWMClass=org.applecy.Egle

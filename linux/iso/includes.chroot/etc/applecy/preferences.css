@@ -1,0 +1,25 @@
+#applecy-preferences {
+  background-image: linear-gradient(to bottom, #f8feff, #d9f3fb);
+  color: #164060;
+  font-family: "Noto Sans";
+}
+
+#applecy-preferences .headline { font-size: 24px; font-weight: 800; }
+#applecy-preferences .section { font-size: 15px; font-weight: 800; }
+#applecy-preferences .details { color: #285d78; }
+#applecy-preferences .error { color: #a52e38; font-weight: 700; }
+#applecy-preferences entry { border-radius: 7px; }
+#applecy-preferences button {
+  background-image: linear-gradient(to bottom, #ffffff, #d2edf8);
+  border: 1px solid #8cc4dc;
+  border-radius: 8px;
+  color: #164060;
+  padding: 6px 10px;
+}
+#applecy-preferences button:hover { background-image: linear-gradient(to bottom, #f6ffff, #b7e5f5); }
+#applecy-preferences button.suggested-action {
+  background-image: linear-gradient(to bottom, #eafbba, #a4d964);
+  border-color: #84b94c;
+  text-shadow: none;
+  color: #183c25;
+}

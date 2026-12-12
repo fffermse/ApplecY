@@ -1,0 +1,16 @@
+@import url("resource:///org/gtk/libgtk/theme/Default/Default-light.css");
+
+window.background { background-color: #edf8fd; color: #123b5e; }
+headerbar, notebook > header {
+  background-image: linear-gradient(to bottom, #e5f7ff, #b6e2f5);
+  color: #164060;
+  border-color: #92cce4;
+}
+button {
+  background-image: linear-gradient(to bottom, #ffffff, #deeff7);
+  border-color: #a4ccdf;
+  border-radius: 7px;
+  color: #164060;
+}
+button:hover { background-image: linear-gradient(to bottom, #ffffff, #c0e8f7); }
+entry, list, listview { background-color: #f9fdff; color: #173c60; }

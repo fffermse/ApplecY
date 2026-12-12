@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Pathfinder
+Name[ru]=Путеводитель
+GenericName=File Manager
+GenericName[ru]=Файловый менеджер
+Exec=/usr/local/lib/applecy/applecy-files %u
+Icon=/usr/share/applecy/icons/files.png
+Categories=System;FileTools;FileManager;
+MimeType=inode/directory;
+Terminal=false
+StartupWMClass=org.applecy.Files

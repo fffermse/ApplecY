@@ -1,0 +1,480 @@
+#!/usr/bin/python3
+from collections import deque
+from datetime import datetime
+import os
+from pathlib import Path
+import re
+import sys
+import threading
+
+import cairo
+from applecy_ui import Gtk, image, label, tr
+from applecy_state import load, save
+from applecy_notifications import Notifications
+import gi
+gi.require_version("Gdk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+gi.require_version("NM", "1.0")
+from gi.repository import Gdk, Gio, GLib, GtkLayerShell, NM
+
+LIB = "/usr/local/lib/applecy/"
+STATE = "status-pins.json"
+KEYS = ("temperature", "bluetooth", "layout")
+ICONS = {"temperature": "temperature", "bluetooth": "bluetooth", "layout": "keyboard"}
+DRAWER_SIZE = 112
+
+
+def read(path):
+    try:
+        return path.read_text().strip()
+    except OSError:
+        return ""
+
+
+def temperature():
+    values = []
+    for path in Path("/sys/class/hwmon").glob("hwmon*"):
+        if read(path / "name") in {"coretemp", "k10temp", "zenpower", "cpu_thermal", "cpu"}:
+            values.extend(read(probe) for probe in path.glob("temp*_input"))
+    for path in Path("/sys/class/thermal").glob("thermal_zone*"):
+        kind = read(path / "type").lower()
+        if "cpu" in kind or kind == "x86_pkg_temp":
+            values.append(read(path / "temp"))
+    samples = [int(value) / 1000 for value in values if re.fullmatch(r"-?\d+", value)]
+    return max(samples) if samples else None
+
+
+def listen_layout(update):
+    # labwc broadcasts the Wayland keyboard group even to unfocused clients.
+    from pywayland.client import Display
+    from pywayland.protocol.wayland import WlSeat
+
+    display = Display()
+    display.connect()
+    registry = display.get_registry()
+    seats = []
+    keyboards = []
+
+    def announced(source, name, interface, version):
+        if interface != "wl_seat" or seats:
+            return
+        seat = source.bind(name, WlSeat, min(version, 4))
+        seats.append(seat)
+
+        def capabilities(source, mask):
+            if mask & 2 and not keyboards:
+                keyboard = source.get_keyboard()
+                keyboards.append(keyboard)
+                keyboard.dispatcher["keymap"] = lambda _kb, _format, fd, _size: os.close(fd)
+                def modifiers(_kb, _serial, _pressed, _latched, _locked, group):
+                    update(group)
+                keyboard.dispatcher["modifiers"] = modifiers
+
+        seat.dispatcher["capabilities"] = capabilities
+
+    registry.dispatcher["global"] = announced
+    try:
+        while display.dispatch(block=True) >= 0:
+            pass
+    finally:
+        display.disconnect()
+
+
+class Status:
+    def __init__(self, app):
+        self.pins = [key for key in dict.fromkeys(item for item in load(STATE, ["layout"]) if isinstance(item, str)) if key in KEYS]
+        self.group = 0
+        self.samples = deque(maxlen=32)
+        self.names = {
+            "temperature": tr("Температура процессора", "CPU temperature"),
+            "bluetooth": "Bluetooth",
+            "layout": tr("Раскладка · Alt+Shift / Super+Space", "Layout · Alt+Shift / Super+Space"),
+        }
+        self.window = Gtk.ApplicationWindow(application=app)
+        self.window.set_name("applecy-status")
+        screen = self.window.get_screen()
+        visual = screen.get_rgba_visual()
+        if visual:
+            self.window.set_visual(visual)
+        self.window.set_app_paintable(True)
+        GtkLayerShell.init_for_window(self.window)
+        GtkLayerShell.set_layer(self.window, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_exclusive_zone(self.window, -1)
+        GtkLayerShell.set_anchor(self.window, GtkLayerShell.Edge.RIGHT, True)
+        GtkLayerShell.set_anchor(self.window, GtkLayerShell.Edge.BOTTOM, True)
+        GtkLayerShell.set_margin(self.window, GtkLayerShell.Edge.RIGHT, 15)
+        GtkLayerShell.set_margin(self.window, GtkLayerShell.Edge.BOTTOM, 12)
+
+        layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        self.window.add(layout)
+        self.message_revealer = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_UP,
+                                             transition_duration=180, halign=Gtk.Align.END)
+        self.message_revealer.set_no_show_all(True)
+        layout.pack_start(self.message_revealer, False, False, 0)
+        self.drawer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.END)
+        self.drawer.set_no_show_all(True)
+        self.drawer.set_size_request(DRAWER_SIZE, DRAWER_SIZE)
+        self.drawer.get_style_context().add_class("applecy-status-popover")
+        layout.pack_start(self.drawer, False, False, 0)
+        self.strip = Gtk.Box(spacing=3, valign=Gtk.Align.CENTER)
+        self.strip.set_size_request(397, 35)
+        layout.pack_start(self.strip, False, False, 0)
+        self.triangle = self.action("▴", tr("Скрытые значки", "Hidden indicators"), self.toggle)
+        self.strip.connect_after("size-allocate", self.align_drawer)
+        self.strip.pack_start(Gtk.Box(), True, True, 0)
+        self.strip.pack_start(self.triangle, False, False, 0)
+        self.pinned = Gtk.Box(spacing=2)
+        self.strip.pack_start(self.pinned, False, False, 0)
+        self.network = self.icon_action("network-wireless-signal-excellent-symbolic", tr("Сеть", "Network"),
+                                        lambda *_: self.run(LIB + "applecy-network"))
+        self.volume = self.icon_action("audio-volume-high-symbolic", tr("Громкость", "Volume"),
+                                       lambda *_: self.run("pavucontrol"))
+        self.battery = self.icon_action("battery-good-symbolic", tr("Заряд", "Battery"))
+        self.usb = self.icon_action("drive-harddisk-usb-symbolic", tr("USB-накопители", "USB drives"),
+                                    lambda *_: self.run(LIB + "applecy-computer"))
+        self.usb.set_no_show_all(True)
+        self.clock = self.action("", tr("Дата и время", "Date and Time"), lambda *_: self.run(LIB + "applecy-clock"))
+        clock = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        self.time_label = Gtk.Label()
+        self.date_label = Gtk.Label()
+        self.date_label.get_style_context().add_class("status-date")
+        clock.add(self.time_label)
+        clock.add(self.date_label)
+        self.clock.add(clock)
+        self.messages = self.action("", tr("Уведомления", "Notifications"), self.toggle_messages)
+        message_content = Gtk.Box(spacing=2)
+        message_content.add(Gtk.Image.new_from_icon_name("preferences-system-notifications-symbolic", Gtk.IconSize.MENU))
+        self.badge_label = Gtk.Label()
+        self.badge_label.get_style_context().add_class("status-badge")
+        message_content.add(self.badge_label)
+        self.messages.add(message_content)
+        for control in (self.network, self.volume, self.battery, self.usb, self.clock, self.messages):
+            self.strip.pack_start(control, False, False, 0)
+        self.notifications = Notifications(self.update_badge, self.run)
+        self.message_revealer.add(self.notifications.card)
+        self.message_revealer.connect("notify::child-revealed", self.messages_animation)
+        self.notifications.card.show_all()
+        self.usb_paths = None
+        self.system_bus = None
+        self.usb_poll_in_flight = False
+        self.internet = Gio.NetworkMonitor.get_default()
+        self.network_manager = None
+        NM.Client.new_async(None, self.network_ready)
+        GLib.timeout_add_seconds(2, self.notifications.poll)
+
+        self.hidden = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
+                              halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self.drawer.pack_start(self.hidden, True, True, 0)
+        layout.connect_after("size-allocate", self.shape_input)
+        self.widgets = {}
+        self.gestures = []
+        self.rebuild()
+        GLib.timeout_add_seconds(2, self.refresh)
+        self.window.show_all()
+        self.update_badge(0)
+        self.refresh()
+        threading.Thread(target=self.monitor_layout, daemon=True).start()
+
+    @staticmethod
+    def run(*argv):
+        try:
+            Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE)
+        except GLib.Error:
+            pass
+
+    @staticmethod
+    def action(text, tooltip, callback=None):
+        widget = Gtk.Button(label=text) if text else Gtk.Button()
+        widget.set_tooltip_text(tooltip)
+        widget.get_accessible().set_name(tooltip)
+        if callback:
+            widget.connect("clicked", callback)
+        else:
+            widget.get_style_context().add_class("status-readout")
+        return widget
+
+    @staticmethod
+    def icon_action(icon, tooltip, callback=None):
+        widget = Status.action("", tooltip, callback)
+        widget.set_image(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
+        widget.set_always_show_image(True)
+        return widget
+
+    def update_badge(self, count):
+        text = str(min(count, 99)) if count else ""
+        if self.badge_label.get_text() != text:
+            self.badge_label.set_text(text)
+        self.badge_label.set_visible(bool(text))
+
+    def toggle_messages(self, _button):
+        visible = not self.message_revealer.get_reveal_child()
+        if visible and self.drawer.get_visible():
+            self.toggle(self.triangle)
+        if visible:
+            self.message_revealer.show()
+            self.notifications.poll()
+        self.notifications.set_visible(visible)
+        self.message_revealer.set_reveal_child(visible)
+
+    def messages_animation(self, revealer, _change):
+        if not revealer.get_child_revealed() and not revealer.get_reveal_child():
+            revealer.hide()
+
+    def toggle(self, _button):
+        if self.message_revealer.get_reveal_child():
+            self.notifications.set_visible(False)
+            self.message_revealer.set_reveal_child(False)
+            self.message_revealer.hide()
+        self.drawer.set_visible(not self.drawer.get_visible())
+        self.triangle.set_label("▾" if self.drawer.get_visible() else "▴")
+
+    def align_drawer(self, strip, allocation):
+        arrow = self.triangle.get_allocation()
+        position = self.triangle.translate_coordinates(strip, arrow.width // 2, 0)
+        if position:
+            margin = max(0, allocation.width - position[0] - DRAWER_SIZE // 2)
+            if self.drawer.get_margin_end() != margin:
+                self.drawer.set_margin_end(margin)
+
+    def shape_input(self, _layout, _allocation):
+        if not self.window.get_realized():
+            return
+        region = cairo.Region()
+        for surface in (self.strip, self.drawer, self.message_revealer):
+            if surface.get_visible():
+                position = surface.translate_coordinates(self.window, 0, 0)
+                if position:
+                    width, height = surface.get_allocated_width(), surface.get_allocated_height()
+                    region.union(cairo.RectangleInt(*position, width, height))
+        self.window.input_shape_combine_region(region)
+
+    def rebuild(self):
+        self.gestures.clear()
+        for parent in (self.pinned, self.hidden):
+            for widget in parent.get_children():
+                widget.destroy()
+        self.widgets = {}
+        unpinned = [key for key in KEYS if key not in self.pins]
+        rows = []
+        for offset in range(0, len(unpinned), 2):
+            row = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER)
+            self.hidden.pack_start(row, False, False, 0)
+            rows.append(row)
+        for key in (*self.pins, *unpinned):
+            command = (lambda *_: self.run("blueman-manager")) if key == "bluetooth" else None
+            pinned = key in self.pins
+            widget = self.action("—" if pinned else "", self.names[key], command)
+            if not pinned:
+                widget.set_image(image(ICONS[key], 36))
+                widget.set_always_show_image(True)
+                widget.get_style_context().add_class("status-tile")
+            if key == "temperature":
+                widget.connect("query-tooltip", self.temperature_tooltip)
+            gesture = Gtk.GestureDrag.new(widget)
+            gesture.set_button(1)
+            gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
+            gesture.connect("drag-end", self.drag, key, widget)
+            self.gestures.append(gesture)
+            widget.connect("button-press-event", self.menu_pin, key)
+            self.widgets[key] = widget
+            target = self.pinned if pinned else rows[unpinned.index(key) // 2]
+            target.pack_start(widget, False, False, 0)
+        self.hidden.show_all()
+        self.pinned.show_all()
+        self.update_values()
+
+    def menu_pin(self, _widget, event, key):
+        if event.button != 3:
+            return False
+        menu = Gtk.Menu()
+        caption = tr("Открепить", "Unpin") if key in self.pins else tr("Закрепить", "Pin")
+        item = Gtk.MenuItem(label=caption)
+        item.connect("activate", lambda *_: self.change_pin(key, key not in self.pins))
+        menu.append(item)
+        menu.connect("selection-done", lambda widget: widget.destroy())
+        menu.show_all()
+        menu.popup_at_pointer(event)
+        return True
+
+    def change_pin(self, key, pin):
+        values = [item for item in self.pins if item != key]
+        if pin:
+            values.append(key)
+        if save(STATE, values):
+            self.pins = values
+            GLib.idle_add(self.rebuild)
+            return True
+        return False
+
+    def drag(self, gesture, dx, dy, key, widget):
+        if abs(dx) + abs(dy) < 12:
+            return
+        origin, x, y = gesture.get_start_point()
+        if not origin:
+            return
+        pin = key not in self.pins
+        target = self.strip if pin else self.drawer
+        point = widget.translate_coordinates(target, round(x + dx), round(y + dy))
+        if point and 0 <= point[0] < target.get_allocated_width() and 0 <= point[1] < target.get_allocated_height():
+            self.change_pin(key, pin)
+
+    def temperature_tooltip(self, _button, _x, _y, _keyboard, tooltip):
+        caption = self.names["temperature"] + " · " + self.temperature_text()
+        if len(self.samples) < 2:
+            tooltip.set_text(caption)
+            return True
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        content.pack_start(label(caption), False, False, 0)
+        graph = Gtk.DrawingArea()
+        graph.set_size_request(158, 36)
+        graph.connect("draw", self.draw_graph)
+        content.pack_start(graph, False, False, 0)
+        content.show_all()
+        tooltip.set_custom(content)
+        return True
+
+    def draw_graph(self, area, cr):
+        if len(self.samples) < 2:
+            return
+        width, height = area.get_allocated_width(), area.get_allocated_height()
+        cr.set_source_rgb(0.25, 0.61, 0.76)
+        cr.set_line_width(1.7)
+        for index, value in enumerate(self.samples):
+            x = 4 + index * (width - 8) / (self.samples.maxlen - 1)
+            y = height - 4 - max(0, min(1, (value - 15) / 85)) * (height - 8)
+            (cr.move_to if index == 0 else cr.line_to)(x, y)
+        cr.stroke()
+
+    def monitor_layout(self):
+        try:
+            listen_layout(lambda group: GLib.idle_add(self.set_layout, group))
+        except (ImportError, OSError, RuntimeError):
+            pass
+
+    def set_layout(self, group):
+        self.group = group
+        self.update_values()
+
+    def temperature_text(self):
+        return tr("Датчик недоступен", "Sensor unavailable") if not self.samples else f"{self.samples[-1]:.0f} °C"
+
+    def update_values(self):
+        temp = f"{self.samples[-1]:.0f}°" if self.samples else "—"
+        adapter = any(Path("/sys/class/bluetooth").glob("hci*"))
+        language = ("EN", "RU")[self.group % 2]
+        values = {"temperature": "♨ " + temp, "bluetooth": "ᛒ" if adapter else "ᛒ —", "layout": language}
+        for key, widget in self.widgets.items():
+            if key in self.pins:
+                widget.set_label(values[key])
+            is_available = bool(self.samples) if key == "temperature" else key != "bluetooth" or adapter
+            if key not in self.pins:
+                widget.set_opacity(1 if is_available else 0.62)
+            if key == "bluetooth":
+                widget.set_tooltip_text(self.names[key] if adapter else tr("Bluetooth · адаптер недоступен", "Bluetooth · no adapter"))
+            elif key == "layout":
+                widget.set_tooltip_text(f"{language} · {self.names[key]}")
+
+    def network_ready(self, _source, result):
+        try:
+            self.network_manager = NM.Client.new_finish(result)
+        except GLib.Error:
+            return
+        self.update_network()
+
+    def update_network(self):
+        icon = "network-wired-symbolic" if self.internet.get_network_available() else "network-offline-symbolic"
+        text = tr("Сеть", "Network")
+        manager = self.network_manager
+        if manager and manager.get_nm_running():
+            primary = manager.get_primary_connection()
+            devices = primary.get_devices() if primary else manager.get_devices()
+            wireless = [device for device in devices if isinstance(device, NM.DeviceWifi)]
+            access_point = next((device.get_active_access_point() for device in wireless
+                                 if device.get_active_access_point()), None)
+            if access_point:
+                strength = access_point.get_strength()
+                grade = ("none" if strength == 0 else "weak" if strength < 25 else "ok" if strength < 50
+                         else "good" if strength < 75 else "excellent")
+                icon = f"network-wireless-signal-{grade}-symbolic"
+                ssid = access_point.get_ssid()
+                name = NM.utils_ssid_to_utf8(ssid.get_data()) if ssid else "Wi-Fi"
+                text = f"{name} · {strength}%"
+            elif not primary and wireless and manager.wireless_get_enabled():
+                icon = "network-wireless-offline-symbolic"
+                text = tr("Wi‑Fi не подключён", "Wi-Fi disconnected")
+        self.network.get_image().set_from_icon_name(icon, Gtk.IconSize.MENU)
+        self.network.set_tooltip_text(text)
+
+    def refresh(self):
+        instant = datetime.now().astimezone()
+        self.time_label.set_text(instant.strftime("%H:%M"))
+        self.date_label.set_text(instant.strftime("%d.%m.%Y"))
+        self.clock.set_tooltip_text(instant.strftime("%d.%m.%Y"))
+        self.update_network()
+        self.poll_usb()
+        temp = temperature()
+        if temp is not None:
+            self.samples.append(temp)
+        battery = next(Path("/sys/class/power_supply").glob("BAT*/capacity"), None)
+        if battery:
+            charge = read(battery)
+            level = int(charge) if charge.isdigit() else 0
+            icon = "battery-full-symbolic" if level > 75 else "battery-good-symbolic" if level > 25 else "battery-low-symbolic"
+            self.battery.get_image().set_from_icon_name(icon, Gtk.IconSize.MENU)
+            self.battery.set_tooltip_text(tr("Заряд", "Battery") + " · " + charge + "%")
+        self.battery.set_visible(battery is not None)
+        try:
+            query = Gio.Subprocess.new(("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"),
+                                       Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+            query.communicate_utf8_async(None, None, self.got_volume)
+        except GLib.Error:
+            pass
+        self.update_values()
+        return GLib.SOURCE_CONTINUE
+
+    def got_volume(self, query, result):
+        _ok, output, _error = query.communicate_utf8_finish(result)
+        value = re.search(r"Volume: (\d+(?:\.\d+)?)", output or "")
+        if value:
+            level = float(value[1])
+            icon = "audio-volume-muted-symbolic" if "[MUTED]" in output else (
+                "audio-volume-low-symbolic" if level < 0.34 else "audio-volume-medium-symbolic" if level < 0.67 else "audio-volume-high-symbolic")
+            self.volume.get_image().set_from_icon_name(icon, Gtk.IconSize.MENU)
+            self.volume.set_tooltip_text(tr("Громкость", "Volume") + f" · {level * 100:.0f}%")
+
+    def poll_usb(self):
+        if self.usb_poll_in_flight:
+            return
+        if self.system_bus is None:
+            try:
+                self.system_bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+            except GLib.Error:
+                return
+        self.usb_poll_in_flight = True
+        self.system_bus.call("org.freedesktop.UDisks2", "/org/freedesktop/UDisks2",
+                             "org.freedesktop.DBus.ObjectManager", "GetManagedObjects",
+                             None, None, Gio.DBusCallFlags.NONE, 2000, None, self.usb_updated)
+
+    def usb_updated(self, bus, result):
+        self.usb_poll_in_flight = False
+        try:
+            devices = bus.call_finish(result).unpack()[0]
+        except GLib.Error:
+            return
+        drives = {}
+        for path, interfaces in devices.items():
+            drive = interfaces.get("org.freedesktop.UDisks2.Drive")
+            if drive and drive.get("ConnectionBus") == "usb":
+                drives[path] = " ".join(part for part in (drive.get("Vendor"), drive.get("Model")) if part)
+        self.usb.set_visible(bool(drives))
+        self.usb.set_tooltip_text("\n".join(drives.values()) or tr("USB-накопители", "USB drives"))
+        if self.usb_paths is not None:
+            for path in drives.keys() - self.usb_paths:
+                self.run("notify-send", "--app-name=ApplecY", tr("Подключён USB-накопитель", "USB drive connected"), drives[path])
+        self.usb_paths = set(drives)
+
+
+if __name__ == "__main__":
+    app = Gtk.Application(application_id="org.applecy.Status")
+    app.connect("activate", lambda instance: Status(instance) if not instance.get_active_window() else None)
+    sys.exit(app.run(sys.argv))

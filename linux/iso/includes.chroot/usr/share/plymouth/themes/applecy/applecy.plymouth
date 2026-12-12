@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=ApplecY
+Description=ApplecY OS startup and shutdown screens
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/applecy
+ScriptFile=/usr/share/plymouth/themes/applecy/applecy.script
