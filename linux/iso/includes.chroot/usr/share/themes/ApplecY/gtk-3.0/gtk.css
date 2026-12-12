@@ -53,3 +53,13 @@ list row:selected, treeview.view:selected { background-color: #c1e9fa; color: #1
 .applecy-calculator button { font-size: 19px; font-weight: 700; }
 .applecy-viewer { border: 1px solid #a9cddd; background-color: #c9e2ef; }
 .applecy-viewer viewport { background-color: #c9e2ef; }
+
+.applecy-clock-time { font-size: 32px; font-weight: 800; color: #123f67; }
+calendar.applecy-calendar {
+  border: 1px solid #a9cddd;
+  border-radius: 8px;
+  padding: 8px;
+  background-color: #f9fdff;
+  color: #163d61;
+}
+calendar.applecy-calendar:selected { background-color: #a7daf2; color: #103955; }

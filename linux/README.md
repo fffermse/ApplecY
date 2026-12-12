@@ -16,6 +16,7 @@ To keep the account, home folder and settings across boots, use a Live USB with 
 - **Super+E** opens Pathfinder, the file manager, in the user's home folder. **Ctrl+Alt+T** opens the diagnostic terminal.
 - **Super+1–4** switches between workspaces. You can also switch from the desktop context menu. Click an application icon on the taskbar to raise or minimize its window.
 - The gear opens ApplecY Settings for wallpaper and sound preferences, along with network, audio, Bluetooth and display controls. Use ApplecY Network in the taskbar to connect to Wi-Fi. The first-boot wizard uses the same network panel.
+- Click the taskbar clock to open the calendar. ApplecY uses the selected time zone and synchronizes its clock when it can reach a network time server.
 - The power menu can end the current session, restart or shut down the machine after confirmation.
 
 The startup chime plays on login by default. You can turn it off or enable the quiet ambient track under **ApplecY Settings → ApplecY Sounds**. Wallpaper and sound preferences are saved per user. ApplecY OS currently ships as a live system.

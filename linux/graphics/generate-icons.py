@@ -277,6 +277,26 @@ def pdf(ctx):
     outline(ctx, "#bc4c63", 4)
 
 
+def calendar(ctx):
+    glass_tile(ctx, "#d5faff", "#69c2ed", "#3467af")
+    rounded(ctx, 27, 35, 74, 62, 9)
+    symbol(ctx)
+    rounded(ctx, 30, 39, 68, 16, 5)
+    gradient(ctx, 39, 55, (0, "#76dbea"), (1, "#3d88c5"))
+    ctx.fill()
+    for x in (45, 83):
+        ctx.move_to(x, 30)
+        ctx.line_to(x, 48)
+    outline(ctx, "#f7ffff", 5)
+    rounded(ctx, 56, 70, 16, 15, 4)
+    solid(ctx, "#83cd83")
+    ctx.fill()
+    for x, y in ((46, 64), (64, 64), (82, 64), (46, 78), (82, 78)):
+        circle(ctx, x, y, 3.4)
+        solid(ctx, "#85b8d7")
+        ctx.fill()
+
+
 def power(ctx):
     glass_tile(ctx, "#ffe0cd", "#f8907e", "#c44f5e")
     ctx.arc(64, 65, 25, -pi / 4, 5 * pi / 4)
@@ -302,6 +322,7 @@ for name, draw in {
     "calculator": calculator,
     "photos": photos,
     "pdf": pdf,
+    "calendar": calendar,
     "power": power,
 }.items():
     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, SIZE, SIZE)

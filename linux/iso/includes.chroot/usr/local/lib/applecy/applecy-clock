@@ -1,0 +1,115 @@
+#!/usr/bin/python3
+"""ApplecY's taskbar clock and calendar."""
+import json
+import locale
+import os
+import signal
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+
+def now():
+    zone = os.environ.get("TZ")
+    if not zone:
+        try:
+            local = Path("/etc/localtime").resolve()
+            zone = str(local.relative_to("/usr/share/zoneinfo"))
+        except (OSError, ValueError):
+            pass
+    if zone:
+        try:
+            return datetime.now(ZoneInfo(zone))
+        except (ValueError, ZoneInfoNotFoundError):
+            pass
+    time.tzset()
+    return datetime.now().astimezone()
+
+
+def offset(moment):
+    value = moment.strftime("%z")
+    return "UTC" + value[:3] + ":" + value[3:]
+
+
+def bar():
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    previous = None
+    while True:
+        moment = now()
+        stamp = moment.strftime("%H:%M")
+        hint = moment.strftime("%A, %d.%m.%Y") + "\n" + offset(moment)
+        if (stamp, hint) != previous:
+            print(json.dumps({"text": stamp, "tooltip": hint}, ensure_ascii=False), flush=True)
+            previous = stamp, hint
+        time.sleep(1)
+
+
+def calendar():
+    from applecy_ui import Gtk, button, label, tr, window
+    from gi.repository import GLib
+
+    def open_window(app):
+        current = app.get_active_window()
+        if current:
+            current.present()
+            return
+        view, content = window(tr("Дата и время", "Date and Time"), "calendar", 352, 372, app)
+        view.set_resizable(False)
+        stamp = label()
+        stamp.set_xalign(0.5)
+        stamp.get_style_context().add_class("applecy-clock-time")
+        day = label(subtitle=True)
+        day.set_xalign(0.5)
+        month = Gtk.Calendar()
+        month.get_style_context().add_class("applecy-calendar")
+
+        for widget in (stamp, day, month):
+            content.pack_start(widget, False, False, 0)
+        today = now().date()
+
+        def mark_today(*_args):
+            year, index, _selected = month.get_date()
+            month.clear_marks()
+            if (year, index + 1) == (today.year, today.month):
+                month.mark_day(today.day)
+
+        def jump_today(_button=None):
+            month.select_month(today.month - 1, today.year)
+            month.select_day(today.day)
+            mark_today()
+
+        def refresh():
+            nonlocal today
+            moment = now()
+            stamp.set_text(moment.strftime("%H:%M:%S"))
+            day.set_text(moment.strftime("%A, %d.%m.%Y") + " · " + offset(moment))
+            if today != moment.date():
+                today = moment.date()
+                mark_today()
+            return GLib.SOURCE_CONTINUE
+
+        month.connect("month-changed", mark_today)
+        content.pack_start(button(tr("Сегодня", "Today"), jump_today, primary=True), False, False, 0)
+        jump_today()
+        refresh()
+        timer = GLib.timeout_add_seconds(1, refresh)
+        view.connect("destroy", lambda _view: GLib.source_remove(timer))
+        view.show_all()
+        view.present()
+
+    app = Gtk.Application(application_id="org.applecy.Calendar")
+    app.connect("activate", open_window)
+    return app.run(sys.argv)
+
+
+if __name__ == "__main__":
+    try:
+        locale.setlocale(locale.LC_TIME, "")
+    except locale.Error:
+        pass
+    if sys.argv[1:] == ["--bar"]:
+        bar()
+    else:
+        sys.exit(calendar())

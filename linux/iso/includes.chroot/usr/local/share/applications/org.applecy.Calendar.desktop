@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ApplecY Calendar
+Name[ru]=Календарь ApplecY
+Exec=/usr/local/lib/applecy/applecy-clock
+Icon=/usr/share/applecy/icons/calendar.png
+Categories=Office;Calendar;
+Terminal=false
+StartupWMClass=org.applecy.Calendar

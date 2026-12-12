@@ -2,6 +2,7 @@
 live-boot
 live-config
 systemd-sysv
+systemd-timesyncd
 linux-image-amd64
 lightdm
 lightdm-gtk-greeter

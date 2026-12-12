@@ -95,7 +95,7 @@ tooltip label { color: #153f63; }
 #tray, #pulseaudio, #battery { padding: 0 7px; }
 #battery.low:not(.charging) { color: #ffdad2; }
 
-#clock {
+#custom-clock {
   background: linear-gradient(to bottom, #35a9d8, #156ea8);
   border: 1px solid #72cde9;
   border-radius: 15px 7px 7px 15px;

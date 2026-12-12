@@ -256,10 +256,13 @@ class Wizard:
 
         def update(*_args):
             moment = datetime.now(ZoneInfo(self.data["timezone"]))
-            clock.set_text(moment.strftime("%d.%m.%Y   %H:%M   %Z"))
+            clock.set_text(moment.strftime("%d.%m.%Y   %H:%M:%S   %Z"))
+            return GLib.SOURCE_CONTINUE
 
         zone.connect("changed", update)
         update()
+        timer = GLib.timeout_add_seconds(1, update)
+        clock.connect("destroy", lambda _clock: GLib.source_remove(timer))
         self.body.add(clock)
 
     def computer_page(self):

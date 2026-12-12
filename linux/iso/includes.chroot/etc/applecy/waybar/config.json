@@ -20,7 +20,7 @@
     "battery",
     "custom/settings",
     "custom/power",
-    "clock"
+    "custom/clock"
   ],
   "custom/brand": {
     "format": "ApplecY",
@@ -81,9 +81,11 @@
     "on-click": "/usr/local/lib/applecy/control power",
     "tooltip-format": "Power"
   },
-  "clock": {
-    "format": "{:%H:%M}",
-    "tooltip-format": "{:%d.%m.%Y}\n<tt>{calendar}</tt>"
+  "custom/clock": {
+    "return-type": "json",
+    "exec": "/usr/local/lib/applecy/applecy-clock --bar",
+    "exec-on-event": false,
+    "on-click": "/usr/local/lib/applecy/applecy-clock"
   },
   "custom/network": {
     "format": " ",
