@@ -7,6 +7,7 @@ import signal
 import sys
 import time
 from datetime import datetime
+from math import cos, sin, tau
 from pathlib import Path
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -46,6 +47,66 @@ def bar():
         time.sleep(1)
 
 
+def draw_dial(area, cr, moment):
+    import cairo
+
+    size = area.get_allocation()
+    scale = min(size.width, size.height) / 224
+    cr.translate(size.width / 2, size.height / 2)
+    cr.scale(scale, scale)
+    cr.set_line_cap(cairo.LINE_CAP_ROUND)
+
+    for radius, top, bottom in (
+        (105, (0.95, 0.99, 1.0), (0.33, 0.62, 0.78)),
+        (98, (0.94, 0.99, 1.0), (0.74, 0.88, 0.95)),
+        (93, (1.0, 1.0, 0.99), (0.88, 0.96, 0.99)),
+    ):
+        shade = cairo.LinearGradient(0, -radius, 0, radius)
+        shade.add_color_stop_rgb(0, *top)
+        shade.add_color_stop_rgb(1, *bottom)
+        cr.arc(0, 0, radius, 0, tau)
+        cr.set_source(shade)
+        cr.fill_preserve()
+        cr.set_source_rgba(0.13, 0.36, 0.51, 0.36)
+        cr.set_line_width(1)
+        cr.stroke()
+
+    def point(radius, turns):
+        return sin(turns * tau) * radius, -cos(turns * tau) * radius
+
+    def stroke(inner, outer, turns, width, color):
+        cr.move_to(*point(inner, turns))
+        cr.line_to(*point(outer, turns))
+        cr.set_line_width(width)
+        cr.set_source_rgb(*color)
+        cr.stroke()
+
+    for minute in range(60):
+        major = minute % 5 == 0
+        stroke(78 if major else 82, 87, minute / 60, 2.4 if major else 1, (0.26, 0.49, 0.64))
+
+    cr.select_font_face("Noto Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    cr.set_font_size(15)
+    cr.set_source_rgb(0.08, 0.25, 0.39)
+    for hour in range(1, 13):
+        text = str(hour)
+        extents = cr.text_extents(text)
+        x, y = point(65, hour / 12)
+        cr.move_to(x - extents.width / 2 - extents.x_bearing,
+                   y - extents.height / 2 - extents.y_bearing)
+        cr.show_text(text)
+
+    seconds = moment.second / 60
+    minutes = (moment.minute + seconds) / 60
+    hours = (moment.hour + minutes) / 12
+    stroke(-8, 41, hours, 6, (0.12, 0.31, 0.46))
+    stroke(-10, 58, minutes, 4, (0.13, 0.40, 0.59))
+    stroke(-15, 71, seconds, 1.8, (0.32, 0.62, 0.39))
+    cr.arc(0, 0, 4.5, 0, tau)
+    cr.set_source_rgb(0.14, 0.36, 0.51)
+    cr.fill()
+
+
 def calendar():
     from applecy_ui import Gtk, button, label, tr, window
     from gi.repository import GLib
@@ -55,19 +116,33 @@ def calendar():
         if current:
             current.present()
             return
-        view, content = window(tr("Дата и время", "Date and Time"), "calendar", 352, 372, app)
+        view, content = window(tr("Дата и время", "Date and Time"), "calendar", 600, 370, app)
         view.set_resizable(False)
+        panels = Gtk.Box(spacing=16, homogeneous=True)
+        content.pack_start(panels, True, True, 0)
+
+        clock_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, valign=Gtk.Align.CENTER)
+        panels.add(clock_panel)
+        dial = Gtk.DrawingArea()
+        dial.set_size_request(224, 224)
+        clock_panel.pack_start(dial, False, False, 0)
         stamp = label()
         stamp.set_xalign(0.5)
         stamp.get_style_context().add_class("applecy-clock-time")
+        clock_panel.pack_start(stamp, False, False, 0)
         day = label(subtitle=True)
         day.set_xalign(0.5)
+        clock_panel.pack_start(day, False, False, 0)
+
+        calendar_panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        panels.add(calendar_panel)
         month = Gtk.Calendar()
         month.get_style_context().add_class("applecy-calendar")
+        calendar_panel.pack_start(month, True, True, 0)
 
-        for widget in (stamp, day, month):
-            content.pack_start(widget, False, False, 0)
-        today = now().date()
+        moment = now()
+        today = moment.date()
+        dial.connect("draw", lambda area, cr: draw_dial(area, cr, moment))
 
         def mark_today(*_args):
             year, index, _selected = month.get_date()
@@ -81,8 +156,9 @@ def calendar():
             mark_today()
 
         def refresh():
-            nonlocal today
+            nonlocal moment, today
             moment = now()
+            dial.queue_draw()
             stamp.set_text(moment.strftime("%H:%M:%S"))
             day.set_text(moment.strftime("%A, %d.%m.%Y") + " · " + offset(moment))
             if today != moment.date():
@@ -91,7 +167,7 @@ def calendar():
             return GLib.SOURCE_CONTINUE
 
         month.connect("month-changed", mark_today)
-        content.pack_start(button(tr("Сегодня", "Today"), jump_today, primary=True), False, False, 0)
+        calendar_panel.pack_start(button(tr("Сегодня", "Today"), jump_today, primary=True), False, False, 0)
         jump_today()
         refresh()
         timer = GLib.timeout_add_seconds(1, refresh)
