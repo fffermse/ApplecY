@@ -30,7 +30,7 @@ def screen(filename, headline, details):
     ctx.set_source(glow)
     ctx.paint()
 
-    # Soft glass curves, mirrored around the centered mark.
+    # Soft glass curves frame the centered text.
     for mirror in (1, -1):
         ctx.save()
         ctx.translate(WIDTH / 2, 0)
@@ -58,11 +58,8 @@ def screen(filename, headline, details):
             ctx.stroke()
         ctx.restore()
 
-    icon = cairo.ImageSurface.create_from_png(str(ART / "applecy/icons/mark.png"))
-    ctx.set_source_surface(icon, (WIDTH - icon.get_width()) / 2, 102)
-    ctx.paint()
-    text(ctx, headline, 285, 42, (0.94, 0.98, 1), cairo.FONT_WEIGHT_BOLD)
-    text(ctx, details, 330, 19, (0.67, 0.86, 0.94))
+    text(ctx, headline, 268, 46, (0.94, 0.98, 1), cairo.FONT_WEIGHT_BOLD)
+    text(ctx, details, 310, 19, (0.67, 0.86, 0.94))
     canvas.write_to_png(str(THEME / filename))
 
 

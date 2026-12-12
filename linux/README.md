@@ -56,7 +56,7 @@ Select **ApplecY** from the display manager at the next login. To add the former
 
 The original logo and desktop icons are stored in `linux/iso/includes.chroot/usr/share/applecy/icons/`. To redraw or export them from source, install `python3-cairo` and run `/usr/bin/python3 linux/graphics/generate-icons.py`.
 
-Run `/usr/bin/python3 linux/graphics/generate-farewell.py` to redraw the power screens from the ApplecY mark.
+Run `/usr/bin/python3 linux/graphics/generate-farewell.py` to redraw the ApplecY power screens.
 
 The original chime and ambient track can be rebuilt with `python3 linux/graphics/generate-sounds.py <directory>`. The packaged audio uses Ogg Vorbis.
 
