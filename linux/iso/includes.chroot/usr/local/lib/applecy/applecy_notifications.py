@@ -30,8 +30,7 @@ class Notifications:
         self.clear = button(tr("Очистить", "Clear"), self.clear_all)
         heading.pack_start(self.clear, False, False, 0)
         self.card.pack_start(heading, False, False, 0)
-        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=180,
-                                    max_content_height=320, propagate_natural_height=True)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=250)
         self.content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
         scroll.add(self.content)
         self.card.pack_start(scroll, True, True, 0)
