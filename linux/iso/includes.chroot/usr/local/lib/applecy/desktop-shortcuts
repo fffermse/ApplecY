@@ -83,6 +83,10 @@ class Desktop:
             caption = Gtk.Label(label=title, margin=2)
             contents.add(caption)
             tile.add(contents)
+            if key == "trash":
+                target = Gtk.TargetEntry.new("application/x-applecy-application", 0, 0)
+                tile.drag_dest_set(Gtk.DestDefaults.ALL, [target], Gdk.DragAction.COPY)
+                tile.connect("drag-data-received", self.app_to_trash)
             slot = list(self.shortcuts).index(key)
             self.area.put(tile, 12, 14 + slot * 84)
             self.icons[key] = tile
@@ -166,6 +170,13 @@ class Desktop:
                         y=round(max(0, point[1] - y) / 8) * 8)
             self.layout()
 
+    def app_to_trash(self, _widget, drag, _x, _y, selection, _info, stamp):
+        item = bytes(selection.get_data() or b"").decode("utf-8", "replace")
+        valid = len(item) < 225 and item.startswith(("apt:", "npm:"))
+        Gtk.drag_finish(drag, valid, False, stamp)
+        if valid:
+            self.run((LIB + "applecy-applications", "--remove", item))
+
     def show_menu(self, event, actions):
         menu = Gtk.Menu()
         for title, action in actions:
@@ -187,6 +198,8 @@ class Desktop:
             self.choose(key)
             actions = [(tr("Открыть", "Open"), lambda: self.open(key))]
             if key == "trash":
+                actions.append((tr("Установленные приложения", "Installed applications"),
+                                lambda: self.run((LIB + "applecy-applications",))))
                 actions.append((tr("Восстановить ярлыки", "Restore shortcuts"), self.restore))
             else:
                 actions.append((tr("Убрать ярлык в корзину", "Move shortcut to Trash"), lambda: self.remove(key)))

@@ -1,30 +1,50 @@
 @import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
 
-#panel_window {
-  background-image: linear-gradient(to bottom, #257cbd, #124c91);
-  color: #eefbff;
-  border-bottom: 1px solid #a7e7fa;
-}
-#panel_window menubar,
-#panel_window menubar > menuitem {
-  background-color: transparent;
-  color: #eefbff;
-}
+#panel_window { background: transparent; border: 0; }
+
 #login_window,
 #shutdown_dialog,
 #restart_dialog {
-  background-image: linear-gradient(to bottom, #f8feff, #d9f3fb);
-  color: #164060;
-  border: 1px solid #9deafa;
-  border-radius: 14px;
+  color: #123f62;
+  border: 1px solid rgba(241, 255, 255, .96);
+  border-radius: 22px;
+  background-color: transparent;
+  background-image: radial-gradient(ellipse at 92% 3%, rgba(114, 222, 241, .47), transparent 60%),
+                    linear-gradient(to bottom, rgba(252, 255, 255, .98), rgba(226, 249, 253, .95) 48%, rgba(193, 230, 246, .96) 49%, rgba(233, 252, 250, .96));
+  box-shadow: inset 0 0 0 2px rgba(100, 177, 210, .53), inset 0 -7px 17px rgba(85, 173, 212, .24);
 }
+
+#login_box { padding: 18px 22px 12px; }
+#login_window frame > border { border: 0; }
 #login_window label { color: #164060; }
-#login_window entry { border-radius: 8px; }
-#login_window button.suggested-action,
-#login_button {
-  background-image: linear-gradient(to bottom, #f0ffce, #a4d964);
-  border-color: #86bb52;
-  border-radius: 8px;
-  color: #194533;
-  text-shadow: none;
+#user_image_border {
+  padding: 11px;
+  margin-right: 12px;
+  border-radius: 20px;
+  background-image: linear-gradient(to bottom, #f8ffff, #abdff3);
+  box-shadow: inset 0 0 0 1px #8ac1de, inset 0 2px #ffffff;
 }
+#login_window entry,
+#user_combobox button {
+  min-width: 260px;
+  min-height: 38px;
+  padding: 2px 12px;
+  border-radius: 10px;
+  border-color: #75b0d1;
+  background-image: linear-gradient(to bottom, #ffffff, #eaf8fd);
+  color: #123f62;
+}
+#login_window entry:focus { border-color: #1d82bd; box-shadow: inset 0 0 0 1px #3d99c8; }
+#login_button {
+  min-width: 120px;
+  min-height: 34px;
+  padding: 2px 16px;
+  background-image: linear-gradient(to bottom, #f4ffd8, #b9e77d 50%, #93ca55 51%, #c5eb8e);
+  border-color: #77aa48;
+  border-radius: 10px;
+  color: #214623;
+  text-shadow: none;
+  font-weight: bold;
+  box-shadow: inset 0 1px #ffffff;
+}
+#login_button:hover { background-image: linear-gradient(to bottom, #faffea, #bce889); }

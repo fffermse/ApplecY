@@ -11,7 +11,10 @@ if [ -r /etc/applecy/session-locale ]; then
   . /etc/applecy/session-locale
   export LANG LANGUAGE
 fi
+export NPM_CONFIG_PREFIX="$HOME/.local"
+export PATH="$HOME/.local/bin:$PATH"
 cd "$HOME"
+xdg-user-dirs-update || true
 
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus" ]; then
   export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"

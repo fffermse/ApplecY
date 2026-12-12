@@ -117,6 +117,8 @@ class Files:
         self.bookmark(tr("Вычислитель", "Workstation"), "computer",
                       lambda _button: Gio.Subprocess.new(
                           ["/usr/local/lib/applecy/applecy-computer"], Gio.SubprocessFlags.NONE))
+        self.bookmark(tr("Приложения", "Applications"), "settings", lambda _button: Gio.Subprocess.new(
+            ("/usr/local/lib/applecy/applecy-applications",), Gio.SubprocessFlags.NONE))
         self.bookmark(tr("Система", "System"), "computer", lambda _button: self.browse(self.root))
         mounts = self.volume_monitor.get_mounts()
         volumes = [volume for volume in self.volume_monitor.get_volumes() if not volume.get_mount()]

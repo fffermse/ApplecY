@@ -155,3 +155,44 @@ window.applecy-window.folio-window {
 .applecy-drive-card progressbar progress {
   background-image: linear-gradient(to bottom, #e0f6ab, #91cb6b);
 }
+
+.egle-download-panel {
+  background-image: linear-gradient(to bottom, #f8ffff, #d6f1fa);
+  border: 1px solid #82c8e5;
+  border-radius: 12px;
+}
+.egle-download-panel progressbar progress {
+  background-image: linear-gradient(to bottom, #c0ef75, #6bb97b);
+  border-color: #57a178;
+}
+
+#applecy-status .status-date { font-size: 9px; color: #d3f6ff; }
+#applecy-status .status-badge {
+  border-radius: 6px;
+  padding: 1px 3px;
+  background: #d9ffab;
+  color: #244e44;
+  font-size: 9px;
+  font-weight: bold;
+}
+.applecy-notifications {
+  background-image: linear-gradient(to bottom, rgba(247, 255, 255, .96), rgba(195, 234, 249, .91));
+  border: 1px solid #edffff;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px rgba(48, 132, 172, .39);
+  padding: 12px;
+}
+.applecy-notification-card {
+  background: rgba(253, 255, 255, .74);
+  border: 1px solid rgba(95, 169, 201, .56);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.applecy-notification-title { color: #183f5e; font-weight: bold; }
+#applecy-status .applecy-notifications button {
+  color: #0e4a6b;
+  background: linear-gradient(to bottom, #f8ffff, #c5eafb);
+  border: 1px solid #81b9d1;
+  border-radius: 7px;
+}
+#applecy-status .applecy-notifications button:hover { background: #e8fbff; }

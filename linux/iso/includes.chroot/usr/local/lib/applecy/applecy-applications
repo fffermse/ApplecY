@@ -1,0 +1,224 @@
+#!/usr/bin/python3
+"""Installed applications and the ApplecY Trash drop target."""
+from pathlib import Path
+import re
+import subprocess
+import sys
+import threading
+from collections import namedtuple
+
+from applecy_ui import Gtk, button, image, label, tr, window
+import gi
+gi.require_version("Gdk", "3.0")
+from gi.repository import Gdk, Gio, GLib
+
+Application = namedtuple("Application", "name kind version architecture")
+MIME = "application/x-applecy-application"
+TARGETS = [Gtk.TargetEntry.new(MIME, 0, 0)]
+BASE_PACKAGES = Path("/usr/share/applecy/base-packages")
+PREFIX = Path.home() / ".local"
+PACKAGES = PREFIX / "lib/node_modules"
+NPM_NAME = re.compile(r"(?:@[a-zA-Z0-9][\w.-]*/)?[a-zA-Z0-9][\w.-]*", re.ASCII)
+
+
+def output(*args):
+    return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL)
+
+
+def installed():
+    apps = {}
+    if PACKAGES.is_dir():
+        modules = []
+        for entry in PACKAGES.iterdir():
+            if entry.name.startswith("@") and entry.is_dir():
+                modules.extend(f"{entry.name}/{child.name}" for child in entry.iterdir() if (child / "package.json").is_file())
+            elif (entry / "package.json").is_file():
+                modules.append(entry.name)
+        for name in modules:
+            if NPM_NAME.fullmatch(name):
+                apps[f"npm:{name}"] = Application(name, "npm", "", "")
+
+    if not BASE_PACKAGES.is_file():
+        return apps
+    base = set(BASE_PACKAGES.read_text().splitlines())
+    manual = set(output("/usr/bin/apt-mark", "showmanual").split())
+    query = output("/usr/bin/dpkg-query", "-W", "-f=${db:Status-Abbrev}\t${Package}\t${Version}\t${Architecture}\n")
+    for line in query.splitlines():
+        status, name, version, architecture = line.split("\t")
+        if not status.startswith("ii") or name in base or not ({name, f"{name}:{architecture}"} & manual):
+            continue
+        info = Path("/var/lib/dpkg/info")
+        paths = info / f"{name}.list"
+        if not paths.exists():
+            paths = info / f"{name}:{architecture}.list"
+        if not paths.is_file():
+            continue
+        if any(path.startswith("/usr/share/applications/") and path.endswith(".desktop")
+               for path in paths.read_text().splitlines()):
+            apps[f"apt:{name}"] = Application(name, "apt", version, architecture)
+    return apps
+
+
+class Applications(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.applecy.Applications", flags=Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+        self.apps = {}
+        self.view = None
+        self.busy = False
+
+    def do_command_line(self, line):
+        args = line.get_arguments()[1:]
+        self.activate()
+        if len(args) == 2 and args[0] == "--remove":
+            self.confirm(args[1])
+        return 0
+
+    def do_activate(self):
+        if not self.view:
+            self.view, content = window("Applications", "settings", 565, 485, self)
+            self.view.connect("destroy", lambda *_: setattr(self, "view", None))
+            heading = label(tr("Установленные приложения", "Installed applications"))
+            heading.get_style_context().add_class("applecy-heading")
+            content.pack_start(heading, False, False, 0)
+            content.pack_start(label(tr("Перетащите приложение в Корзину, чтобы удалить его.",
+                                        "Drag an application to the Trash to uninstall it."), subtitle=True), False, False, 0)
+            scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+            self.list = Gtk.ListBox(activate_on_single_click=False)
+            self.list.connect("row-activated", lambda _list, row: self.confirm(row.item))
+            scroll.add(self.list)
+            content.pack_start(scroll, True, True, 0)
+            self.status = label("", subtitle=True)
+            content.pack_start(self.status, False, False, 0)
+            targets = Gtk.Box(spacing=10)
+            target = Gtk.Button()
+            target.add(image("trash", 38))
+            target.set_tooltip_text(tr("Корзина приложений", "Application Trash"))
+            target.set_hexpand(True)
+            target.connect("clicked", lambda *_: self.confirm(self.list.get_selected_row().item) if self.list.get_selected_row() else None)
+            target.drag_dest_set(Gtk.DestDefaults.ALL, TARGETS, Gdk.DragAction.COPY)
+            target.connect("drag-data-received", self.dropped)
+            targets.add(target)
+            targets.add(button(tr("Обновить", "Refresh"), lambda *_: self.refresh()))
+            content.pack_start(targets, False, False, 0)
+            self.refresh()
+            self.view.show_all()
+        self.view.present()
+
+    def refresh(self):
+        try:
+            self.apps = installed()
+        except (OSError, subprocess.SubprocessError) as error:
+            self.status.set_text(str(error))
+            return
+        for row in self.list.get_children():
+            row.destroy()
+        for item, app in sorted(self.apps.items(), key=lambda entry: entry[1].name.casefold()):
+            row = Gtk.ListBoxRow()
+            row.item = item
+            source = Gtk.EventBox()
+            line = Gtk.Box(spacing=8, margin=8)
+            line.add(image("settings" if app.kind == "apt" else "terminal", 27))
+            name = label(app.name)
+            line.pack_start(name, True, True, 0)
+            line.add(label("APT" if app.kind == "apt" else "npm", subtitle=True))
+            source.add(line)
+            source.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, TARGETS, Gdk.DragAction.COPY)
+            source.connect("drag-data-get", lambda _w, _ctx, selection, _info, _time, key=item:
+                           selection.set(selection.get_target(), 8, key.encode()))
+            row.add(source)
+            self.list.add(row)
+        self.list.show_all()
+        self.status.set_text("" if self.apps else tr("Дополнительных приложений пока нет.", "No additional applications yet."))
+
+    def dropped(self, _widget, drag, _x, _y, selection, _info, stamp):
+        item = bytes(selection.get_data() or b"").decode("utf-8", "replace")
+        Gtk.drag_finish(drag, item in self.apps, False, stamp)
+        self.confirm(item)
+
+    def confirm(self, item):
+        app = self.apps.get(item)
+        if self.busy or not app:
+            return
+        dialog = Gtk.MessageDialog(transient_for=self.view, modal=True, message_type=Gtk.MessageType.QUESTION,
+                                   buttons=Gtk.ButtonsType.NONE,
+                                   text=tr(f"Удалить «{app.name}»?", f"Uninstall {app.name}?"),
+                                   secondary_text=tr("Приложение можно установить заново через консоль.",
+                                                     "You can reinstall the application from the terminal."))
+        dialog.add_button(tr("Отмена", "Cancel"), Gtk.ResponseType.CANCEL)
+        dialog.add_button(tr("Удалить", "Uninstall"), Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        confirmed = dialog.run() == Gtk.ResponseType.ACCEPT
+        dialog.destroy()
+        if not confirmed:
+            return
+        self.busy = True
+        self.hold()
+        self.status.set_text(tr("Удаление приложения…", "Uninstalling…"))
+        threading.Thread(target=self.remove, args=(item, app), daemon=True).start()
+
+    def remove(self, item, app):
+        try:
+            if installed().get(item) != app:
+                raise RuntimeError(tr("Список приложений изменился.", "The application list changed."))
+            if app.kind == "npm":
+                output("/usr/bin/npm", "--prefix", str(PREFIX), "uninstall", "--global", "--ignore-scripts",
+                       "--no-audit", "--no-fund", "--", app.name)
+                GLib.idle_add(self.finished, "")
+                return
+            simulation = subprocess.run(("/usr/bin/apt-get", "-s", "remove", "--", f"{app.name}:{app.architecture}"),
+                                        capture_output=True, text=True, check=True, env={"LC_ALL": "C", "PATH": "/usr/bin:/bin"})
+            removed = {line.split()[1].split(":")[0] for line in simulation.stdout.splitlines()
+                       if line.startswith(("Remv ", "Purg "))}
+            if removed != {app.name}:
+                raise RuntimeError(tr("Удаление затрагивает другие пакеты.", "Removal also affects other packages."))
+            GLib.idle_add(self.remove_package, app)
+        except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+            GLib.idle_add(self.finished, str(error))
+
+    def remove_package(self, app):
+        destination = "org.freedesktop.PackageKit"
+        interface = destination + ".Transaction"
+        try:
+            bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+            result = bus.call_sync(destination, "/org/freedesktop/PackageKit", destination, "CreateTransaction",
+                                   None, None, Gio.DBusCallFlags.NONE, 5000, None)
+            path = result.unpack()[0]
+        except GLib.Error as error:
+            self.finished(error.message)
+            return
+        details = []
+
+        def signal(connection, _sender, _path, _interface, member, parameters):
+            if member == "ErrorCode":
+                details.append(parameters.unpack()[1])
+            elif member == "Finished":
+                connection.signal_unsubscribe(subscription)
+                success = parameters.unpack()[0] == 1
+                self.finished("" if success else " ".join(details) or tr("Операция отменена.", "Operation cancelled."))
+
+        def started(connection, result):
+            try:
+                connection.call_finish(result)
+            except GLib.Error as error:
+                connection.signal_unsubscribe(subscription)
+                self.finished(error.message)
+
+        subscription = bus.signal_subscribe(destination, interface, None, path, None,
+                                            Gio.DBusSignalFlags.NONE, signal)
+        identifier = f"{app.name};{app.version};{app.architecture};installed"
+        bus.call(destination, path, interface, "RemovePackages", GLib.Variant("(tasbb)", (0, [identifier], False, False)),
+                 None, Gio.DBusCallFlags.ALLOW_INTERACTIVE_AUTHORIZATION, -1, None, started)
+
+    def finished(self, error):
+        self.busy = False
+        if self.view:
+            self.refresh()
+            if error:
+                self.status.set_text(tr("Не удалось удалить приложение. ", "Could not uninstall the application. ") + error)
+            else:
+                self.status.set_text(tr("Приложение удалено.", "Application uninstalled."))
+        self.release()
+
+
+if __name__ == "__main__":
+    sys.exit(Applications().run(sys.argv))

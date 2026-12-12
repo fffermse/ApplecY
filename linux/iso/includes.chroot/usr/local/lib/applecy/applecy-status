@@ -10,6 +10,7 @@ import threading
 import cairo
 from applecy_ui import Gtk, image, label, tr
 from applecy_state import load, save
+from applecy_notifications import Notifications
 import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
@@ -80,7 +81,7 @@ def listen_layout(update):
 
 class Status:
     def __init__(self, app):
-        self.pins = [key for key in dict.fromkeys(item for item in load(STATE, []) if isinstance(item, str)) if key in KEYS]
+        self.pins = [key for key in dict.fromkeys(item for item in load(STATE, ["layout"]) if isinstance(item, str)) if key in KEYS]
         self.group = 0
         self.samples = deque(maxlen=32)
         self.names = {
@@ -105,6 +106,10 @@ class Status:
 
         layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.window.add(layout)
+        self.message_revealer = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_UP,
+                                             transition_duration=180, halign=Gtk.Align.END)
+        self.message_revealer.set_no_show_all(True)
+        layout.pack_start(self.message_revealer, False, False, 0)
         self.drawer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.END)
         self.drawer.set_no_show_all(True)
         self.drawer.set_size_request(DRAWER_SIZE, DRAWER_SIZE)
@@ -119,18 +124,40 @@ class Status:
         self.strip.pack_start(self.triangle, False, False, 0)
         self.pinned = Gtk.Box(spacing=2)
         self.strip.pack_start(self.pinned, False, False, 0)
-        self.volume = self.action("♪ —", tr("Громкость", "Volume"), lambda *_: self.run("pavucontrol"))
-        self.battery = self.action("▰ —", tr("Заряд", "Battery"))
-        self.strip.pack_start(self.volume, False, False, 0)
-        self.strip.pack_start(self.battery, False, False, 0)
-        for title, caption, args in (
-            ("◉", tr("Сеть", "Network"), (LIB + "applecy-network",)),
-            ("⚙", tr("Настройки", "Settings"), (LIB + "control", "settings")),
-            ("⏻", tr("Питание", "Power"), (LIB + "control", "power")),
-        ):
-            self.strip.pack_start(self.action(title, caption, lambda _b, command=args: self.run(*command)), False, False, 0)
-        self.clock = self.action("--:--", tr("Дата и время", "Date and Time"), lambda *_: self.run(LIB + "applecy-clock"))
-        self.strip.pack_start(self.clock, False, False, 0)
+        self.network = self.icon_action("network-wireless-signal-excellent-symbolic", tr("Сеть", "Network"),
+                                        lambda *_: self.run(LIB + "applecy-network"))
+        self.volume = self.icon_action("audio-volume-high-symbolic", tr("Громкость", "Volume"),
+                                       lambda *_: self.run("pavucontrol"))
+        self.battery = self.icon_action("battery-good-symbolic", tr("Заряд", "Battery"))
+        self.usb = self.icon_action("drive-removable-media-symbolic", tr("USB-накопители", "USB drives"),
+                                    lambda *_: self.run(LIB + "applecy-computer"))
+        self.usb.set_no_show_all(True)
+        self.clock = self.action("", tr("Дата и время", "Date and Time"), lambda *_: self.run(LIB + "applecy-clock"))
+        clock = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
+        self.time_label = Gtk.Label()
+        self.date_label = Gtk.Label()
+        self.date_label.get_style_context().add_class("status-date")
+        clock.add(self.time_label)
+        clock.add(self.date_label)
+        self.clock.add(clock)
+        self.messages = self.action("", tr("Уведомления", "Notifications"), self.toggle_messages)
+        message_content = Gtk.Box(spacing=2)
+        message_content.add(Gtk.Image.new_from_icon_name("dialog-information-symbolic", Gtk.IconSize.MENU))
+        self.badge_label = Gtk.Label()
+        self.badge_label.get_style_context().add_class("status-badge")
+        message_content.add(self.badge_label)
+        self.messages.add(message_content)
+        for control in (self.network, self.volume, self.battery, self.usb, self.clock, self.messages):
+            self.strip.pack_start(control, False, False, 0)
+        self.notifications = Notifications(self.update_badge, self.run)
+        self.message_revealer.add(self.notifications.card)
+        self.message_revealer.connect("notify::child-revealed", self.messages_animation)
+        self.notifications.card.show_all()
+        self.usb_paths = None
+        self.system_bus = None
+        self.usb_poll_in_flight = False
+        self.internet = Gio.NetworkMonitor.get_default()
+        GLib.timeout_add_seconds(2, self.notifications.poll)
 
         self.hidden = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
                               halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
@@ -141,6 +168,7 @@ class Status:
         self.rebuild()
         GLib.timeout_add_seconds(2, self.refresh)
         self.window.show_all()
+        self.update_badge(0)
         self.refresh()
         threading.Thread(target=self.monitor_layout, daemon=True).start()
 
@@ -153,7 +181,7 @@ class Status:
 
     @staticmethod
     def action(text, tooltip, callback=None):
-        widget = Gtk.Button(label=text)
+        widget = Gtk.Button(label=text) if text else Gtk.Button()
         widget.set_tooltip_text(tooltip)
         widget.get_accessible().set_name(tooltip)
         if callback:
@@ -162,7 +190,38 @@ class Status:
             widget.get_style_context().add_class("status-readout")
         return widget
 
+    @staticmethod
+    def icon_action(icon, tooltip, callback=None):
+        widget = Status.action("", tooltip, callback)
+        widget.set_image(Gtk.Image.new_from_icon_name(icon, Gtk.IconSize.MENU))
+        widget.set_always_show_image(True)
+        return widget
+
+    def update_badge(self, count):
+        text = str(min(count, 99)) if count else ""
+        if self.badge_label.get_text() != text:
+            self.badge_label.set_text(text)
+        self.badge_label.set_visible(bool(text))
+
+    def toggle_messages(self, _button):
+        visible = not self.message_revealer.get_reveal_child()
+        if visible and self.drawer.get_visible():
+            self.toggle(self.triangle)
+        if visible:
+            self.message_revealer.show()
+            self.notifications.poll()
+        self.notifications.set_visible(visible)
+        self.message_revealer.set_reveal_child(visible)
+
+    def messages_animation(self, revealer, _change):
+        if not revealer.get_child_revealed() and not revealer.get_reveal_child():
+            revealer.hide()
+
     def toggle(self, _button):
+        if self.message_revealer.get_reveal_child():
+            self.notifications.set_visible(False)
+            self.message_revealer.set_reveal_child(False)
+            self.message_revealer.hide()
         self.drawer.set_visible(not self.drawer.get_visible())
         self.triangle.set_label("▾" if self.drawer.get_visible() else "▴")
 
@@ -178,7 +237,7 @@ class Status:
         if not self.window.get_realized():
             return
         region = cairo.Region()
-        for surface in (self.strip, self.drawer):
+        for surface in (self.strip, self.drawer, self.message_revealer):
             if surface.get_visible():
                 position = surface.translate_coordinates(self.window, 0, 0)
                 if position:
@@ -314,13 +373,23 @@ class Status:
 
     def refresh(self):
         instant = datetime.now().astimezone()
-        self.clock.set_label(instant.strftime("%H:%M"))
+        self.time_label.set_text(instant.strftime("%H:%M"))
+        self.date_label.set_text(instant.strftime("%d.%m.%Y"))
         self.clock.set_tooltip_text(instant.strftime("%d.%m.%Y"))
+        self.network.get_image().set_from_icon_name(
+            "network-wireless-signal-excellent-symbolic" if self.internet.get_network_available() else "network-offline-symbolic",
+            Gtk.IconSize.MENU)
+        self.poll_usb()
         temp = temperature()
         if temp is not None:
             self.samples.append(temp)
         battery = next(Path("/sys/class/power_supply").glob("BAT*/capacity"), None)
-        self.battery.set_label("▰ " + (read(battery) + "%" if battery and read(battery) else "—"))
+        if battery:
+            charge = read(battery)
+            level = int(charge) if charge.isdigit() else 0
+            icon = "battery-full-symbolic" if level > 75 else "battery-good-symbolic" if level > 25 else "battery-low-symbolic"
+            self.battery.get_image().set_from_icon_name(icon, Gtk.IconSize.MENU)
+            self.battery.set_tooltip_text(tr("Заряд", "Battery") + " · " + charge + "%")
         self.battery.set_visible(battery is not None)
         try:
             query = Gio.Subprocess.new(("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"),
@@ -335,7 +404,42 @@ class Status:
         _ok, output, _error = query.communicate_utf8_finish(result)
         value = re.search(r"Volume: (\d+(?:\.\d+)?)", output or "")
         if value:
-            self.volume.set_label("♪ " + ("—" if "[MUTED]" in output else f"{float(value[1]) * 100:.0f}%"))
+            level = float(value[1])
+            icon = "audio-volume-muted-symbolic" if "[MUTED]" in output else (
+                "audio-volume-low-symbolic" if level < 0.34 else "audio-volume-medium-symbolic" if level < 0.67 else "audio-volume-high-symbolic")
+            self.volume.get_image().set_from_icon_name(icon, Gtk.IconSize.MENU)
+            self.volume.set_tooltip_text(tr("Громкость", "Volume") + f" · {level * 100:.0f}%")
+
+    def poll_usb(self):
+        if self.usb_poll_in_flight:
+            return
+        if self.system_bus is None:
+            try:
+                self.system_bus = Gio.bus_get_sync(Gio.BusType.SYSTEM, None)
+            except GLib.Error:
+                return
+        self.usb_poll_in_flight = True
+        self.system_bus.call("org.freedesktop.UDisks2", "/org/freedesktop/UDisks2",
+                             "org.freedesktop.DBus.ObjectManager", "GetManagedObjects",
+                             None, None, Gio.DBusCallFlags.NONE, 2000, None, self.usb_updated)
+
+    def usb_updated(self, bus, result):
+        self.usb_poll_in_flight = False
+        try:
+            devices = bus.call_finish(result).unpack()[0]
+        except GLib.Error:
+            return
+        drives = {}
+        for path, interfaces in devices.items():
+            drive = interfaces.get("org.freedesktop.UDisks2.Drive")
+            if drive and drive.get("ConnectionBus") == "usb":
+                drives[path] = " ".join(part for part in (drive.get("Vendor"), drive.get("Model")) if part)
+        self.usb.set_visible(bool(drives))
+        self.usb.set_tooltip_text("\n".join(drives.values()) or tr("USB-накопители", "USB drives"))
+        if self.usb_paths is not None:
+            for path in drives.keys() - self.usb_paths:
+                self.run("notify-send", "--app-name=ApplecY", tr("Подключён USB-накопитель", "USB drive connected"), drives[path])
+        self.usb_paths = set(drives)
 
 
 if __name__ == "__main__":

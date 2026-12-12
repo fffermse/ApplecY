@@ -51,6 +51,10 @@ lxpolkit
 sudo
 unattended-upgrades
 curl
+nodejs
+npm
+packagekit
+xdg-user-dirs
 ca-certificates
 locales
 console-setup

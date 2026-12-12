@@ -2,6 +2,7 @@
 
 /usr/local/lib/applecy/preferences --session &
 lxpolkit &
+mako -c /etc/applecy/mako.conf &
 
 wizard=/usr/local/lib/applecy/setup-wizard
 if "$wizard" --needed; then

@@ -80,7 +80,29 @@ def startup():
     canvas.write_to_png(str(THEME / "splash.png"))
 
 
+def bubble():
+    canvas = cairo.ImageSurface(cairo.FORMAT_ARGB32, 52, 52)
+    ctx = cairo.Context(canvas)
+    rim = cairo.LinearGradient(7, 5, 42, 48)
+    rim.add_color_stop_rgba(0, .94, 1, 1, .87)
+    rim.add_color_stop_rgba(.53, .34, .86, 1, .18)
+    rim.add_color_stop_rgba(1, .64, .98, 1, .64)
+    ctx.arc(26, 26, 22.5, 0, tau)
+    ctx.set_source_rgba(.32, .78, .96, .14)
+    ctx.fill_preserve()
+    ctx.set_source(rim)
+    ctx.set_line_width(1.7)
+    ctx.stroke()
+    ctx.arc(26, 26, 18, 3.65, 4.65)
+    ctx.set_source_rgba(.90, 1, 1, .73)
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+    ctx.set_line_width(2)
+    ctx.stroke()
+    canvas.write_to_png(str(THEME / "glass-bubble.png"))
+
+
 if __name__ == "__main__":
+    bubble()
     startup()
     screen("farewell.png", "See you soon", "Shutting down ApplecY")
     screen("restart.png", "Restarting", "ApplecY")

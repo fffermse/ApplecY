@@ -65,13 +65,14 @@ install -m 0644 /etc/applecy/os-release /etc/os-release
 chmod 0440 /etc/sudoers.d/applecy-setup
 chown root:root /etc/sudoers.d/applecy-setup /usr/local/lib/applecy/register-account
 visudo -c -f /etc/sudoers.d/applecy-setup
+dpkg-query -W -f='${Package}\n' | LC_ALL=C sort -u > /usr/share/applecy/base-packages
 # The distro kernel packages create their initramfs before the custom theme is copied.
 update-initramfs -u -k all
 manifest=$(mktemp)
 trap 'rm -f "$manifest"' EXIT
 for initrd in /boot/initrd.img-*; do
   lsinitramfs "$initrd" > "$manifest"
-  for asset in applecy.plymouth applecy.script splash.png farewell.png restart.png; do
+  for asset in applecy.plymouth applecy.script splash.png farewell.png restart.png glass-bubble.png; do
     grep -Fx "usr/share/plymouth/themes/applecy/$asset" "$manifest"
   done
   grep -Fx 'etc/plymouth/plymouthd.conf' "$manifest"

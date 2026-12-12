@@ -12,6 +12,9 @@ art = Image(art_name);
 background = Sprite();
 prompt = Sprite();
 entry = Sprite();
+bubble_image = Image("glass-bubble.png");
+for (i = 0; i < 8; i++)
+    bubbles[i] = Sprite();
 progress_dot = Image.Text("•", 0.46, 0.84, 0.96);
 for (i = 0; i < 3; i++)
     dots[i] = Sprite(progress_dot);
@@ -27,6 +30,13 @@ fun fit_to_screen ()
     background.SetImage(image);
     background.SetPosition(center_x - image.GetWidth() / 2,
                            center_y - image.GetHeight() / 2, 0);
+    global.screen_width = Window.GetWidth();
+    global.screen_height = Window.GetHeight();
+    for (i = 0; i < 8; i++) {
+        size = Math.Int((20 + (i % 4) * 9) * scale);
+        bubbles[i].SetImage(bubble_image.Scale(size, size));
+        bubbles[i].SetZ(1);
+    }
     dot_offset = 100;
     if (leaving)
         dot_offset = 112;
@@ -37,10 +47,25 @@ fun fit_to_screen ()
 
 fit_to_screen();
 
-fun boot_progress (duration, percent)
+frame = 0;
+fun animate ()
 {
+    if (screen_width != Window.GetWidth() || screen_height != Window.GetHeight())
+        fit_to_screen();
+    global.frame = (frame + 1) % 4320;
+    for (i = 0; i < 8; i++) {
+        phase = ((frame + i * 41) % 360) / 360.0;
+        side = 1 - (i % 2) * 2;
+        spread = 112 + (i % 4) * 42;
+        if (mode == "reboot")
+            spread = spread + 23 * Math.Sin(phase * 6.283);
+        x = center_x + side * (spread + 24 * Math.Sin(phase * 6.283 + i)) * scale;
+        y = center_y + (158 - phase * 316) * scale;
+        bubbles[i].SetPosition(x, y, 1);
+        bubbles[i].SetOpacity((0.42 + (i % 4) * 0.1) * Math.Sin(phase * 3.142));
+    }
     for (i = 0; i < 3; i++)
-        dots[i].SetOpacity(0.35 + 0.65 * (1 + Math.Cos(duration * 5 - i * 1.5)) / 2);
+        dots[i].SetOpacity(0.35 + 0.65 * (1 + Math.Cos(frame / 6.0 - i * 1.5)) / 2);
 }
 
 fun normal ()
@@ -71,21 +96,8 @@ fun password (message, count)
     show_prompt(message, value);
 }
 
-frame = 0;
-
-fun shutdown_refresh ()
-{
-    global.frame = (frame + 1) % 628;
-    boot_progress(frame / 50.0, 0);
-}
-
-if (leaving)
-{
-    Plymouth.SetRefreshRate(50);
-    Plymouth.SetRefreshFunction(shutdown_refresh);
-}
-else
-    Plymouth.SetBootProgressFunction(boot_progress);
+Plymouth.SetRefreshRate(30);
+Plymouth.SetRefreshFunction(animate);
 Plymouth.SetDisplayNormalFunction(normal);
 Plymouth.SetDisplayPasswordFunction(password);
 Plymouth.SetDisplayQuestionFunction(show_prompt);
