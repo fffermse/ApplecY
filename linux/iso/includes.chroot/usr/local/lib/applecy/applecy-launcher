@@ -26,17 +26,16 @@ def open_menu(app):
     window.add(overlay)
     backdrop = Gtk.EventBox(visible_window=False)
     backdrop.add(Gtk.Box())
-    backdrop.connect("button-press-event", lambda *_: window.destroy() or True)
+    # Keep the release on the backdrop so Waybar cannot reopen the menu.
+    backdrop.connect("button-press-event", lambda *_: True)
+    backdrop.connect("button-release-event", lambda *_: window.destroy() or True)
     overlay.add(backdrop)
 
-    card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_start=10, margin_bottom=62,
-                   halign=Gtk.Align.START, valign=Gtk.Align.END)
+    card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
     card.set_size_request(350, 370)
     card.get_style_context().add_class("applecy-launcher-panel")
-    blocker = Gtk.EventBox()
-    blocker.set_visible_window(False)
-    blocker.set_halign(Gtk.Align.START)
-    blocker.set_valign(Gtk.Align.END)
+    blocker = Gtk.EventBox(visible_window=False, halign=Gtk.Align.START, valign=Gtk.Align.END,
+                           margin_start=10, margin_bottom=62)
     blocker.add(card)
     blocker.connect("button-press-event", lambda *_: True)
     overlay.add_overlay(blocker)
