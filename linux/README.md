@@ -12,14 +12,16 @@ To keep the account, home folder and settings across boots, use a Live USB with 
 
 - Click a desktop shortcut once to select it, or double-click it to open it. **Enter** opens the selected shortcut. File rows in Pathfinder use the same behavior.
 - **Super+D** opens the search for installed applications. You can also click ApplecY on the taskbar.
-- **Egle** opens web links and is pinned to the taskbar. It uses WebKitGTK and keeps bookmarks in the user profile. The launcher also includes ApplecY Calculator, Photos, a PDF reader and Notes.
+- **Egle** opens web links and is pinned to the taskbar. It uses WebKitGTK and keeps bookmarks in the user profile. The launcher also includes ApplecY Calculator, Photos, a PDF reader and Folio.
+- **Workstation** groups personal folders, mounted drives, music, pictures, Wi-Fi and network shares. From File sharing, connect to SMB, SFTP or WebDAV and copy files between the share and local folders in Pathfinder.
+- **Folio** edits plain UTF-8 files and saves bold, italic and underlined text in its `.folio` document format.
 - **Super+E** opens Pathfinder, the file manager, in the user's home folder. **Ctrl+Alt+T** opens the diagnostic terminal.
 - **Super+1–4** switches between workspaces. You can also switch from the desktop context menu. Click an application icon on the taskbar to raise or minimize its window.
 - The gear opens ApplecY Settings for wallpaper and sound preferences, along with network, audio, Bluetooth and display controls. Use ApplecY Network in the taskbar to connect to Wi-Fi. The first-boot wizard uses the same network panel.
 - Click the taskbar clock to open the calendar. ApplecY uses the selected time zone and synchronizes its clock when it can reach a network time server.
 - The power menu can end the current session, restart or shut down the machine after confirmation.
 
-The startup chime plays on login by default. You can turn it off or enable the quiet ambient track under **ApplecY Settings → ApplecY Sounds**. Wallpaper and sound preferences are saved per user. ApplecY OS currently ships as a live system.
+The startup chime plays on login by default. The first desktop login also plays a short mix of the three tracks available in Workstation. The author, license and track sources are recorded in `/usr/share/applecy/music/CREDITS.txt`. You can turn it off or enable the quiet ambient track under **ApplecY Settings → ApplecY Sounds**. Wallpaper and sound preferences are saved per user. ApplecY OS currently ships as a live system.
 
 ## Build the Live ISO
 
@@ -41,10 +43,10 @@ Install the native desktop dependencies on a system with a display manager that 
 sudo apt install labwc xwayland dbus-user-session libglib2.0-bin waybar wofi swaybg \
   python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 gir1.2-nm-1.0 \
   python3-gi-cairo gir1.2-webkit2-4.1 gir1.2-poppler-0.18 webp-pixbuf-loader \
-  glib-networking bubblewrap xdg-dbus-proxy xdg-utils gstreamer1.0-plugins-good gstreamer1.0-libav \
+  glib-networking bubblewrap xdg-dbus-proxy xdg-utils shared-mime-info desktop-file-utils gstreamer1.0-plugins-good gstreamer1.0-libav \
   mako-notifier lxpolkit network-manager blueman wdisplays \
   foot pavucontrol pipewire-audio pipewire-bin wireplumber libnotify-bin \
-  udisks2 gvfs gvfs-backends adwaita-icon-theme fonts-noto-core fonts-dejavu-core fonts-font-awesome
+  udisks2 gvfs gvfs-backends openssh-client avahi-daemon adwaita-icon-theme fonts-noto-core fonts-dejavu-core fonts-font-awesome
 sudo ./linux/install-session.sh
 ```
 

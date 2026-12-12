@@ -11,7 +11,7 @@ def show_network(application):
     if existing is not None:
         existing.present()
         return
-    view, body = window(tr("Сеть ApplecY", "ApplecY Network"), "network", 520, 425, application)
+    view, body = window("ApplecY Network", "network", 520, 425, application)
     body.pack_start(NetworkPane(tr), True, True, 0)
     view.show_all()
 

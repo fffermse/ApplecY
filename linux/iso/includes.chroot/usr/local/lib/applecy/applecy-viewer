@@ -37,7 +37,7 @@ class Reader(Gtk.Application):
 class Viewer:
     def __init__(self, application, mode):
         self.mode = mode
-        self.title = tr("Фото ApplecY", "ApplecY Photos") if mode == PHOTO else tr("Документы PDF", "PDF Reader")
+        self.title = "ApplecY Photos" if mode == PHOTO else "PDF Reader"
         icon = "photos" if mode == PHOTO else "pdf"
         self.window, self.content = window(self.title, icon, 850, 620, application)
         self.document = None
@@ -88,7 +88,7 @@ class Viewer:
 
     def choose(self, _button=None):
         chooser = Gtk.FileChooserDialog(
-            title=tr("Открыть файл", "Open file"), transient_for=self.window, action=Gtk.FileChooserAction.OPEN, modal=True,
+            title="Open File", transient_for=self.window, action=Gtk.FileChooserAction.OPEN, modal=True,
         )
         chooser.add_buttons(tr("Отмена", "Cancel"), Gtk.ResponseType.CANCEL, tr("Открыть", "Open"), Gtk.ResponseType.ACCEPT)
         formats = Gtk.FileFilter()
@@ -134,7 +134,7 @@ class Viewer:
         except GLib.Error as error:
             if not error.matches(Poppler.error_quark(), Poppler.Error.ENCRYPTED):
                 raise
-            password = ask_text(self.window, tr("Защищённый PDF", "Protected PDF"), tr("Пароль документа", "Document password"), password=True)
+            password = ask_text(self.window, "Protected PDF", tr("Пароль документа", "Document password"), password=True)
             if password is None:
                 raise error
             document = Poppler.Document.new_from_gfile(file, password, None)

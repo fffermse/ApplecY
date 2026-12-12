@@ -116,7 +116,7 @@ def calendar():
         if current:
             current.present()
             return
-        view, content = window(tr("Дата и время", "Date and Time"), "calendar", 600, 370, app)
+        view, content = window("Date and Time", "calendar", 600, 370, app)
         view.set_resizable(False)
         panels = Gtk.Box(spacing=16, homogeneous=True)
         content.pack_start(panels, True, True, 0)

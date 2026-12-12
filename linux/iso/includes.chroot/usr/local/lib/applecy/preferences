@@ -2,11 +2,13 @@
 import json
 import os
 from pathlib import Path
+import fcntl
 import getpass
 import signal
 import subprocess
 import sys
 import tempfile
+import time
 
 import gi
 
@@ -117,6 +119,28 @@ def session_media():
             stop(process)
 
 
+def welcome_music():
+    marker = PREFERENCES.with_name("welcome-music-played")
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if marker.is_file() or not runtime:
+        return
+    try:
+        with (Path(runtime) / "applecy-welcome-music.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            time.sleep(6)
+            if marker.is_file() or not load()["startup"]:
+                return
+            playback = subprocess.run(
+                ["/usr/bin/pw-play", "--volume", "0.28", str(ASSETS / "music/welcome-mix.ogg")],
+                timeout=45, check=False,
+            )
+            if playback.returncode == 0:
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.touch()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
 def frame(title, width, height):
     window = Gtk.Window(title=title)
     display = Gdk.Display.get_default()
@@ -173,7 +197,7 @@ def message(area, text, is_error=False):
 
 def settings_window():
     title = tr("Настройки ApplecY", "ApplecY Settings")
-    window, content = frame(title, 560, 490)
+    window, content = frame("ApplecY Settings", 560, 490)
     content.add(header(title))
     if can_register():
         create = Gtk.Button(label=tr("Создать учётную запись", "Create a personal account"))
@@ -203,7 +227,7 @@ def settings_window():
 
     def choose_wallpaper(_button):
         picker = Gtk.FileChooserNative.new(
-            tr("Выбрать изображение", "Choose an image"), window, Gtk.FileChooserAction.OPEN,
+            "Choose a Picture", window, Gtk.FileChooserAction.OPEN,
             tr("Выбрать", "Choose"), tr("Отмена", "Cancel")
         )
         images = Gtk.FileFilter()
@@ -227,7 +251,7 @@ def settings_window():
     content.add(heading(tr("Звук ApplecY", "ApplecY Sounds")))
     sound = load()
     for key, text in (
-        ("startup", tr("Фирменный звук при входе", "Startup chime at login")),
+        ("startup", tr("Звук запуска и приветственная музыка", "Startup sounds and welcome music")),
         ("ambient", tr("Тихая фоновая музыка", "Quiet ambient music")),
     ):
         toggle = Gtk.CheckButton(label=text, active=sound[key])
@@ -273,5 +297,7 @@ def can_register():
 
 if sys.argv[1:] == ["--session"]:
     session_media()
+elif sys.argv[1:] == ["--welcome-music"]:
+    welcome_music()
 else:
     settings_window()

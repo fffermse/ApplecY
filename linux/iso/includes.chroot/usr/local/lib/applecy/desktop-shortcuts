@@ -14,7 +14,7 @@ russian = locale.startswith("ru")
 shortcuts = [
     ("Egle", "egle", ["/usr/local/lib/applecy/applecy-egle"]),
     ("Путеводитель" if russian else "Pathfinder", "files", ["/usr/local/lib/applecy/applecy-files", os.path.expanduser("~")]),
-    ("Компьютер" if russian else "Computer", "computer", ["/usr/local/lib/applecy/applecy-files", "/"]),
+    ("Вычислитель" if russian else "Workstation", "computer", ["/usr/local/lib/applecy/applecy-computer"]),
     ("Настройки" if russian else "Settings", "settings", ["/usr/local/lib/applecy/control", "settings"]),
 ]
 

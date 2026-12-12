@@ -24,6 +24,8 @@ glib-networking
 bubblewrap
 xdg-dbus-proxy
 xdg-utils
+shared-mime-info
+desktop-file-utils
 gstreamer1.0-plugins-good
 gstreamer1.0-libav
 gir1.2-gtklayershell-0.1
@@ -74,5 +76,7 @@ pavucontrol
 udisks2
 gvfs
 gvfs-backends
+openssh-client
+avahi-daemon
 isolinux
 syslinux-common

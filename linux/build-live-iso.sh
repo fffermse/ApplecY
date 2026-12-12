@@ -58,6 +58,8 @@ apt-get install -y /usr/local/share/applecy/applecy-desktop.deb
 sed -i -e 's/^# ru_RU[.]UTF-8 UTF-8$/ru_RU.UTF-8 UTF-8/' -e 's/^# en_US[.]UTF-8 UTF-8$/en_US.UTF-8 UTF-8/' -e 's/^# en_GB[.]UTF-8 UTF-8$/en_GB.UTF-8 UTF-8/' /etc/locale.gen
 locale-gen
 systemctl enable systemd-timesyncd.service
+update-mime-database /usr/local/share/mime
+update-desktop-database /usr/local/share/applications
 rm -f /etc/os-release
 install -m 0644 /etc/applecy/os-release /etc/os-release
 chmod 0440 /etc/sudoers.d/applecy-setup

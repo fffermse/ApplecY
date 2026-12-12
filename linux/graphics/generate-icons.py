@@ -297,6 +297,16 @@ def calendar(ctx):
         ctx.fill()
 
 
+def music(ctx):
+    glass_tile(ctx, "#d8fffb", "#48c4dc", "#3262a5")
+    circle(ctx, 55, 81, 13)
+    symbol(ctx)
+    ctx.move_to(67, 79)
+    ctx.line_to(67, 39)
+    ctx.curve_to(79, 45, 93, 46, 94, 58)
+    outline(ctx, "#efffff", 8)
+
+
 def power(ctx):
     glass_tile(ctx, "#ffe0cd", "#f8907e", "#c44f5e")
     ctx.arc(64, 65, 25, -pi / 4, 5 * pi / 4)
@@ -323,6 +333,7 @@ for name, draw in {
     "photos": photos,
     "pdf": pdf,
     "calendar": calendar,
+    "music": music,
     "power": power,
 }.items():
     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, SIZE, SIZE)

@@ -291,7 +291,7 @@ class NetworkPane(Gtk.Box):
         network_name = raw.decode("utf-8", errors="replace")
         password = None
         if protection in ("wpa-psk", "sae"):
-            password = ask_text(self.get_toplevel(), self.tr("Пароль Wi-Fi", "Wi-Fi password"), network_name,
+            password = ask_text(self.get_toplevel(), "Wi-Fi Password", network_name,
                                 password=True)
             if password is None:
                 return

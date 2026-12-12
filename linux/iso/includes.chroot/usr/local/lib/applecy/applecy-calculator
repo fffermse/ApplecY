@@ -43,7 +43,7 @@ class Calculator(Gtk.Application):
         if self.get_active_window():
             self.get_active_window().present()
             return
-        view, content = window(tr("Калькулятор", "Calculator"), "calculator", 340, 378, self)
+        view, content = window("Calculator", "calculator", 340, 378, self)
         content.get_style_context().add_class("applecy-calculator")
         self.display = Gtk.Entry(xalign=1, max_length=160, placeholder_text="0")
         self.display.connect("activate", self.calculate)

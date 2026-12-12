@@ -17,5 +17,6 @@ if [ -n "$demo_zone" ]; then
   export TZ="$demo_zone"
 fi
 
+/usr/local/lib/applecy/preferences --welcome-music &
 /usr/local/lib/applecy/desktop-shortcuts &
 waybar -c /etc/applecy/waybar/config.json -s /etc/applecy/waybar/style.css &

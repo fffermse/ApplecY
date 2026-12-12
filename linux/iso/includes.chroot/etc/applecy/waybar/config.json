@@ -39,7 +39,7 @@
   },
   "custom/editor": {
     "format": " ",
-    "tooltip-format": "ApplecY Notes",
+    "tooltip-format": "Folio",
     "on-click": "/usr/local/lib/applecy/applecy-editor"
   },
   "wlr/taskbar": {

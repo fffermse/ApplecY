@@ -155,7 +155,7 @@ class Wizard:
         icon = GdkPixbuf.Pixbuf.new_from_file_at_scale(MARK, 47, 47, True)
         header.add(Gtk.Image.new_from_pixbuf(icon))
         title = self.tr("Настройка ApplecY OS", "ApplecY OS Setup")
-        self.window.set_title(title)
+        self.window.set_title("ApplecY OS Setup")
         header.add(self.text(title, "wizard-title"))
         self.layout.pack_start(header, False, False, 0)
 

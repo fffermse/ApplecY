@@ -345,7 +345,7 @@ class BrowserWindow:
 
     def save_download(self, download, suggested):
         chooser = Gtk.FileChooserDialog(
-            title=tr("Сохранить загрузку", "Save download"), transient_for=self.window,
+            title="Save Download", transient_for=self.window,
             action=Gtk.FileChooserAction.SAVE, modal=True, create_folders=True,
             do_overwrite_confirmation=True,
         )

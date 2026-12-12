@@ -2,6 +2,7 @@
 inode/directory=org.applecy.Files.desktop;
 text/plain=org.applecy.Notes.desktop;
 text/markdown=org.applecy.Notes.desktop;
+application/x-applecy-folio=org.applecy.Notes.desktop;
 x-scheme-handler/http=org.applecy.Egle.desktop;
 x-scheme-handler/https=org.applecy.Egle.desktop;
 image/jpeg=org.applecy.Photos.desktop;

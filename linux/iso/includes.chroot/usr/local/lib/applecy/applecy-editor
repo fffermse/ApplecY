@@ -1,10 +1,37 @@
 #!/usr/bin/python3
+import json
 import sys
 
 from applecy_ui import button, label, tr, window
-from gi.repository import Gio, GLib, Gtk
+import gi
+gi.require_version("Gdk", "3.0")
+gi.require_version("Pango", "1.0")
+from gi.repository import Gdk, Gio, GLib, Gtk, Pango
 
 SIZE_LIMIT = 16 * 1024 * 1024
+FORMATS = {
+    "bold": {"weight": Pango.Weight.BOLD},
+    "italic": {"style": Pango.Style.ITALIC},
+    "underline": {"underline": Pango.Underline.SINGLE},
+}
+
+
+def read_folio(contents):
+    document = json.loads(contents)
+    if not isinstance(document, dict) or document.get("format") != "ApplecY Folio 1":
+        raise ValueError("Invalid Folio document")
+    text, spans = document.get("text"), document.get("spans")
+    if not isinstance(text, str) or not isinstance(spans, list) or "\x00" in text:
+        raise ValueError("Invalid Folio document")
+    for item in spans:
+        if not isinstance(item, list) or len(item) != 3:
+            raise ValueError("Invalid formatting")
+        name, start, end = item
+        if not isinstance(name, str) or name not in FORMATS or type(start) is not int or type(end) is not int:
+            raise ValueError("Invalid formatting")
+        if not 0 <= start < end <= len(text):
+            raise ValueError("Invalid formatting range")
+    return text, spans
 
 
 class Editor:
@@ -12,35 +39,171 @@ class Editor:
         self.target = None
         self.etag = None
         self.bom = b""
-        self.title = tr("Заметки ApplecY", "ApplecY Notes")
-        self.window, self.content = window(self.title, "editor", 680, 480, application)
+        self.pending = {}
+        self.inserting = False
+        self.window, self.content = window("Folio", "editor", 790, 560, application)
+        self.window.get_style_context().add_class("folio-window")
+        self.content.set_spacing(0)
+        self.content.set_margin_top(0)
+        self.content.set_margin_bottom(0)
+        self.content.set_margin_start(0)
+        self.content.set_margin_end(0)
         self.window.connect("delete-event", lambda *_args: not self.can_discard())
-        toolbar = Gtk.Box(spacing=8)
+        self.window.connect("key-press-event", self.keyboard)
+
+        self.text = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR,
+                                 left_margin=35, right_margin=35, top_margin=29, bottom_margin=29)
+        self.text.get_style_context().add_class("folio-page")
+        self.buffer = self.text.get_buffer()
+        self.tags = {name: self.buffer.create_tag(name, **style) for name, style in FORMATS.items()}
+        self.buffer.connect("modified-changed", lambda _buffer: self.update_title())
+        self.buffer.connect("mark-set", self.move_cursor)
+        self.buffer.connect("insert-text", self.begin_insert)
+        self.buffer.connect_after("insert-text", self.finish_insert)
+
+        self.content.pack_start(self.menus(), False, False, 0)
+        toolbar = Gtk.Box(spacing=5, margin=7)
+        toolbar.get_style_context().add_class("folio-toolbar")
+        toolbar.add(button(tr("Создать", "New"), self.new_document))
         toolbar.add(button(tr("Открыть", "Open"), self.choose_source))
-        toolbar.add(button(tr("Сохранить как…", "Save as…"), lambda _button: self.save(as_new=True)))
-        toolbar.pack_end(button(tr("Сохранить", "Save"), lambda _button: self.save(), True), False, False, 0)
+        toolbar.add(button(tr("Сохранить", "Save"), lambda _b: self.save()))
+        toolbar.add(Gtk.Separator(orientation=Gtk.Orientation.VERTICAL, margin=4))
+        for name, caption, hint in (
+            ("bold", tr("Ж", "B"), tr("Полужирный", "Bold")),
+            ("italic", tr("К", "I"), tr("Курсив", "Italic")),
+            ("underline", tr("Ч", "U"), tr("Подчёркнутый", "Underline")),
+        ):
+            control = button(caption, lambda _b, style=name: self.toggle_style(style))
+            control.set_focus_on_click(False)
+            control.set_tooltip_text(hint)
+            control.get_accessible().set_name(hint)
+            control.get_style_context().add_class("folio-" + name)
+            toolbar.add(control)
         self.content.pack_start(toolbar, False, False, 0)
 
-        self.text = Gtk.TextView(wrap_mode=Gtk.WrapMode.WORD_CHAR, monospace=True,
-                                 left_margin=11, right_margin=11, top_margin=9, bottom_margin=9)
-        self.buffer = self.text.get_buffer()
-        self.buffer.connect("modified-changed", lambda _buffer: self.update_title())
-        scroll = Gtk.ScrolledWindow()
-        scroll.get_style_context().add_class("applecy-list")
+        scroll = Gtk.ScrolledWindow(margin_start=20, margin_end=20, margin_top=12, margin_bottom=10)
+        scroll.get_style_context().add_class("folio-paper")
         scroll.add(self.text)
         self.content.pack_start(scroll, True, True, 0)
+        footer = Gtk.Box(spacing=6, margin_start=10, margin_end=10, margin_bottom=6)
         self.status = label(subtitle=True)
-        self.content.pack_start(self.status, False, False, 0)
+        self.words = Gtk.Label(xalign=1)
+        footer.pack_start(self.status, True, True, 0)
+        footer.pack_end(self.words, False, False, 0)
+        self.content.pack_start(footer, False, False, 0)
+        self.buffer.connect("changed", self.count_words)
+        self.count_words()
         if source:
             self.read(source)
         else:
             self.update_title()
         self.window.show_all()
 
+    def menus(self):
+        menu = Gtk.MenuBar()
+        groups = (
+            (tr("Файл", "File"), (
+                (tr("Создать", "New"), self.new_document),
+                (tr("Открыть…", "Open…"), self.choose_source),
+                (tr("Сохранить", "Save"), lambda _b: self.save()),
+                (tr("Сохранить как…", "Save As…"), lambda _b: self.save(as_new=True)),
+            )),
+            (tr("Правка", "Edit"), (
+                (tr("Вырезать", "Cut"), lambda _b: self.text.emit("cut-clipboard")),
+                (tr("Копировать", "Copy"), lambda _b: self.text.emit("copy-clipboard")),
+                (tr("Вставить", "Paste"), lambda _b: self.text.emit("paste-clipboard")),
+            )),
+            (tr("Формат", "Format"), (
+                (tr("Полужирный", "Bold"), lambda _b: self.toggle_style("bold")),
+                (tr("Курсив", "Italic"), lambda _b: self.toggle_style("italic")),
+                (tr("Подчёркнутый", "Underline"), lambda _b: self.toggle_style("underline")),
+            )),
+        )
+        for heading, items in groups:
+            group = Gtk.MenuItem(label=heading)
+            submenu = Gtk.Menu()
+            for caption, handler in items:
+                item = Gtk.MenuItem(label=caption)
+                item.connect("activate", handler)
+                submenu.append(item)
+            group.set_submenu(submenu)
+            menu.append(group)
+        return menu
+
+    def keyboard(self, _window, event):
+        if not event.state & Gdk.ModifierType.CONTROL_MASK:
+            return False
+        handler = {
+            Gdk.KEY_n: self.new_document, Gdk.KEY_o: self.choose_source,
+            Gdk.KEY_s: lambda _b: self.save(as_new=bool(event.state & Gdk.ModifierType.SHIFT_MASK)),
+            Gdk.KEY_b: lambda _b: self.toggle_style("bold"),
+            Gdk.KEY_i: lambda _b: self.toggle_style("italic"),
+            Gdk.KEY_u: lambda _b: self.toggle_style("underline"),
+        }.get(Gdk.keyval_to_lower(event.keyval))
+        if handler is None:
+            return False
+        handler(None)
+        return True
+
     def update_title(self):
-        title = self.target.get_basename() if self.target else tr("Без имени", "Untitled")
+        title = self.target.get_basename() if self.target else "Untitled"
         marker = " •" if self.buffer.get_modified() else ""
-        self.window.set_title(f"{title}{marker} — {self.title}")
+        self.window.set_title(f"{title}{marker} — Folio")
+
+    def count_words(self, _buffer=None):
+        start, end = self.buffer.get_bounds()
+        count = len(self.buffer.get_text(start, end, False).split())
+        self.words.set_text(tr(f"Слов: {count}", f"Words: {count}"))
+
+    def new_document(self, _button):
+        Editor(self.window.get_application())
+
+    def toggle_style(self, name):
+        tag = self.tags[name]
+        bounds = self.buffer.get_selection_bounds()
+        if bounds:
+            start, end = bounds
+            if start.has_tag(tag):
+                self.buffer.remove_tag(tag, start, end)
+            else:
+                self.buffer.apply_tag(tag, start, end)
+            self.buffer.set_modified(True)
+        else:
+            cursor = self.buffer.get_iter_at_mark(self.buffer.get_insert())
+            self.pending[name] = not self.pending.get(name, cursor.has_tag(tag))
+        self.text.grab_focus()
+
+    def move_cursor(self, buffer, _position, mark):
+        if not self.inserting and mark == buffer.get_insert():
+            self.pending.clear()
+
+    def begin_insert(self, *_args):
+        self.inserting = True
+
+    def finish_insert(self, buffer, position, inserted, _byte_count):
+        try:
+            if not self.pending:
+                return
+            start = position.copy()
+            start.backward_chars(len(inserted))
+            for name, enabled in self.pending.items():
+                action = buffer.apply_tag if enabled else buffer.remove_tag
+                action(self.tags[name], start, position)
+        finally:
+            self.inserting = False
+
+    def collect_spans(self):
+        spans = []
+        for name, tag in self.tags.items():
+            current = self.buffer.get_start_iter()
+            while not current.is_end():
+                if not current.has_tag(tag) and not current.forward_to_tag_toggle(tag):
+                    break
+                start = current.get_offset()
+                current.forward_to_tag_toggle(tag)
+                if start < current.get_offset():
+                    spans.append([name, start, current.get_offset()])
+        return spans
 
     def can_discard(self):
         if not self.buffer.get_modified():
@@ -71,33 +234,44 @@ class Editor:
             finally:
                 stream.close(None)
             if len(contents) > SIZE_LIMIT:
-                self.status.set_text(tr("Файл слишком большой для редактора.", "This file is too large for Notes."))
+                self.status.set_text(tr("Файл слишком большой для редактора.", "This file is too large for Folio."))
                 return
-            text = contents.decode("utf-8-sig")
-            if "\x00" in text:
-                raise ValueError
+            rich = (source.get_basename() or "").lower().endswith(".folio")
+            if rich:
+                text, spans = read_folio(contents)
+            else:
+                text, spans = contents.decode("utf-8-sig"), []
+                if "\x00" in text:
+                    raise ValueError
             info = source.query_info("etag::value", Gio.FileQueryInfoFlags.NONE, None)
         except (ValueError, GLib.Error):
-            self.status.set_text(tr("Не удалось открыть текстовый файл UTF-8.", "Could not open this UTF-8 text file."))
+            self.status.set_text(tr("Не удалось открыть документ Folio или текст UTF-8.", "Could not open a Folio or UTF-8 document."))
             return
         self.target = source
         self.etag = info.get_attribute_string("etag::value")
         self.bom = b"\xef\xbb\xbf" if contents.startswith(b"\xef\xbb\xbf") else b""
+        self.pending.clear()
         self.buffer.set_text(text)
+        for name, start, end in spans:
+            self.buffer.apply_tag(self.tags[name], self.buffer.get_iter_at_offset(start),
+                                  self.buffer.get_iter_at_offset(end))
         self.buffer.set_modified(False)
         self.update_title()
         self.status.set_text("")
 
-    def choose(self, saving):
+    def choose(self, saving, rich=False):
         chooser = Gtk.FileChooserNative.new(
-            tr("Сохранить заметку", "Save note") if saving else tr("Открыть файл", "Open file"),
+            "Save Document" if saving else "Open File",
             self.window, Gtk.FileChooserAction.SAVE if saving else Gtk.FileChooserAction.OPEN,
             tr("Сохранить", "Save") if saving else tr("Открыть", "Open"),
             tr("Отмена", "Cancel")
         )
         if saving:
             chooser.set_do_overwrite_confirmation(True)
-            chooser.set_current_name(self.target.get_basename() if self.target else tr("Заметка.txt", "Note.txt"))
+            name = self.target.get_basename() if self.target else tr("Документ.folio", "Document.folio")
+            if rich and not name.lower().endswith(".folio"):
+                name = name.rsplit(".", 1)[0] + ".folio"
+            chooser.set_current_name(name)
         item = chooser.get_file() if chooser.run() == Gtk.ResponseType.ACCEPT else None
         chooser.destroy()
         return item
@@ -109,11 +283,26 @@ class Editor:
                 self.read(target)
 
     def save(self, as_new=False):
-        target = self.choose(saving=True) if as_new or self.target is None else self.target
+        spans = self.collect_spans()
+        old_rich = self.target and (self.target.get_basename() or "").lower().endswith(".folio")
+        choose = as_new or self.target is None or (spans and not old_rich)
+        target = self.choose(saving=True, rich=bool(spans)) if choose else self.target
         if target is None:
             return False
         start, end = self.buffer.get_bounds()
-        contents = self.bom + self.buffer.get_text(start, end, True).encode("utf-8")
+        text = self.buffer.get_text(start, end, True)
+        if (target.get_basename() or "").lower().endswith(".folio"):
+            contents = json.dumps({"format": "ApplecY Folio 1", "text": text, "spans": spans},
+                                  ensure_ascii=False).encode("utf-8")
+        elif spans:
+            self.status.set_text(tr("Выберите расширение .folio, чтобы сохранить оформление.",
+                                    "Use the .folio extension to preserve formatting."))
+            return False
+        else:
+            contents = self.bom + text.encode("utf-8")
+        if len(contents) > SIZE_LIMIT:
+            self.status.set_text(tr("Документ слишком большой.", "This document is too large."))
+            return False
         try:
             _success, etag = target.replace_contents(
                 contents, self.etag if self.target and target.equal(self.target) else None,
@@ -136,7 +325,8 @@ def open_locations(application, locations, _count, _hint):
         Editor(application, location)
 
 
-application = Gtk.Application(application_id="org.applecy.Notes", flags=Gio.ApplicationFlags.HANDLES_OPEN)
-application.connect("activate", lambda app: Editor(app))
-application.connect("open", open_locations)
-sys.exit(application.run(sys.argv))
+if __name__ == "__main__":
+    application = Gtk.Application(application_id="org.applecy.Notes", flags=Gio.ApplicationFlags.HANDLES_OPEN)
+    application.connect("activate", lambda app: Editor(app))
+    application.connect("open", open_locations)
+    sys.exit(application.run(sys.argv))

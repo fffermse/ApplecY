@@ -63,3 +63,32 @@ calendar.applecy-calendar {
   color: #163d61;
 }
 calendar.applecy-calendar:selected { background-color: #a7daf2; color: #103955; }
+
+.workstation-tabs > header > tabs > tab {
+  padding: 5px 12px;
+}
+.folio-window {
+  background-image: linear-gradient(to bottom, #e1e9f1, #a9bacb);
+}
+.folio-window menubar {
+  background-color: #e9ebef;
+  border-bottom: 1px solid #9aabba;
+  color: #162f47;
+}
+.folio-toolbar button {
+  border-radius: 2px;
+  background-image: linear-gradient(to bottom, #fcfdff, #d0dbe7);
+  border-color: #8c9dad;
+}
+.folio-toolbar .folio-bold { font-weight: 800; }
+.folio-toolbar .folio-italic { font-style: italic; }
+.folio-toolbar .folio-underline { text-decoration-line: underline; }
+.folio-paper {
+  border: 1px solid #8394a7;
+  box-shadow: 3px 4px #74889b;
+}
+.folio-page text {
+  font: 16px "DejaVu Serif";
+  background-color: #fffef9;
+  color: #142234;
+}

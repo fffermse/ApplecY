@@ -4,13 +4,14 @@ import sys
 import tempfile
 import threading
 from pathlib import Path
+from uuid import uuid4
 
 from applecy_ui import button, image, label, tr, window, ask_text
 
 import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("Pango", "1.0")
-from gi.repository import Gdk, Gio, GLib, Gtk, Pango
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk, Pango
 
 ATTRIBUTES = "standard::name,standard::display-name,standard::type,standard::icon,standard::is-hidden,standard::size"
 
@@ -23,10 +24,10 @@ class Files:
         self.back_stack = []
         self.show_hidden = False
         self.enumeration = None
-        self.copy_source = None
+        self.application = application
         self.copy_in_progress = False
         self.volume_monitor = Gio.VolumeMonitor.get()
-        self.window, self.content = window(tr("Путеводитель", "Pathfinder"), "files", 800, 530, application)
+        self.window, self.content = window("Pathfinder", "files", 800, 530, application)
         self.window.connect("key-press-event", self.shortcuts)
 
         toolbar = Gtk.Box(spacing=6)
@@ -74,11 +75,25 @@ class Files:
         footer.add(self.trash_action)
         self.content.pack_start(footer, False, False, 0)
 
-        for signal_name in ("mount-added", "mount-removed", "volume-added", "volume-removed"):
-            self.volume_monitor.connect(signal_name, self.refresh_sidebar)
+        signals = [
+            self.volume_monitor.connect(name, self.refresh_sidebar)
+            for name in ("mount-added", "mount-removed", "volume-added", "volume-removed")
+        ]
+        clipboard = application.connect("clipboard-changed", self.update_paste)
+        self.window.connect("destroy", self.close, signals, clipboard)
         self.refresh_sidebar()
         self.browse(initial, remember=False)
         self.window.show_all()
+
+    def close(self, _window, signals, clipboard):
+        if self.enumeration:
+            self.enumeration.cancel()
+        for signal in signals:
+            self.volume_monitor.disconnect(signal)
+        self.application.disconnect(clipboard)
+
+    def update_paste(self, *_args):
+        self.paste_action.set_sensitive(self.application.copy_source is not None and not self.copy_in_progress)
 
     def note(self, message):
         self.status.set_text(message)
@@ -97,6 +112,9 @@ class Files:
         for widget in self.sidebar.get_children():
             widget.destroy()
         self.bookmark(tr("Мои файлы", "Home folder"), "home", lambda _button: self.browse(self.home))
+        self.bookmark(tr("Вычислитель", "Workstation"), "computer",
+                      lambda _button: Gio.Subprocess.new(
+                          ["/usr/local/lib/applecy/applecy-computer"], Gio.SubprocessFlags.NONE))
         self.bookmark(tr("Система", "System"), "computer", lambda _button: self.browse(self.root))
         mounts = self.volume_monitor.get_mounts()
         volumes = [volume for volume in self.volume_monitor.get_volumes() if not volume.get_mount()]
@@ -213,21 +231,23 @@ class Files:
     def copy(self, _button):
         row = self.list.get_selected_row()
         if row:
-            self.copy_source = row.file
-            self.paste_action.set_sensitive(not self.copy_in_progress)
+            self.application.copy_source = row.file
+            self.application.emit("clipboard-changed")
             self.note(tr("Файл выбран для копирования.", "Item selected for copying."))
 
     def paste(self, _button):
-        if not self.copy_source or self.copy_in_progress:
+        item = self.application.copy_source
+        if not item or self.copy_in_progress:
             return
-        origin = self.copy_source.get_path()
+        origin = item.get_path()
         target_dir = self.location.get_path()
-        if not origin or not target_dir:
-            self.note(tr("Копирование доступно для локальных файлов.", "Only local files can be copied."))
-            return
-        source = Path(origin)
-        target = Path(target_dir) / source.name
-        if target.exists() or target.is_symlink() or source.resolve() in target.resolve().parents:
+        if origin and target_dir:
+            source = Path(origin)
+            target = Path(target_dir) / source.name
+            invalid = target.exists() or target.is_symlink() or source.resolve() in target.resolve().parents
+        else:
+            invalid = not item.get_basename() or self.location.equal(item) or self.location.has_prefix(item)
+        if invalid:
             self.note(tr("Выбери другую папку назначения.", "Choose another destination folder."))
             return
         destination = self.location
@@ -237,7 +257,7 @@ class Files:
 
         def complete(success):
             self.copy_in_progress = False
-            self.paste_action.set_sensitive(True)
+            self.update_paste()
             if not success:
                 self.note(tr("Не удалось скопировать объект.", "Could not copy the item."))
             elif self.location.equal(destination):
@@ -248,19 +268,30 @@ class Files:
         def transfer():
             success = False
             try:
-                with tempfile.TemporaryDirectory(prefix=".applecy-copy-", dir=target_dir) as work:
-                    staged = Path(work) / source.name
-                    if source.is_dir() and not source.is_symlink():
-                        shutil.copytree(source, staged, symlinks=True)
-                    else:
-                        Gio.File.new_for_path(str(source)).copy(
-                            Gio.File.new_for_path(str(staged)), Gio.FileCopyFlags.NOFOLLOW_SYMLINKS,
+                if origin and target_dir:
+                    with tempfile.TemporaryDirectory(prefix=".applecy-copy-", dir=target_dir) as work:
+                        staged = Path(work) / source.name
+                        if source.is_dir() and not source.is_symlink():
+                            shutil.copytree(source, staged, symlinks=True)
+                        else:
+                            item.copy(Gio.File.new_for_path(str(staged)), Gio.FileCopyFlags.NOFOLLOW_SYMLINKS,
+                                      None, None, None)
+                        Gio.File.new_for_path(str(staged)).move(
+                            Gio.File.new_for_path(str(target)), Gio.FileCopyFlags.NOFOLLOW_SYMLINKS,
                             None, None, None
                         )
-                    Gio.File.new_for_path(str(staged)).move(
-                        Gio.File.new_for_path(str(target)), Gio.FileCopyFlags.NOFOLLOW_SYMLINKS,
-                        None, None, None
-                    )
+                else:
+                    staged = destination.get_child(".applecy-copy-" + uuid4().hex)
+                    staged.make_directory(None)
+                    try:
+                        name = item.get_basename()
+                        temporary = staged.get_child(name)
+                        copy_item(item, temporary)
+                        temporary.move(destination.get_child(name),
+                                       Gio.FileCopyFlags.NOFOLLOW_SYMLINKS | Gio.FileCopyFlags.NO_FALLBACK_FOR_MOVE,
+                                       None, None, None)
+                    finally:
+                        discard_tree(staged)
                 success = True
             except (OSError, GLib.Error):
                 pass
@@ -310,13 +341,13 @@ class Files:
             self.browse(self.location, remember=False)
 
     def new_folder(self, _button):
-        self.change_file(tr("Новая папка", "New folder"), tr("Имя папки", "Folder name"), "",
+        self.change_file("New Folder", tr("Имя папки", "Folder name"), "",
                          lambda name: self.location.get_child(name).make_directory(None))
 
     def rename(self, _button):
         row = self.list.get_selected_row()
         if row:
-            self.change_file(tr("Переименовать", "Rename"), tr("Новое имя", "New name"),
+            self.change_file("Rename", tr("Новое имя", "New name"),
                              row.file.get_basename(), lambda name: row.file.set_display_name(name, None))
 
     def trash(self, _button):
@@ -330,12 +361,50 @@ class Files:
                 self.browse(self.location, remember=False)
 
 
+def children(folder):
+    listing = folder.enumerate_children("standard::name", Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, None)
+    try:
+        while info := listing.next_file(None):
+            yield info.get_name()
+    finally:
+        listing.close(None)
+
+
+def copy_item(source, destination):
+    kind = source.query_file_type(Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, None)
+    if kind == Gio.FileType.DIRECTORY:
+        destination.make_directory(None)
+        for name in children(source):
+            copy_item(source.get_child(name), destination.get_child(name))
+    else:
+        source.copy(destination, Gio.FileCopyFlags.NOFOLLOW_SYMLINKS, None, None, None)
+
+
+def discard_tree(file):
+    try:
+        if file.query_file_type(Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, None) == Gio.FileType.DIRECTORY:
+            for name in children(file):
+                discard_tree(file.get_child(name))
+        file.delete(None)
+    except GLib.Error:
+        pass
+
+
+class FilesApp(Gtk.Application):
+    __gsignals__ = {"clipboard-changed": (GObject.SignalFlags.RUN_LAST, None, ())}
+
+    def __init__(self):
+        super().__init__(application_id="org.applecy.Files", flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        self.copy_source = None
+
+
 def open_locations(application, locations, _count, _hint):
     for location in locations:
         Files(location, application)
 
 
-application = Gtk.Application(application_id="org.applecy.Files", flags=Gio.ApplicationFlags.HANDLES_OPEN)
-application.connect("activate", lambda app: Files(Gio.File.new_for_path(GLib.get_home_dir()), app))
-application.connect("open", open_locations)
-sys.exit(application.run(sys.argv))
+if __name__ == "__main__":
+    application = FilesApp()
+    application.connect("activate", lambda app: Files(Gio.File.new_for_path(GLib.get_home_dir()), app))
+    application.connect("open", open_locations)
+    sys.exit(application.run(sys.argv))
