@@ -96,7 +96,7 @@ class Files:
     def refresh_sidebar(self, *_args):
         for widget in self.sidebar.get_children():
             widget.destroy()
-        self.bookmark(tr("Личная папка", "Home folder"), "home", lambda _button: self.browse(self.home))
+        self.bookmark(tr("Мои файлы", "Home folder"), "home", lambda _button: self.browse(self.home))
         self.bookmark(tr("Система", "System"), "computer", lambda _button: self.browse(self.root))
         mounts = self.volume_monitor.get_mounts()
         volumes = [volume for volume in self.volume_monitor.get_volumes() if not volume.get_mount()]
