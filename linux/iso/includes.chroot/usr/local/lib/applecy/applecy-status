@@ -7,7 +7,8 @@ import re
 import sys
 import threading
 
-from applecy_ui import Gtk, label, tr
+import cairo
+from applecy_ui import Gtk, image, label, tr
 from applecy_state import load, save
 import gi
 gi.require_version("Gdk", "3.0")
@@ -17,6 +18,8 @@ from gi.repository import Gdk, Gio, GLib, GtkLayerShell
 LIB = "/usr/local/lib/applecy/"
 STATE = "status-pins.json"
 KEYS = ("temperature", "bluetooth", "layout")
+ICONS = {"temperature": "temperature", "bluetooth": "bluetooth", "layout": "keyboard"}
+DRAWER_SIZE = 112
 
 
 def read(path):
@@ -100,17 +103,18 @@ class Status:
         GtkLayerShell.set_margin(self.window, GtkLayerShell.Edge.RIGHT, 15)
         GtkLayerShell.set_margin(self.window, GtkLayerShell.Edge.BOTTOM, 12)
 
-        layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.window.add(layout)
         self.drawer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, halign=Gtk.Align.END)
         self.drawer.set_no_show_all(True)
-        self.drawer.set_size_request(265, -1)
+        self.drawer.set_size_request(DRAWER_SIZE, DRAWER_SIZE)
         self.drawer.get_style_context().add_class("applecy-status-popover")
         layout.pack_start(self.drawer, False, False, 0)
         self.strip = Gtk.Box(spacing=3, valign=Gtk.Align.CENTER)
         self.strip.set_size_request(397, 35)
         layout.pack_start(self.strip, False, False, 0)
         self.triangle = self.action("▴", tr("Скрытые значки", "Hidden indicators"), self.toggle)
+        self.strip.connect_after("size-allocate", self.align_drawer)
         self.strip.pack_start(Gtk.Box(), True, True, 0)
         self.strip.pack_start(self.triangle, False, False, 0)
         self.pinned = Gtk.Box(spacing=2)
@@ -128,8 +132,10 @@ class Status:
         self.clock = self.action("--:--", tr("Дата и время", "Date and Time"), lambda *_: self.run(LIB + "applecy-clock"))
         self.strip.pack_start(self.clock, False, False, 0)
 
-        self.hidden = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, margin=12)
-        self.drawer.add(self.hidden)
+        self.hidden = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
+                              halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self.drawer.pack_start(self.hidden, True, True, 0)
+        layout.connect_after("size-allocate", self.shape_input)
         self.widgets = {}
         self.gestures = []
         self.rebuild()
@@ -160,17 +166,48 @@ class Status:
         self.drawer.set_visible(not self.drawer.get_visible())
         self.triangle.set_label("▾" if self.drawer.get_visible() else "▴")
 
+    def align_drawer(self, strip, allocation):
+        arrow = self.triangle.get_allocation()
+        position = self.triangle.translate_coordinates(strip, arrow.width // 2, 0)
+        if position:
+            margin = max(0, allocation.width - position[0] - DRAWER_SIZE // 2)
+            if self.drawer.get_margin_end() != margin:
+                self.drawer.set_margin_end(margin)
+
+    def shape_input(self, _layout, _allocation):
+        if not self.window.get_realized():
+            return
+        region = cairo.Region()
+        for surface in (self.strip, self.drawer):
+            if surface.get_visible():
+                position = surface.translate_coordinates(self.window, 0, 0)
+                if position:
+                    width, height = surface.get_allocated_width(), surface.get_allocated_height()
+                    region.union(cairo.RectangleInt(*position, width, height))
+        self.window.input_shape_combine_region(region)
+
     def rebuild(self):
         self.gestures.clear()
         for parent in (self.pinned, self.hidden):
             for widget in parent.get_children():
                 widget.destroy()
         self.widgets = {}
-        hint = label(tr("Перетащите значок на панель", "Drag an indicator onto the taskbar"), subtitle=True)
-        self.hidden.pack_start(hint, False, False, 0)
-        for key in (*self.pins, *(item for item in KEYS if item not in self.pins)):
+        unpinned = [key for key in KEYS if key not in self.pins]
+        rows = []
+        for offset in range(0, len(unpinned), 2):
+            row = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER)
+            self.hidden.pack_start(row, False, False, 0)
+            rows.append(row)
+        for key in (*self.pins, *unpinned):
             command = (lambda *_: self.run("blueman-manager")) if key == "bluetooth" else None
-            widget = self.action("—", self.names[key], command)
+            pinned = key in self.pins
+            widget = self.action("—" if pinned else "", self.names[key], command)
+            if not pinned:
+                widget.set_image(image(ICONS[key], 36))
+                widget.set_always_show_image(True)
+                widget.get_style_context().add_class("status-tile")
+            if key == "temperature":
+                widget.connect("query-tooltip", self.temperature_tooltip)
             gesture = Gtk.GestureDrag.new(widget)
             gesture.set_button(1)
             gesture.set_propagation_phase(Gtk.PropagationPhase.CAPTURE)
@@ -178,15 +215,8 @@ class Status:
             self.gestures.append(gesture)
             widget.connect("button-press-event", self.menu_pin, key)
             self.widgets[key] = widget
-            (self.pinned if key in self.pins else self.hidden).pack_start(widget, False, False, 0)
-        if "temperature" not in self.pins:
-            graph = Gtk.DrawingArea()
-            graph.set_size_request(175, 37)
-            graph.connect("draw", self.draw_graph)
-            self.hidden.pack_start(graph, False, False, 0)
-            self.graph = graph
-        else:
-            self.graph = None
+            target = self.pinned if pinned else rows[unpinned.index(key) // 2]
+            target.pack_start(widget, False, False, 0)
         self.hidden.show_all()
         self.pinned.show_all()
         self.update_values()
@@ -221,10 +251,25 @@ class Status:
         if not origin:
             return
         pin = key not in self.pins
-        target = self.strip if pin else self.hidden
+        target = self.strip if pin else self.drawer
         point = widget.translate_coordinates(target, round(x + dx), round(y + dy))
         if point and 0 <= point[0] < target.get_allocated_width() and 0 <= point[1] < target.get_allocated_height():
             self.change_pin(key, pin)
+
+    def temperature_tooltip(self, _button, _x, _y, _keyboard, tooltip):
+        caption = self.names["temperature"] + " · " + self.temperature_text()
+        if len(self.samples) < 2:
+            tooltip.set_text(caption)
+            return True
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5)
+        content.pack_start(label(caption), False, False, 0)
+        graph = Gtk.DrawingArea()
+        graph.set_size_request(158, 36)
+        graph.connect("draw", self.draw_graph)
+        content.pack_start(graph, False, False, 0)
+        content.show_all()
+        tooltip.set_custom(content)
+        return True
 
     def draw_graph(self, area, cr):
         if len(self.samples) < 2:
@@ -248,17 +293,24 @@ class Status:
         self.group = group
         self.update_values()
 
+    def temperature_text(self):
+        return tr("Датчик недоступен", "Sensor unavailable") if not self.samples else f"{self.samples[-1]:.0f} °C"
+
     def update_values(self):
-        temp = "—" if not self.samples else f"{self.samples[-1]:.0f}°"
+        temp = f"{self.samples[-1]:.0f}°" if self.samples else "—"
         adapter = any(Path("/sys/class/bluetooth").glob("hci*"))
-        values = {"temperature": "♨ " + temp, "bluetooth": "ᛒ" if adapter else "ᛒ —",
-                  "layout": ("EN", "RU")[self.group % 2]}
+        language = ("EN", "RU")[self.group % 2]
+        values = {"temperature": "♨ " + temp, "bluetooth": "ᛒ" if adapter else "ᛒ —", "layout": language}
         for key, widget in self.widgets.items():
-            value = values[key]
-            heading = tr("Раскладка", "Keyboard layout") if key == "layout" else self.names[key]
-            widget.set_label(value if key in self.pins else f"{heading}   {value}")
-        if self.graph:
-            self.graph.queue_draw()
+            if key in self.pins:
+                widget.set_label(values[key])
+            is_available = bool(self.samples) if key == "temperature" else key != "bluetooth" or adapter
+            if key not in self.pins:
+                widget.set_opacity(1 if is_available else 0.62)
+            if key == "bluetooth":
+                widget.set_tooltip_text(self.names[key] if adapter else tr("Bluetooth · адаптер недоступен", "Bluetooth · no adapter"))
+            elif key == "layout":
+                widget.set_tooltip_text(f"{language} · {self.names[key]}")
 
     def refresh(self):
         instant = datetime.now().astimezone()

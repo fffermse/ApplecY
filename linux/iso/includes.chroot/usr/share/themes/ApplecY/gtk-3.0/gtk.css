@@ -94,7 +94,7 @@ calendar.applecy-calendar:selected { background-color: #a7daf2; color: #103955; 
 }
 
 #applecy-launcher, #applecy-status { background: transparent; }
-.applecy-launcher-panel, .applecy-status-popover {
+.applecy-launcher-panel {
   background-image: linear-gradient(to bottom, #f8feff, #d2edf8);
   border: 1px solid #82c9e6;
   border-radius: 12px;
@@ -114,7 +114,25 @@ calendar.applecy-calendar:selected { background-color: #a7daf2; color: #103955; 
   background: rgba(192,244,255,.22);
   border-color: rgba(217,252,255,.48);
 }
-#applecy-status .applecy-status-popover button { color: #143957; }
+#applecy-status .applecy-status-popover {
+  background-color: transparent;
+  background-image: linear-gradient(to bottom, rgba(246,255,255,.77), rgba(169,227,245,.49) 45%,
+                    rgba(99,187,226,.39) 46%, rgba(194,242,252,.63));
+  border: 1px solid rgba(232,253,255,.92);
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px rgba(34,112,154,.5), inset 0 -3px 8px rgba(89,190,228,.46);
+}
+#applecy-status .applecy-status-popover button.status-tile {
+  min-width: 39px;
+  min-height: 39px;
+  padding: 1px;
+  border-radius: 8px;
+}
+#applecy-status .applecy-status-popover button.status-tile:hover,
+#applecy-status .applecy-status-popover button.status-tile:focus {
+  background: rgba(245,254,255,.48);
+  border-color: rgba(249,255,255,.88);
+}
 
 window.applecy-window {
   background-image: radial-gradient(ellipse at 92% 2%, rgba(119,208,223,.29), transparent 54%),

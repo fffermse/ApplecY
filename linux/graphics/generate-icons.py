@@ -323,6 +323,44 @@ def trash(ctx):
     outline(ctx, "#559ac4", 2.5)
 
 
+def temperature(ctx):
+    glass_tile(ctx, "#fff1c7", "#efaa64", "#be5d57")
+    rounded(ctx, 52, 31, 24, 55, 12)
+    circle(ctx, 64, 81, 18)
+    ctx.set_fill_rule(cairo.FILL_RULE_WINDING)
+    symbol(ctx)
+    ctx.move_to(64, 48)
+    ctx.line_to(64, 81)
+    outline(ctx, "#f16a56", 7)
+    circle(ctx, 64, 81, 9)
+    solid(ctx, "#f16a56")
+    ctx.fill()
+
+
+def bluetooth(ctx):
+    glass_tile(ctx, "#c2faff", "#58b4f1", "#3e5eaf")
+    for shade, width in (("#305592", 11), ("#e7fbff", 7)):
+        ctx.move_to(41, 46)
+        ctx.line_to(81, 79)
+        ctx.line_to(63, 96)
+        ctx.line_to(63, 31)
+        ctx.line_to(81, 46)
+        ctx.line_to(41, 80)
+        outline(ctx, shade, width)
+
+
+def keyboard(ctx):
+    glass_tile(ctx, "#e4ffeb", "#77d7bc", "#2c8e96")
+    rounded(ctx, 28, 40, 72, 48, 9)
+    symbol(ctx)
+    for x in (40, 52, 64, 76, 88):
+        for y in (54, 65):
+            rounded(ctx, x - 3, y - 2, 6, 4, 1.4)
+    rounded(ctx, 49, 74, 30, 5, 2)
+    solid(ctx, "#397f91")
+    ctx.fill()
+
+
 def power(ctx):
     glass_tile(ctx, "#ffe0cd", "#f8907e", "#c44f5e")
     ctx.arc(64, 65, 25, -pi / 4, 5 * pi / 4)
@@ -351,6 +389,9 @@ for name, draw in {
     "calendar": calendar,
     "music": music,
     "trash": trash,
+    "temperature": temperature,
+    "bluetooth": bluetooth,
+    "keyboard": keyboard,
     "power": power,
 }.items():
     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, SIZE, SIZE)
