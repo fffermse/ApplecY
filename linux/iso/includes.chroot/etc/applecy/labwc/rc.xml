@@ -17,6 +17,7 @@
   <keyboard>
     <default/>
     <keybind key="C-A-t"><action name="Execute" command="foot --config=/etc/applecy/foot/foot.ini"/></keybind>
+    <keybind key="W-r"><action name="Execute" command="/usr/local/lib/applecy/control applications"/></keybind>
     <keybind key="W-e"><action name="Execute" command="/usr/local/lib/applecy/applecy-files"/></keybind>
     <keybind key="W-d"><action name="Execute" command="/usr/local/lib/applecy/control applications"/></keybind>
     <keybind key="W-1"><action name="GoToDesktop" to="1"/></keybind>
@@ -24,5 +25,11 @@
     <keybind key="W-3"><action name="GoToDesktop" to="3"/></keybind>
     <keybind key="W-4"><action name="GoToDesktop" to="4"/></keybind>
   </keyboard>
-  <mouse><default/></mouse>
+  <mouse>
+    <default/>
+    <context name="Root">
+      <mousebind button="Left" action="Press"><action name="None"/></mousebind>
+      <mousebind button="Left" action="Click"><action name="None"/></mousebind>
+    </context>
+  </mouse>
 </labwc_config>

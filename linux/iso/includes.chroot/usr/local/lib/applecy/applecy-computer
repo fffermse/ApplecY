@@ -39,6 +39,7 @@ class Workstation:
         self.pictures(self.page(tr("Изображения", "Pictures")))
         self.network(self.page(tr("Сеть", "Network")))
         self.sharing(self.page(tr("Обмен файлами", "File sharing")))
+        self.system(self.page(tr("Система", "System")))
         signals = [
             self.monitor.connect(name, self.refresh_storage)
             for name in ("mount-added", "mount-removed", "volume-added", "volume-removed")
@@ -112,18 +113,63 @@ class Workstation:
         self.action(folders, tr("Загрузки", "Downloads"), "files",
                     lambda _b: self.open_folder(GLib.UserDirectory.DIRECTORY_DOWNLOAD, "Downloads"))
         self.heading(self.storage, tr("Накопители", "Drives"))
-        self.action(self.storage, tr("Системный диск", "System drive"), "computer",
-                    lambda _b: self.open(Gio.File.new_for_path("/")))
+        self.drive_card(tr("Системный диск", "System drive"), Gio.File.new_for_path("/"))
         for mount in self.monitor.get_mounts():
             if not mount.is_shadowed():
                 root = mount.get_root()
-                self.action(self.storage, mount.get_name(), "computer",
-                            lambda _b, item=root: self.open(item))
+                self.drive_card(mount.get_name(), root)
         for volume in self.monitor.get_volumes():
             if not volume.get_mount() and volume.can_mount():
                 self.action(self.storage, volume.get_name(), "computer",
                             lambda _b, item=volume: self.mount_volume(item))
         self.storage.show_all()
+
+    def drive_card(self, name, directory):
+        group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_bottom=4)
+        group.get_style_context().add_class("applecy-drive-card")
+        self.storage.pack_start(group, False, False, 0)
+        self.action(group, name, "computer", lambda _button: self.open(directory))
+        meter = Gtk.ProgressBar()
+        meter.set_show_text(True)
+        meter.set_no_show_all(True)
+        group.pack_start(meter, False, False, 0)
+        if not directory.is_native():
+            return
+
+        def measured(file, result):
+            try:
+                info = file.query_filesystem_info_finish(result)
+            except GLib.Error:
+                return
+            total = info.get_attribute_uint64("filesystem::size")
+            free = info.get_attribute_uint64("filesystem::free")
+            if total and meter.get_parent() and not self.cancellable.is_cancelled():
+                meter.set_fraction(max(0, min(1, (total - free) / total)))
+                meter.set_text(tr(f"Свободно {GLib.format_size(free)} из {GLib.format_size(total)}",
+                                  f"{GLib.format_size(free)} free of {GLib.format_size(total)}"))
+                meter.show()
+        directory.query_filesystem_info_async("filesystem::size,filesystem::free",
+            GLib.PRIORITY_DEFAULT, self.cancellable, measured)
+
+    def system(self, page):
+        self.heading(page, tr("Устройство", "Device"))
+        cpu = tr("Не определён", "Unavailable")
+        for line in Path("/proc/cpuinfo").read_text().splitlines():
+            if line.startswith("model name"):
+                cpu = line.partition(":")[2].strip()
+                break
+        memory = next((line.split()[1] for line in Path("/proc/meminfo").read_text().splitlines()
+                       if line.startswith("MemTotal:")), "0")
+        for title, value in ((tr("Процессор", "Processor"), cpu),
+                             (tr("Оперативная память", "Memory"), GLib.format_size(int(memory) * 1024))):
+            row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, margin=7)
+            row.add(label(title, subtitle=True))
+            row.add(label(value))
+            page.pack_start(row, False, False, 0)
+        self.action(page, tr("Настройки экрана", "Display settings"), "settings",
+                    lambda _button: self.launch(["wdisplays"]))
+        self.action(page, tr("Настройки ApplecY", "ApplecY Settings"), "settings",
+                    lambda _button: self.launch([TOOLS + "control", "settings"]))
 
     def mount_volume(self, volume):
         def mounted(target, result):

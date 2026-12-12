@@ -92,3 +92,48 @@ calendar.applecy-calendar:selected { background-color: #a7daf2; color: #103955; 
   background-color: #fffef9;
   color: #142234;
 }
+
+#applecy-launcher, #applecy-status { background: transparent; }
+.applecy-launcher-panel, .applecy-status-popover {
+  background-image: linear-gradient(to bottom, #f8feff, #d2edf8);
+  border: 1px solid #82c9e6;
+  border-radius: 12px;
+}
+.applecy-launcher-panel { padding: 14px; }
+#applecy-status button {
+  min-width: 23px;
+  min-height: 28px;
+  padding: 1px 5px;
+  color: #effaff;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  text-shadow: none;
+}
+#applecy-status button:hover {
+  background: rgba(192,244,255,.22);
+  border-color: rgba(217,252,255,.48);
+}
+#applecy-status .applecy-status-popover button { color: #143957; }
+
+window.applecy-window {
+  background-image: radial-gradient(ellipse at 92% 2%, rgba(119,208,223,.29), transparent 54%),
+                    linear-gradient(to bottom, #f8feff, #dceffa);
+}
+window.applecy-window headerbar {
+  background-image: linear-gradient(to bottom, #f0fbff, #c0e8f7 48%, #9dd5ed 51%, #d2f3fc);
+  border-bottom: 1px solid #85c1db;
+  box-shadow: inset 0 1px rgba(255,255,255,.86);
+}
+window.applecy-window.folio-window {
+  background-image: linear-gradient(to bottom, #e1e9f1, #a9bacb);
+}
+.applecy-drive-card {
+  background-color: rgba(235,249,255,.78);
+  border-radius: 10px;
+  padding: 8px;
+  border: 1px solid #a9d8e8;
+}
+.applecy-drive-card progressbar progress {
+  background-image: linear-gradient(to bottom, #e0f6ab, #91cb6b);
+}

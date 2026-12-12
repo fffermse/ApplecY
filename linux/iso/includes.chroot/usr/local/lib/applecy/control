@@ -32,7 +32,7 @@ esac
 
 case "${1:-}" in
   applications)
-    exec wofi --conf "$config/config" --style "$config/style.css" --show drun --prompt "$apps" --allow-images
+    exec /usr/local/lib/applecy/applecy-launcher
     ;;
   settings)
     exec /usr/local/lib/applecy/preferences

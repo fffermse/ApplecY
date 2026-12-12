@@ -47,7 +47,17 @@ def persistence():
         mounts = Path("/proc/self/mountinfo").read_text().splitlines()
     except OSError:
         return False
-    return any(line.split()[4] == "/" and "upperdir=/run/live/persistence/" in line for line in mounts)
+    for line in mounts:
+        metadata, separator, mount = line.partition(" - ")
+        fields = metadata.split()
+        if not separator or len(fields) < 6 or fields[4] != "/" or not mount.startswith("overlay "):
+            continue
+        options = mount.split(maxsplit=2)[-1].split(",")
+        upper = next((value.removeprefix("upperdir=") for value in options if value.startswith("upperdir=")), "")
+        for candidate in ("/run/live/persistence", "/lib/live/mount/persistence"):
+            if upper and Path(upper).is_relative_to(candidate):
+                return True
+    return False
 
 
 if sys.argv[1:] == ["--needed"]:
@@ -209,9 +219,9 @@ class Wizard:
         if not self.persistent:
             self.body.add(self.text(self.tr(
                 "Работает временный режим. Чтобы аккаунт, файлы и настройки сохранились после перезагрузки, "
-                "нужен накопитель с постоянной областью.",
+                "при записи флешки в Rufus выделите место ползунком «Постоянный размер раздела».",
                 "This is a temporary session. Keeping your account, files and settings after restart "
-                "requires a drive with a persistence area."
+                "requires a non-zero persistent partition size when writing the drive in Rufus."
             ), "wizard-note"))
 
     def language_page(self):
@@ -312,6 +322,11 @@ class Wizard:
         self.field(self.tr("Пароль · от 8 символов", "Password · 8 characters or more"), "password", 128, True)
         self.field(self.tr("Повторите пароль", "Repeat password"), "repeat", 128, True)
         self.body = body
+        if not self.persistent:
+            self.body.add(self.text(self.tr(
+                "Этот сеанс временный. Созданный аккаунт исчезнет после перезагрузки.",
+                "This session is temporary. An account created here will be lost after restarting."
+            ), "wizard-note"))
         fields.set_sensitive(self.data["account"] == "personal")
         mode.connect("changed", lambda item: fields.set_sensitive(item.get_active_id() == "personal"))
 

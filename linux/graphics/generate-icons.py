@@ -307,6 +307,22 @@ def music(ctx):
     outline(ctx, "#efffff", 8)
 
 
+def trash(ctx):
+    glass_tile(ctx, "#d2f6ff", "#59c1e1", "#2461a7")
+    polygon(ctx, [(40, 50), (88, 50), (82, 91), (46, 91)])
+    solid(ctx, "#b9edff")
+    ctx.fill_preserve()
+    outline(ctx, "#f0ffff", 3)
+    rounded(ctx, 36, 41, 56, 10, 4)
+    symbol(ctx)
+    rounded(ctx, 55, 33, 18, 8, 3)
+    symbol(ctx)
+    for x in (55, 64, 73):
+        ctx.move_to(x, 58)
+        ctx.line_to(x, 82)
+    outline(ctx, "#559ac4", 2.5)
+
+
 def power(ctx):
     glass_tile(ctx, "#ffe0cd", "#f8907e", "#c44f5e")
     ctx.arc(64, 65, 25, -pi / 4, 5 * pi / 4)
@@ -334,6 +350,7 @@ for name, draw in {
     "pdf": pdf,
     "calendar": calendar,
     "music": music,
+    "trash": trash,
     "power": power,
 }.items():
     surface = cairo.ImageSurface(cairo.FORMAT_ARGB32, SIZE, SIZE)

@@ -19,4 +19,5 @@ fi
 
 /usr/local/lib/applecy/preferences --welcome-music &
 /usr/local/lib/applecy/desktop-shortcuts &
+/usr/local/lib/applecy/applecy-status &
 waybar -c /etc/applecy/waybar/config.json -s /etc/applecy/waybar/style.css &

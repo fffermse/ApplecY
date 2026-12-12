@@ -6,7 +6,7 @@ ApplecY OS is a bootable live system with a Wayland desktop powered by labwc. Th
 
 ApplecY opens the full-screen setup wizard on the first Live boot. Choose the working language and region, review the licenses, set the time zone and computer name, configure the network, and choose a security update policy. Then create a local account with a username and password, or choose the demo session. After registration, ApplecY ends the setup session and opens the account chooser. Sign in with the account just created. The password also authorizes administrative actions.
 
-To keep the account, home folder and settings across boots, use a Live USB with a writable partition labeled `persistence` and a `persistence.conf` at its root containing the line `/ union`. The image requests persistence when it boots. If no full-system persistence volume is found, the welcome screen labels the session as temporary. The setup utility never partitions drives.
+To keep the account, home folder and settings across boots, use a Live USB with a writable partition labeled `persistence` and a `persistence.conf` at its root containing the line `/ union`. When writing the ISO in Rufus, allocate persistent storage if the slider is available. The image requests persistence when it boots. If no full-system persistence volume is found, the welcome screen labels the session as temporary. The setup utility never partitions drives.
 
 ## Using the desktop
 
@@ -41,7 +41,7 @@ Install the native desktop dependencies on a system with a display manager that 
 
 ```bash
 sudo apt install labwc xwayland dbus-user-session libglib2.0-bin waybar wofi swaybg \
-  python3-gi gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 gir1.2-nm-1.0 \
+  python3-gi python3-pywayland gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 gir1.2-nm-1.0 \
   python3-gi-cairo gir1.2-webkit2-4.1 gir1.2-poppler-0.18 webp-pixbuf-loader \
   glib-networking bubblewrap xdg-dbus-proxy xdg-utils shared-mime-info desktop-file-utils gstreamer1.0-plugins-good gstreamer1.0-libav \
   mako-notifier lxpolkit network-manager blueman wdisplays \

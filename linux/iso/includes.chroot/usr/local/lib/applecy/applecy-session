@@ -5,6 +5,8 @@ export XDG_CURRENT_DESKTOP=ApplecY
 export XDG_SESSION_DESKTOP=applecy
 export XDG_SESSION_TYPE=wayland
 export GTK_THEME=ApplecY
+export XKB_DEFAULT_LAYOUT=us,ru
+export XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle,grp:win_space_toggle
 if [ -r /etc/applecy/session-locale ]; then
   . /etc/applecy/session-locale
   export LANG LANGUAGE

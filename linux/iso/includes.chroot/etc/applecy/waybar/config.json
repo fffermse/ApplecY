@@ -15,12 +15,7 @@
   ],
   "modules-right": [
     "tray",
-    "custom/network",
-    "pulseaudio",
-    "battery",
-    "custom/settings",
-    "custom/power",
-    "custom/clock"
+    "custom/status-space"
   ],
   "custom/brand": {
     "format": "ApplecY",
@@ -52,44 +47,8 @@
   "tray": {
     "spacing": 10
   },
-  "pulseaudio": {
-    "format": "{icon}  {volume}%",
-    "format-muted": "  —",
-    "format-icons": {
-      "default": [
-        "",
-        "",
-        ""
-      ]
-    },
-    "on-click": "pavucontrol"
-  },
-  "battery": {
-    "format": "  {capacity}%",
-    "format-charging": "  {capacity}%",
-    "states": {
-      "low": 15
-    }
-  },
-  "custom/settings": {
+  "custom/status-space": {
     "format": " ",
-    "on-click": "/usr/local/lib/applecy/control settings",
-    "tooltip-format": "Settings"
-  },
-  "custom/power": {
-    "format": " ",
-    "on-click": "/usr/local/lib/applecy/control power",
-    "tooltip-format": "Power"
-  },
-  "custom/clock": {
-    "return-type": "json",
-    "exec": "/usr/local/lib/applecy/applecy-clock --bar",
-    "exec-on-event": false,
-    "on-click": "/usr/local/lib/applecy/applecy-clock"
-  },
-  "custom/network": {
-    "format": " ",
-    "tooltip-format": "Wi-Fi",
-    "on-click": "/usr/local/lib/applecy/applecy-network"
+    "tooltip": false
   }
 }

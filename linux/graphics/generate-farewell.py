@@ -63,6 +63,24 @@ def screen(filename, headline, details):
     canvas.write_to_png(str(THEME / filename))
 
 
+def startup():
+    canvas = cairo.ImageSurface(cairo.FORMAT_ARGB32, 640, 480)
+    ctx = cairo.Context(canvas)
+    ctx.set_source_rgb(*NAVY)
+    ctx.paint()
+    logo = cairo.ImageSurface.create_from_png(str(ART / "applecy/icons/mark.png"))
+    ctx.set_source_surface(logo, 256, 130)
+    ctx.paint()
+    ctx.select_font_face("Noto Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
+    ctx.set_font_size(33)
+    size = ctx.text_extents("ApplecY")
+    ctx.move_to((640 - size.width) / 2 - size.x_bearing, 290)
+    ctx.set_source_rgb(0.94, 0.98, 1)
+    ctx.show_text("ApplecY")
+    canvas.write_to_png(str(THEME / "splash.png"))
+
+
 if __name__ == "__main__":
-    screen("farewell.png", "See you soon", "Shutting down ApplecY OS")
-    screen("restart.png", "Restarting", "ApplecY OS")
+    startup()
+    screen("farewell.png", "See you soon", "Shutting down ApplecY")
+    screen("restart.png", "Restarting", "ApplecY")

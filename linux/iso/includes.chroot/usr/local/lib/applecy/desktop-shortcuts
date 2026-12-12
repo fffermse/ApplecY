@@ -1,66 +1,224 @@
 #!/usr/bin/python3
-import os
+from pathlib import Path
 
+from applecy_ui import Gtk, image, tr
+from applecy_state import load, save
 import gi
-
-gi.require_version("GdkPixbuf", "2.0")
-gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
-from gi.repository import GdkPixbuf, Gio, Gtk, GtkLayerShell
+from gi.repository import Gdk, Gio, GLib, GtkLayerShell
 
-locale = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG", "")
-russian = locale.startswith("ru")
-
-shortcuts = [
-    ("Egle", "egle", ["/usr/local/lib/applecy/applecy-egle"]),
-    ("Путеводитель" if russian else "Pathfinder", "files", ["/usr/local/lib/applecy/applecy-files", os.path.expanduser("~")]),
-    ("Вычислитель" if russian else "Workstation", "computer", ["/usr/local/lib/applecy/applecy-computer"]),
-    ("Настройки" if russian else "Settings", "settings", ["/usr/local/lib/applecy/control", "settings"]),
-]
-
-window = Gtk.Window()
-screen = window.get_screen()
-window.set_visual(screen.get_rgba_visual())
-window.set_app_paintable(True)
-window.set_name("applecy-shortcuts")
-
-GtkLayerShell.init_for_window(window)
-GtkLayerShell.set_namespace(window, "applecy-shortcuts")
-GtkLayerShell.set_layer(window, GtkLayerShell.Layer.BOTTOM)
-GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.TOP, True)
-GtkLayerShell.set_anchor(window, GtkLayerShell.Edge.LEFT, True)
-GtkLayerShell.set_margin(window, GtkLayerShell.Edge.TOP, 18)
-GtkLayerShell.set_margin(window, GtkLayerShell.Edge.LEFT, 15)
-GtkLayerShell.set_keyboard_mode(window, GtkLayerShell.KeyboardMode.ON_DEMAND)
-
-style = Gtk.CssProvider()
-style.load_from_path("/etc/applecy/shortcuts.css")
-Gtk.StyleContext.add_provider_for_screen(screen, style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-
-column = Gtk.ListBox(selection_mode=Gtk.SelectionMode.SINGLE, activate_on_single_click=False)
-window.add(column)
+LIB = "/usr/local/lib/applecy/"
+STATE = "desktop-layout.json"
+TARGETS = [Gtk.TargetEntry.new("APPLECY_SHORTCUT", Gtk.TargetFlags.SAME_APP, 0)]
 
 
-def launch(_column, row):
-    Gio.Subprocess.new(shortcuts[row.get_index()][2], Gio.SubprocessFlags.NONE)
+class Desktop:
+    def __init__(self):
+        home = str(Path.home())
+        self.shortcuts = {
+            "egle": ("Egle", "egle", (LIB + "applecy-egle",)),
+            "files": (tr("Путеводитель", "Pathfinder"), "files", (LIB + "applecy-files", home)),
+            "computer": (tr("Вычислитель", "Workstation"), "computer", (LIB + "applecy-computer",)),
+            "settings": (tr("Настройки", "Settings"), "settings", (LIB + "control", "settings")),
+            "trash": (tr("Корзина", "Trash"), "trash", (LIB + "applecy-files", "trash:///")),
+        }
+        self.state = load(STATE, {})
+        self.icons = {}
+        self.selected = None
+        self.window = Gtk.Window()
+        self.window.set_name("applecy-shortcuts")
+        screen = self.window.get_screen()
+        visual = screen.get_rgba_visual()
+        if visual:
+            self.window.set_visual(visual)
+        self.window.set_app_paintable(True)
+        GtkLayerShell.init_for_window(self.window)
+        GtkLayerShell.set_layer(self.window, GtkLayerShell.Layer.BOTTOM)
+        GtkLayerShell.set_exclusive_zone(self.window, -1)
+        GtkLayerShell.set_keyboard_mode(self.window, GtkLayerShell.KeyboardMode.ON_DEMAND)
+        for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM, GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT):
+            GtkLayerShell.set_anchor(self.window, edge, True)
+        style = Gtk.CssProvider()
+        style.load_from_path("/etc/applecy/shortcuts.css")
+        Gtk.StyleContext.add_provider_for_screen(screen, style, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        desktop = Gtk.EventBox()
+        self.area = Gtk.Fixed()
+        desktop.add(self.area)
+        self.window.add(desktop)
+        desktop.connect("button-press-event", self.background_press)
+        self.area.connect("size-allocate", lambda *_: self.layout())
+        self.drop_target(desktop)
+        self.window.connect("destroy", Gtk.main_quit)
+        self.window.connect("key-press-event", self.keys)
+        self.refresh()
+        self.window.show_all()
+
+    def drop_target(self, widget, remove=False):
+        widget.drag_dest_set(Gtk.DestDefaults.ALL, TARGETS, Gdk.DragAction.MOVE)
+        widget.connect("drag-data-received", self.receive, remove)
+
+    def preferences(self, key):
+        item = self.state.get(key, {})
+        return item if isinstance(item, dict) else {}
+
+    def refresh(self):
+        for widget in self.area.get_children():
+            widget.destroy()
+        self.icons.clear()
+        for key, (title, icon, _command) in self.shortcuts.items():
+            if key != "trash" and self.preferences(key).get("hidden") is True:
+                continue
+            tile = Gtk.EventBox(above_child=True)
+            tile.get_style_context().add_class("shortcut-tile")
+            tile.set_size_request(112, 78)
+            tile.get_accessible().set_name(title)
+            tile.set_can_focus(True)
+            tile.connect("button-press-event", self.icon_press, key)
+            tile.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, TARGETS, Gdk.DragAction.MOVE)
+            tile.connect("drag-data-get", lambda _w, _ctx, data, _info, _time, name=key:
+                         data.set(data.get_target(), 8, name.encode("ascii")))
+            if key == "trash":
+                self.drop_target(tile, remove=True)
+            contents = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2,
+                               valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
+            contents.add(image(icon, 44))
+            caption = Gtk.Label(label=title, margin=2)
+            contents.add(caption)
+            tile.add(contents)
+            self.area.put(tile, 12, 14)
+            self.icons[key] = tile
+        self.layout()
+        self.area.show_all()
+
+    def layout(self):
+        allocation = self.area.get_allocation()
+        if allocation.width <= 1 or allocation.height <= 1:
+            return
+        for index, key in enumerate(self.shortcuts):
+            if key not in self.icons:
+                continue
+            position = self.preferences(key)
+            x, y = position.get("x", 12), position.get("y", 14 + index * 84)
+            if not isinstance(x, int) or not isinstance(y, int):
+                x, y = 12, 14 + index * 84
+            self.area.move(self.icons[key], min(max(0, x), max(0, allocation.width - 112)),
+                           min(max(0, y), max(0, allocation.height - 132)))
+
+    @staticmethod
+    def run(command):
+        try:
+            Gio.Subprocess.new(command, Gio.SubprocessFlags.NONE)
+        except GLib.Error:
+            pass
+
+    def open(self, key):
+        self.run(self.shortcuts[key][2])
+
+    def choose(self, key):
+        self.selected = key
+        for name, icon in self.icons.items():
+            style = icon.get_style_context()
+            if key == name:
+                style.add_class("selected")
+            else:
+                style.remove_class("selected")
+
+    def change(self, key, **values):
+        state = self.state.copy()
+        state[key] = {**self.preferences(key), **values}
+        if save(STATE, state):
+            self.state = state
+            return True
+        return False
+
+    def remove(self, key):
+        if key and key != "trash" and self.change(key, hidden=True):
+            self.choose(None)
+            self.refresh()
+
+    def restore(self):
+        state = {key: {**self.preferences(key), "hidden": False} for key in self.shortcuts}
+        if save(STATE, state):
+            self.state = state
+            self.refresh()
+
+    def receive(self, widget, context, x, y, data, _info, timestamp, remove):
+        try:
+            key = data.get_data().decode("ascii")
+        except (AttributeError, UnicodeError):
+            key = None
+        changed = key in self.shortcuts and (not remove or key != "trash")
+        if changed:
+            if remove:
+                self.remove(key)
+            else:
+                px, py = widget.translate_coordinates(self.area, x, y) or (x, y)
+                changed = self.change(key, x=round(max(0, px - 56) / 8) * 8,
+                                      y=round(max(0, py - 39) / 8) * 8)
+                self.layout()
+        Gtk.drag_finish(context, changed, False, timestamp)
+
+    def show_menu(self, event, actions):
+        menu = Gtk.Menu()
+        for title, action in actions:
+            item = Gtk.MenuItem(label=title)
+            item.connect("activate", lambda _w, callback=action: callback())
+            menu.append(item)
+        menu.connect("selection-done", lambda widget: widget.destroy())
+        menu.show_all()
+        menu.popup_at_pointer(event)
+
+    def icon_press(self, tile, event, key):
+        if event.button == 1:
+            tile.grab_focus()
+            self.choose(key)
+            if event.type == Gdk.EventType.DOUBLE_BUTTON_PRESS:
+                self.open(key)
+            return False
+        if event.button == 3:
+            self.choose(key)
+            actions = [(tr("Открыть", "Open"), lambda: self.open(key))]
+            if key == "trash":
+                actions.append((tr("Восстановить ярлыки", "Restore shortcuts"), self.restore))
+            else:
+                actions.append((tr("Убрать ярлык в корзину", "Move shortcut to Trash"), lambda: self.remove(key)))
+            self.show_menu(event, actions)
+            return True
+        return False
+
+    def background_press(self, widget, event):
+        if Gtk.get_event_widget(event) not in (widget, self.area):
+            return False
+        if event.button == 1:
+            self.choose(None)
+        if event.button == 3:
+            self.show_menu(event, [
+                (tr("Приложения", "Applications"), lambda: self.run((LIB + "control", "applications"))),
+                (tr("Файлы", "Files"), lambda: self.open("files")),
+                (tr("Вычислитель", "Workstation"), lambda: self.open("computer")),
+                (tr("Оформление", "Appearance"), lambda: self.open("settings")),
+                (tr("Настройки экрана", "Display settings"), lambda: self.run(("wdisplays",))),
+                (tr("Обновить рабочий стол", "Refresh desktop"), self.refresh),
+                (tr("Восстановить ярлыки", "Restore shortcuts"), self.restore),
+                (tr("Питание", "Power"), lambda: self.run((LIB + "control", "power"))),
+            ])
+        return True
+
+    def keys(self, _window, event):
+        if self.selected and event.keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            self.open(self.selected)
+            return True
+        if self.selected and event.keyval == Gdk.KEY_Delete:
+            self.remove(self.selected)
+            return True
+        if event.keyval == Gdk.KEY_Escape:
+            self.choose(None)
+            return True
+        return False
 
 
-column.connect("row-activated", launch)
-
-for title, icon, _command in shortcuts:
-    row = Gtk.ListBoxRow()
-    row.get_accessible().set_name(title)
-
-    group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-    path = f"/usr/share/applecy/icons/{icon}.png"
-    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 48, 48, True)
-    image = Gtk.Image.new_from_pixbuf(pixbuf)
-    group.add(image)
-    group.add(Gtk.Label(label=title))
-    row.add(group)
-    column.add(row)
-
-window.connect("destroy", Gtk.main_quit)
-window.show_all()
-column.unselect_all()
-Gtk.main()
+if __name__ == "__main__":
+    desktop = Desktop()
+    Gtk.main()
