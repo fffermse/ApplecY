@@ -56,6 +56,16 @@ def address(text):
     return SEARCH + "?q=" + quote_plus(text)
 
 
+def web_origin(uri):
+    if not is_web(uri):
+        return None
+    try:
+        parts = urlsplit(uri)
+        return parts.scheme, parts.hostname, parts.port or (443 if parts.scheme == "https" else 80)
+    except ValueError:
+        return None
+
+
 class Browser(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="org.applecy.Egle", flags=Gio.ApplicationFlags.HANDLES_OPEN)
@@ -239,7 +249,7 @@ class BrowserWindow:
         return self.new_tab(related=web) if is_web(uri) or uri == "about:blank" else None
 
     @staticmethod
-    def policy(_web, decision, kind):
+    def policy(web, decision, kind):
         if kind == WebKit2.PolicyDecisionType.RESPONSE:
             if not decision.is_mime_type_supported():
                 if decision.is_main_frame_main_resource():
@@ -248,7 +258,13 @@ class BrowserWindow:
                     decision.ignore()
                 return True
             return False
-        uri = decision.get_navigation_action().get_request().get_uri()
+        action = decision.get_navigation_action()
+        uri = action.get_request().get_uri()
+        if uri.startswith("blob:") and action.is_user_gesture():
+            origin = web_origin(uri.removeprefix("blob:"))
+            if origin and origin == web_origin(web.get_uri()):
+                decision.download()
+                return True
         if is_web(uri) or uri == "about:blank":
             return False
         decision.ignore()
