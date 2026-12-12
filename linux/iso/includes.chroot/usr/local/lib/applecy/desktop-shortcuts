@@ -12,9 +12,8 @@ locale = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ
 russian = locale.startswith("ru")
 
 shortcuts = [
-    ("ApplecY", "mark", ["/usr/local/lib/applecy/control", "applications"]),
     ("Egle", "egle", ["/usr/local/lib/applecy/applecy-egle"]),
-    ("Домой" if russian else "Home", "home", ["/usr/local/lib/applecy/applecy-files", os.path.expanduser("~")]),
+    ("Путеводитель" if russian else "Pathfinder", "files", ["/usr/local/lib/applecy/applecy-files", os.path.expanduser("~")]),
     ("Компьютер" if russian else "Computer", "computer", ["/usr/local/lib/applecy/applecy-files", "/"]),
     ("Настройки" if russian else "Settings", "settings", ["/usr/local/lib/applecy/control", "settings"]),
 ]

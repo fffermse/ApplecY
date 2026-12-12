@@ -34,7 +34,7 @@
   },
   "custom/files": {
     "format": " ",
-    "tooltip-format": "ApplecY · Super+E",
+    "tooltip-format": "Super+E",
     "on-click": "/usr/local/lib/applecy/applecy-files"
   },
   "custom/editor": {

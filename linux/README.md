@@ -10,10 +10,10 @@ To keep the account, home folder and settings across boots, use a Live USB with 
 
 ## Using the desktop
 
-- Click a desktop shortcut once to select it, or double-click it to open it. **Enter** opens the selected shortcut. File rows in ApplecY Files use the same behavior.
+- Click a desktop shortcut once to select it, or double-click it to open it. **Enter** opens the selected shortcut. File rows in Pathfinder use the same behavior.
 - **Super+D** opens the search for installed applications. You can also click ApplecY on the taskbar.
 - **Egle** opens web links and is pinned to the taskbar. It uses WebKitGTK and keeps bookmarks in the user profile. The launcher also includes ApplecY Calculator, Photos, a PDF reader and Notes.
-- **Super+E** opens ApplecY Files. **Ctrl+Alt+T** opens the diagnostic terminal.
+- **Super+E** opens Pathfinder, the file manager, in the user's home folder. **Ctrl+Alt+T** opens the diagnostic terminal.
 - **Super+1–4** switches between workspaces. You can also switch from the desktop context menu. Click an application icon on the taskbar to raise or minimize its window.
 - The gear opens ApplecY Settings for wallpaper and sound preferences, along with network, audio, Bluetooth and display controls. Use ApplecY Network in the taskbar to connect to Wi-Fi. The first-boot wizard uses the same network panel.
 - The power menu can end the current session, restart or shut down the machine after confirmation.
