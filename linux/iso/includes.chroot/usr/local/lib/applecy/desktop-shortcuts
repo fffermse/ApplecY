@@ -10,7 +10,6 @@ from gi.repository import Gdk, Gio, GLib, GtkLayerShell
 
 LIB = "/usr/local/lib/applecy/"
 STATE = "desktop-layout.json"
-TARGETS = [Gtk.TargetEntry.new("APPLECY_SHORTCUT", Gtk.TargetFlags.SAME_APP, 0)]
 
 
 class Desktop:
@@ -25,7 +24,9 @@ class Desktop:
         }
         self.state = load(STATE, {})
         self.icons = {}
+        self.gestures = []
         self.selected = None
+        self.arranged_size = (0, 0)
         self.window = Gtk.Window()
         self.window.set_name("applecy-shortcuts")
         screen = self.window.get_screen()
@@ -48,22 +49,18 @@ class Desktop:
         desktop.add(self.area)
         self.window.add(desktop)
         desktop.connect("button-press-event", self.background_press)
-        self.area.connect("size-allocate", lambda *_: self.layout())
-        self.drop_target(desktop)
+        self.area.connect("size-allocate", self.resized)
         self.window.connect("destroy", Gtk.main_quit)
         self.window.connect("key-press-event", self.keys)
         self.refresh()
         self.window.show_all()
-
-    def drop_target(self, widget, remove=False):
-        widget.drag_dest_set(Gtk.DestDefaults.ALL, TARGETS, Gdk.DragAction.MOVE)
-        widget.connect("drag-data-received", self.receive, remove)
 
     def preferences(self, key):
         item = self.state.get(key, {})
         return item if isinstance(item, dict) else {}
 
     def refresh(self):
+        self.gestures.clear()
         for widget in self.area.get_children():
             widget.destroy()
         self.icons.clear()
@@ -76,21 +73,27 @@ class Desktop:
             tile.get_accessible().set_name(title)
             tile.set_can_focus(True)
             tile.connect("button-press-event", self.icon_press, key)
-            tile.drag_source_set(Gdk.ModifierType.BUTTON1_MASK, TARGETS, Gdk.DragAction.MOVE)
-            tile.connect("drag-data-get", lambda _w, _ctx, data, _info, _time, name=key:
-                         data.set(data.get_target(), 8, name.encode("ascii")))
-            if key == "trash":
-                self.drop_target(tile, remove=True)
+            gesture = Gtk.GestureDrag.new(tile)
+            gesture.set_button(1)
+            gesture.connect("drag-end", self.receive, key, tile)
+            self.gestures.append(gesture)
             contents = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2,
                                valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
             contents.add(image(icon, 44))
             caption = Gtk.Label(label=title, margin=2)
             contents.add(caption)
             tile.add(contents)
-            self.area.put(tile, 12, 14)
+            slot = list(self.shortcuts).index(key)
+            self.area.put(tile, 12, 14 + slot * 84)
             self.icons[key] = tile
         self.layout()
         self.area.show_all()
+
+    def resized(self, _widget, size):
+        dimensions = size.width, size.height
+        if dimensions != self.arranged_size:
+            self.arranged_size = dimensions
+            GLib.idle_add(self.layout)
 
     def layout(self):
         allocation = self.area.get_allocation()
@@ -144,21 +147,24 @@ class Desktop:
             self.state = state
             self.refresh()
 
-    def receive(self, widget, context, x, y, data, _info, timestamp, remove):
-        try:
-            key = data.get_data().decode("ascii")
-        except (AttributeError, UnicodeError):
-            key = None
-        changed = key in self.shortcuts and (not remove or key != "trash")
-        if changed:
-            if remove:
-                self.remove(key)
-            else:
-                px, py = widget.translate_coordinates(self.area, x, y) or (x, y)
-                changed = self.change(key, x=round(max(0, px - 56) / 8) * 8,
-                                      y=round(max(0, py - 39) / 8) * 8)
-                self.layout()
-        Gtk.drag_finish(context, changed, False, timestamp)
+    def receive(self, gesture, dx, dy, key, tile):
+        if abs(dx) + abs(dy) < 12:
+            return
+        origin, x, y = gesture.get_start_point()
+        if not origin:
+            return
+        target = round(x + dx), round(y + dy)
+        if key != "trash":
+            waste = self.icons["trash"]
+            hits = tile.translate_coordinates(waste, *target)
+            if hits and 0 <= hits[0] < waste.get_allocated_width() and 0 <= hits[1] < waste.get_allocated_height():
+                GLib.idle_add(self.remove, key)
+                return
+        point = tile.translate_coordinates(self.area, *target)
+        if point:
+            self.change(key, x=round(max(0, point[0] - x) / 8) * 8,
+                        y=round(max(0, point[1] - y) / 8) * 8)
+            self.layout()
 
     def show_menu(self, event, actions):
         menu = Gtk.Menu()

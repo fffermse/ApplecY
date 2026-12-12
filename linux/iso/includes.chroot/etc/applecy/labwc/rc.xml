@@ -14,7 +14,7 @@
     <names><name>1</name><name>2</name><name>3</name><name>4</name></names>
     <popupTime>0</popupTime>
   </desktops>
-  <keyboard>
+  <keyboard layoutScope="global">
     <default/>
     <keybind key="C-A-t"><action name="Execute" command="foot --config=/etc/applecy/foot/foot.ini"/></keybind>
     <keybind key="W-r"><action name="Execute" command="/usr/local/lib/applecy/control applications"/></keybind>
