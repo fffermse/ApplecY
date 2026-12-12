@@ -71,7 +71,7 @@ manifest=$(mktemp)
 trap 'rm -f "$manifest"' EXIT
 for initrd in /boot/initrd.img-*; do
   lsinitramfs "$initrd" > "$manifest"
-  for asset in applecy.plymouth applecy.script splash.png; do
+  for asset in applecy.plymouth applecy.script splash.png farewell.png restart.png; do
     grep -Fx "usr/share/plymouth/themes/applecy/$asset" "$manifest"
   done
   grep -Fx 'etc/plymouth/plymouthd.conf' "$manifest"
@@ -93,7 +93,7 @@ chown -R 0:0 config/includes.chroot
 chmod 0755 config/includes.chroot/etc/applecy/labwc/autostart
 chmod 0755 config/includes.chroot/usr/local/lib/applecy/applecy-session
 
-LIVE_BOOT_ARGS="boot=live components persistence live-config.noroot live-config.noautologin username=applecy user-fullname=ApplecY hostname=applecy locales=ru_RU.UTF-8 keyboard-layouts=us,ru"
+LIVE_BOOT_ARGS="boot=live components persistence noeject live-config.noroot live-config.noautologin username=applecy user-fullname=ApplecY hostname=applecy locales=ru_RU.UTF-8 keyboard-layouts=us,ru"
 
 lb config \
   --mode debian \

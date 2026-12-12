@@ -1,7 +1,14 @@
 Window.SetBackgroundTopColor(0.020, 0.075, 0.145);
 Window.SetBackgroundBottomColor(0.020, 0.075, 0.145);
 
-art = Image("splash.png");
+mode = Plymouth.GetMode();
+leaving = mode == "shutdown" || mode == "reboot";
+art_name = "splash.png";
+if (mode == "shutdown")
+    art_name = "farewell.png";
+if (mode == "reboot")
+    art_name = "restart.png";
+art = Image(art_name);
 background = Sprite();
 prompt = Sprite();
 entry = Sprite();
@@ -20,9 +27,12 @@ fun fit_to_screen ()
     background.SetImage(image);
     background.SetPosition(center_x - image.GetWidth() / 2,
                            center_y - image.GetHeight() / 2, 0);
+    dot_offset = 100;
+    if (leaving)
+        dot_offset = 112;
     for (i = 0; i < 3; i++)
         dots[i].SetPosition(center_x + (i - 1) * 20 - progress_dot.GetWidth() / 2,
-                            center_y + 100 * scale, 1);
+                            center_y + dot_offset * scale, 1);
 }
 
 fit_to_screen();
@@ -61,7 +71,21 @@ fun password (message, count)
     show_prompt(message, value);
 }
 
-Plymouth.SetBootProgressFunction(boot_progress);
+frame = 0;
+
+fun shutdown_refresh ()
+{
+    global.frame = (frame + 1) % 628;
+    boot_progress(frame / 50.0, 0);
+}
+
+if (leaving)
+{
+    Plymouth.SetRefreshRate(50);
+    Plymouth.SetRefreshFunction(shutdown_refresh);
+}
+else
+    Plymouth.SetBootProgressFunction(boot_progress);
 Plymouth.SetDisplayNormalFunction(normal);
 Plymouth.SetDisplayPasswordFunction(password);
 Plymouth.SetDisplayQuestionFunction(show_prompt);

@@ -48,8 +48,8 @@ case "${1:-}" in
 
     case "$choice" in
       "$logout") labwc --exit && exit 0 ;;
-      "$reboot") systemctl reboot && exit 0 ;;
-      "$shutdown") systemctl poweroff && exit 0 ;;
+      "$reboot") systemctl reboot >/dev/null 2>&1 && exit 0 ;;
+      "$shutdown") systemctl poweroff >/dev/null 2>&1 && exit 0 ;;
     esac
     notify-send --urgency=critical "$power" "$failed"
     exit 1

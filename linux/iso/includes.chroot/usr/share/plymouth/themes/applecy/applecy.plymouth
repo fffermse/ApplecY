@@ -1,6 +1,6 @@
 [Plymouth Theme]
 Name=ApplecY
-Description=ApplecY OS boot splash
+Description=ApplecY OS startup and shutdown screens
 ModuleName=script
 
 [script]

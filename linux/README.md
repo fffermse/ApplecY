@@ -19,7 +19,7 @@ To keep the account, home folder and settings across boots, use a Live USB with 
 - **Super+1–4** switches between workspaces. You can also switch from the desktop context menu. Click an application icon on the taskbar to raise or minimize its window.
 - The gear opens ApplecY Settings for wallpaper and sound preferences, along with network, audio, Bluetooth and display controls. Use ApplecY Network in the taskbar to connect to Wi-Fi. The first-boot wizard uses the same network panel.
 - Click the taskbar clock to open the calendar. ApplecY uses the selected time zone and synchronizes its clock when it can reach a network time server.
-- The power menu can end the current session, restart or shut down the machine after confirmation.
+- The power menu can end the current session, restart or shut down the machine after confirmation. The Live image shows an ApplecY screen while restarting or powering off and leaves the boot medium in place.
 
 The startup chime plays on login by default. The first desktop login also plays a short mix of the three tracks available in Workstation. The author, license and track sources are recorded in `/usr/share/applecy/music/CREDITS.txt`. You can turn it off or enable the quiet ambient track under **ApplecY Settings → ApplecY Sounds**. Wallpaper and sound preferences are saved per user. ApplecY OS currently ships as a live system.
 
@@ -55,6 +55,8 @@ Select **ApplecY** from the display manager at the next login. To add the former
 ## ApplecY artwork
 
 The original logo and desktop icons are stored in `linux/iso/includes.chroot/usr/share/applecy/icons/`. To redraw or export them from source, install `python3-cairo` and run `/usr/bin/python3 linux/graphics/generate-icons.py`.
+
+Run `/usr/bin/python3 linux/graphics/generate-farewell.py` to redraw the power screens from the ApplecY mark.
 
 The original chime and ambient track can be rebuilt with `python3 linux/graphics/generate-sounds.py <directory>`. The packaged audio uses Ogg Vorbis.
 
