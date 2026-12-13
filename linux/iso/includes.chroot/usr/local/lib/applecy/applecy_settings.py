@@ -370,7 +370,7 @@ class ComputerSettings(Gtk.Application):
         for caption, argv in (
             (tr("Wi-Fi и проводная сеть", "Wi-Fi and Ethernet"), (LIB + "applecy-network",)),
             ("Bluetooth", ("blueman-manager",)),
-            (tr("Звук и устройства вывода", "Sound and output devices"), ("pavucontrol",)),
+            (tr("Громкость", "Volume"), (LIB + "applecy-volume",)),
             (tr("Дисплеи", "Displays"), ("wdisplays",)),
             (tr("Накопители и USB", "Drives and USB"), (LIB + "applecy-computer",)),
         ):

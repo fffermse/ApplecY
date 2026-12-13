@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Storage and media overview for the ApplecY desktop."""
 import json
+import re
 import socket
 import subprocess
 import sys
@@ -9,6 +10,7 @@ from urllib.parse import urlsplit
 
 from applecy_ui import GdkPixbuf, Gtk, button, image, label, tr, window
 from applecy_places import places
+from applecy_storage import select_drive, selected_mount, use_profile
 from gi.repository import Gio, GLib
 
 ASSETS = Path("/usr/share/applecy")
@@ -31,10 +33,10 @@ def physical_disks():
     try:
         table = subprocess.run(
             ("/usr/bin/lsblk", "--json", "--bytes", "--output",
-             "NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,MODEL,TRAN,MOUNTPOINTS"),
+             "NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,MODEL,TRAN,PARTTYPE,MOUNTPOINTS"),
             check=True, capture_output=True, text=True, timeout=2,
         )
-        return [disk for disk in json.loads(table.stdout)["blockdevices"] if disk["type"] == "disk"]
+        return [disk for disk in json.loads(table.stdout)["blockdevices"] if disk["type"] == "disk" and not re.fullmatch(r"mmcblk\d+boot\d+", disk["name"])]
     except (OSError, ValueError, subprocess.SubprocessError):
         return []
 
@@ -151,6 +153,14 @@ class Workstation:
             folders.add(tile)
             folder_paths.append(path)
         folders.connect("child-activated", lambda _box, child: self.open_folder(folder_paths[child.get_index()]))
+        active = selected_mount()
+        if active:
+            controls = Gtk.Box(spacing=8)
+            controls.pack_start(label(tr("Файлы и загрузки · ", "Files and downloads · ") + str(active),
+                                      subtitle=True), True, True, 0)
+            controls.add(button(tr("Вернуть загрузки в профиль", "Use profile downloads"),
+                                lambda *_: self.reset_data_drive()))
+            self.storage.add(controls)
         self.heading(self.storage, tr("Физические накопители", "Physical drives"))
         volumes = {volume.get_identifier("unix-device"): volume for volume in self.monitor.get_volumes()}
         seen_mounts = set()
@@ -171,13 +181,24 @@ class Workstation:
 
         self.heading(self.storage, tr("Рабочая среда ApplecY", "ApplecY workspace"))
         is_live = Path("/run/live/medium").is_mount()
-        title = tr("Текущий Live-сеанс", "Current live session") if is_live else tr("Системный том", "System volume")
+        title = tr("Том Live-сеанса", "Live session volume") if is_live else tr("Системный том", "System volume")
+        if is_live:
+            self.storage.add(label(tr("Для больших файлов выберите «Хранить файлы здесь» на подключённом диске.",
+                                      "For large files, choose “Store files here” on a mounted drive."), subtitle=True))
         self.drive_card(title, Gio.File.new_for_path("/"))
         self.storage.show_all()
 
     def show_partitions(self, device, volumes, seen_mounts):
         path = device["path"]
         filesystem = device.get("fstype")
+        parttype = (device.get("parttype") or "").lower()
+        service_partition = parttype in {
+            "c12a7328-f81f-11d2-ba4b-00a0c93ec93b",
+            "de94bba4-06d1-4d40-a16a-bfd50179d6ac",
+            "e3c9e316-0b5c-4db8-817d-f92df00215ae",
+            "21686148-6449-6e6f-744e-656564454649", "0xef", "0x27",
+        }
+        allow_data = device["size"] >= 1024**3 and not service_partition
         volume = volumes.get(path)
         attached = volume.get_mount() if volume else None
         mounts = [value for value in (device.get("mountpoints") or []) if value and value.startswith("/")]
@@ -185,13 +206,13 @@ class Workstation:
         if attached:
             root = attached.get_root()
             seen_mounts.add(root.get_uri())
-            self.drive_card(title, root)
+            self.drive_card(title, root, allow_data)
         elif mounts:
             root = Gio.File.new_for_path(mounts[0])
             seen_mounts.add(root.get_uri())
             if not mounts[0].startswith(("/run/live/", "/lib/live/")) and mounts[0] != "/":
-                self.drive_card(title, root)
-        elif filesystem and filesystem not in {"swap", "squashfs", "crypto_LUKS", "BitLocker",
+                self.drive_card(title, root, allow_data)
+        elif not service_partition and device["size"] >= 32 * 1024**2 and filesystem and filesystem not in {"swap", "squashfs", "crypto_LUKS", "BitLocker",
                                                 "LVM2_member", "linux_raid_member", "iso9660"}:
             size = GLib.format_size(device["size"])
             self.action(self.storage, f"{title} · {size} · {tr('Подключить', 'Mount')}", "computer",
@@ -238,7 +259,21 @@ class Workstation:
                 return found
         return {}
 
-    def drive_card(self, name, directory):
+    def choose_data_drive(self, mount):
+        try:
+            self.open(Gio.File.new_for_path(str(select_drive(mount))))
+            self.refresh_storage()
+        except OSError:
+            self.announce(tr("Не удалось создать папку на диске. Проверьте права на запись.",
+                             "Could not create the data folder. Check drive write permissions."))
+
+    def reset_data_drive(self):
+        if use_profile():
+            self.refresh_storage()
+        else:
+            self.announce(tr("Не удалось изменить папку загрузок.", "Could not change the Downloads folder."))
+
+    def drive_card(self, name, directory, allow_data=False):
         group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_bottom=4)
         group.get_style_context().add_class("applecy-drive-card")
         self.storage.pack_start(group, False, False, 0)
@@ -249,8 +284,13 @@ class Workstation:
         name_label.get_style_context().add_class("applecy-notification-title")
         row.pack_start(name_label, True, True, 0)
         row.add(button(tr("Открыть", "Open"), lambda *_: self.open(directory)))
+        path = directory.get_path()
+        if allow_data and path and Path(path).is_mount() and path != "/" and not path.startswith(("/run/live/", "/lib/live/")):
+            row.add(button(tr("Хранить файлы здесь", "Store files here"), lambda *_: self.choose_data_drive(Path(path))))
         meter = Gtk.ProgressBar()
-        meter.set_show_text(True)
+        readout = label("", subtitle=True)
+        readout.set_no_show_all(True)
+        group.add(readout)
         meter.set_no_show_all(True)
         group.pack_start(meter, False, False, 0)
         if not directory.is_native():
@@ -265,8 +305,9 @@ class Workstation:
             free = info.get_attribute_uint64("filesystem::free")
             if total and meter.get_parent() and not self.cancellable.is_cancelled():
                 meter.set_fraction(max(0, min(1, (total - free) / total)))
-                meter.set_text(tr(f"Свободно {GLib.format_size(free)} из {GLib.format_size(total)}",
-                                  f"{GLib.format_size(free)} free of {GLib.format_size(total)}"))
+                readout.set_text(tr(f"Свободно {GLib.format_size(free)} из {GLib.format_size(total)}",
+                                    f"{GLib.format_size(free)} free of {GLib.format_size(total)}"))
+                readout.show()
                 meter.show()
         directory.query_filesystem_info_async("filesystem::size,filesystem::free",
             GLib.PRIORITY_DEFAULT, self.cancellable, measured)
@@ -278,10 +319,12 @@ class Workstation:
             if line.startswith("model name"):
                 cpu = line.partition(":")[2].strip()
                 break
-        memory = next((line.split()[1] for line in Path("/proc/meminfo").read_text().splitlines()
-                       if line.startswith("MemTotal:")), "0")
+        info = dict(line.split(":", 1) for line in Path("/proc/meminfo").read_text().splitlines())
+        memory = GLib.format_size(int(info["MemTotal"].split()[0]) * 1024)
+        available = GLib.format_size(int(info["MemAvailable"].split()[0]) * 1024)
         for title, value in ((tr("Процессор", "Processor"), cpu),
-                             (tr("Оперативная память", "Memory"), GLib.format_size(int(memory) * 1024))):
+                             (tr("Оперативная память", "Memory"),
+                              tr(f"Доступно {available} из {memory}", f"{available} available of {memory}"))):
             row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3, margin=7)
             row.add(label(title, subtitle=True))
             row.add(label(value))

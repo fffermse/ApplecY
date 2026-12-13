@@ -6,6 +6,7 @@ from time import time_ns
 
 from applecy_ui import tr
 from applecy_state import load, save
+from applecy_storage import data_folder, download_folder, selected_mount
 from gi.repository import Gio, GLib
 
 LIB = "/usr/local/lib/applecy/"
@@ -15,6 +16,12 @@ LINKS = "desktop-links.json"
 def places():
     home = Path(GLib.get_home_dir())
     rows = [(tr("Мои файлы", "Home"), "home", home)]
+    mount = selected_mount()
+    try:
+        if mount:
+            rows.append((tr("Файлы на диске", "Files on drive"), "computer", data_folder(mount)))
+    except OSError:
+        pass
     for directory, fallback, icon, ru, en in (
         (GLib.UserDirectory.DIRECTORY_DOCUMENTS, "Documents", "editor", "Документы", "Documents"),
         (GLib.UserDirectory.DIRECTORY_DOWNLOAD, "Downloads", "files", "Загрузки", "Downloads"),
@@ -22,7 +29,11 @@ def places():
         (GLib.UserDirectory.DIRECTORY_MUSIC, "Music", "music", "Музыка", "Music"),
         (GLib.UserDirectory.DIRECTORY_VIDEOS, "Videos", "window", "Видео", "Videos"),
     ):
-        path = Path(GLib.get_user_special_dir(directory) or home / fallback)
+        try:
+            path = download_folder() if directory == GLib.UserDirectory.DIRECTORY_DOWNLOAD else (
+                Path(GLib.get_user_special_dir(directory) or home / fallback))
+        except OSError:
+            continue
         if path != home:
             rows.append((tr(ru, en), icon, path))
     return rows

@@ -56,7 +56,7 @@ jobs:
               apt-get update
               apt-get install -y --no-install-recommends \
                 ca-certificates curl git gnupg xz-utils binutils cpio \
-                live-build debootstrap debian-archive-keyring python3-pip \
+                live-build debootstrap debian-archive-keyring python3-pip cmake g++ make \
                 xorriso squashfs-tools mtools dosfstools \
                 syslinux syslinux-common isolinux \
                 grub-pc-bin grub-efi-amd64-bin grub-common

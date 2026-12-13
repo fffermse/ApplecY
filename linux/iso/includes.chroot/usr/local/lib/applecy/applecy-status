@@ -128,7 +128,7 @@ class Status:
         self.network = self.icon_action("network-wireless-signal-excellent-symbolic", tr("Сеть", "Network"),
                                         lambda *_: self.run(LIB + "applecy-network"))
         self.volume = self.icon_action("audio-volume-high-symbolic", tr("Громкость", "Volume"),
-                                       lambda *_: self.run("pavucontrol"))
+                                       lambda *_: self.run(LIB + "applecy-volume"))
         self.battery = self.icon_action("battery-good-symbolic", tr("Заряд", "Battery"))
         self.usb = self.icon_action("drive-harddisk-usb-symbolic", tr("USB-накопители", "USB drives"),
                                     lambda *_: self.run(LIB + "applecy-computer"))

@@ -45,7 +45,7 @@ sudo apt install labwc xwayland dbus-user-session libglib2.0-bin waybar wofi swa
   python3-gi-cairo gir1.2-webkit2-4.1 gir1.2-poppler-0.18 webp-pixbuf-loader \
   glib-networking bubblewrap xdg-dbus-proxy xdg-utils shared-mime-info desktop-file-utils gstreamer1.0-plugins-good gstreamer1.0-libav \
   mako-notifier lxpolkit network-manager blueman wdisplays \
-  foot pavucontrol pipewire-audio pipewire-bin wireplumber libnotify-bin \
+  foot pulseaudio-utils pipewire-audio pipewire-bin wireplumber libnotify-bin \
   udisks2 gvfs gvfs-backends openssh-client avahi-daemon adwaita-icon-theme fonts-noto-core fonts-dejavu-core fonts-font-awesome
 sudo ./linux/install-session.sh
 ```

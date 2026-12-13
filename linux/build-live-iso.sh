@@ -60,6 +60,9 @@ test -x /.applecy/INFO/.support/start
 test -x /.applecy/INFO/.support/codex
 test -r /usr/lib/applecy-voice/models/ru_RU-denis-medium.onnx
 test -r /usr/lib/applecy-voice/models/en_US-amy-low.onnx
+test -x /usr/lib/applecy-chat/llama-cli
+test -r /usr/lib/applecy-chat/model.gguf
+test -r /usr/share/applecy/mascot/talk-blink.png
 sed -i -e 's/^# ru_RU[.]UTF-8 UTF-8$/ru_RU.UTF-8 UTF-8/' -e 's/^# en_US[.]UTF-8 UTF-8$/en_US.UTF-8 UTF-8/' -e 's/^# en_GB[.]UTF-8 UTF-8$/en_GB.UTF-8 UTF-8/' /etc/locale.gen
 locale-gen
 systemctl enable systemd-timesyncd.service
@@ -108,6 +111,7 @@ cp -a linux/iso/includes.chroot/. config/includes.chroot/
   HOME="$download/home" CODEX_HOME="$download/home/.codex" "$destination" --version
 )
 bash linux/bundle-mascot-voice.sh config/includes.chroot/usr/lib/applecy-voice
+bash linux/bundle-mascot-chat.sh config/includes.chroot/usr/lib/applecy-chat
 cp -a linux/iso/bootloaders config/bootloaders
 install -m 0644 linux/iso/includes.chroot/usr/share/plymouth/themes/applecy/bootloader.png \
   config/bootloaders/grub-pc/splash.png

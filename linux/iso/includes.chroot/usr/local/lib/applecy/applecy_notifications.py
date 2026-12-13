@@ -38,11 +38,11 @@ class Notifications:
                               row_spacing=6, min_children_per_line=2, max_children_per_line=2)
         for ru, en, command in (
             ("Сеть", "Network", ("applecy-network",)),
-            ("Звук", "Sound", ("pavucontrol",)),
+            ("Звук", "Sound", ("applecy-volume",)),
             ("Настройки", "Settings", ("control", "settings")),
             ("Питание", "Power", ("control", "power")),
         ):
-            executable = command if command[0] == "pavucontrol" else ("/usr/local/lib/applecy/" + command[0], *command[1:])
+            executable = ("/usr/local/lib/applecy/" + command[0], *command[1:])
             actions.add(button(tr(ru, en), lambda _button, argv=executable: self.run(*argv)))
         self.card.pack_start(actions, False, False, 0)
         self.render()

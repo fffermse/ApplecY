@@ -1,19 +1,23 @@
 #!/usr/bin/python3
 """ApplecY's animated, draggable desktop companion."""
 from datetime import datetime
-from math import sin, tau
+from array import array
+import random
 import os
 from pathlib import Path
 import tempfile
 from time import monotonic
+import wave
 
 import cairo
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
+gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("GtkLayerShell", "0.1")
-from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell
 
+from applecy_mascot_chat import ENGINE, MODEL, answer, command, prompt
 from applecy_ui import animations_enabled, button, image, label, tr
 from applecy_state import load, save
 
@@ -21,12 +25,21 @@ LIB = "/usr/local/lib/applecy/"
 VOICE = Path("/usr/lib/applecy-voice")
 POSITION = "mascot-position.json"
 SIZE = 132
+FRAME_SIZE = 116
+SPRITES = Path("/usr/share/applecy/mascot")
+PALETTES = ("talk-open", "talk-mint", "talk-lilac", "talk-sun")
+FRAME_MS = 82
 
 
 class Bubble:
     def __init__(self):
         self.voice_task = self.audio_task = self.wave = self.prompt = None
+        self.chat_task = self.prompt_file = None
+        self.chat_timeout = self.blink_timer = self.speech_timer = 0
+        self.history = []
         self.motion = animations_enabled()
+        self.moved = False
+        self.frame = "idle"
         self.view = Gtk.Window()
         self.view.set_name("applecy-mascot")
         self.view.set_size_request(SIZE, SIZE)
@@ -54,10 +67,19 @@ class Bubble:
         provider = Gtk.CssProvider()
         provider.load_from_data(b"#applecy-mascot { background: transparent; }")
         self.view.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-        self.sprite = image("bubble", 360).get_pixbuf()
-        self.canvas = Gtk.DrawingArea()
+        names = ("idle", "blink", "talk-small", "talk-blink", *PALETTES)
+        idle = image("bubble", FRAME_SIZE).get_pixbuf()
+        self.frames = {}
+        for name in names:
+            try:
+                self.frames[name] = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                    str(SPRITES / f"{name}.png"), FRAME_SIZE, FRAME_SIZE, True)
+            except GLib.Error:
+                self.frames[name] = idle
+        self.character = Gtk.Image.new_from_pixbuf(self.frames["idle"])
+        self.canvas = Gtk.EventBox(visible_window=False)
         self.canvas.set_tooltip_text(tr("Пузырёк · нажать или перетащить", "Bubble · click or drag"))
-        self.canvas.connect("draw", self.draw)
+        self.canvas.add(self.character)
         self.view.add(self.canvas)
         self.view.connect("realize", self.shape)
         self.view.connect("destroy", self.close)
@@ -67,8 +89,7 @@ class Bubble:
         self.drag.connect("drag-update", self.drag_update)
         self.drag.connect("drag-end", self.drag_end)
         self.view.show_all()
-        if self.motion:
-            GLib.timeout_add(42, self.tick)
+        self.schedule_blink()
 
     def shape(self, widget):
         region = cairo.Region()
@@ -104,51 +125,70 @@ class Bubble:
     def drag_end(self, _gesture, _dx, _dy):
         if self.moved:
             save(POSITION, {"x": self.position[0], "y": self.position[1]})
+            self.moved = False
         else:
             self.open_companion()
 
-    def tick(self):
-        self.canvas.queue_draw()
+    def show_frame(self, name):
+        if self.frame != name:
+            self.frame = name
+            self.character.set_from_pixbuf(self.frames[name])
+
+    def schedule_blink(self):
+        if self.motion and not self.blink_timer:
+            self.blink_timer = GLib.timeout_add(random.randint(3900, 6900), self.blink)
+
+    def blink(self):
+        self.blink_timer = 0
+        if not self.audio_task and not self.moved:
+            self.show_frame("blink")
+            self.blink_timer = GLib.timeout_add(112, self.finish_blink)
+        else:
+            self.schedule_blink()
+        return GLib.SOURCE_REMOVE
+
+    def finish_blink(self):
+        self.blink_timer = 0
+        if not self.audio_task:
+            self.show_frame("idle")
+        self.schedule_blink()
+        return GLib.SOURCE_REMOVE
+
+    def speech_frame(self):
+        elapsed = monotonic() - self.speech_start
+        index = int(elapsed * 1000 / FRAME_MS)
+        if index >= len(self.levels):
+            self.show_frame("idle")
+        elif index % 57 == 39:
+            self.show_frame("talk-blink")
+        elif self.levels[index] < 210:
+            self.show_frame("idle")
+        elif self.levels[index] < 3200:
+            self.show_frame("talk-small")
+        else:
+            self.show_frame(PALETTES[(index // 9) % len(PALETTES)])
         return GLib.SOURCE_CONTINUE
 
-    def draw(self, _area, context):
-        now = monotonic()
-        wave = sin(now * 2.1) if self.motion else 0
-        context.translate(SIZE / 2, SIZE / 2 + wave * 4)
-        context.scale(.324 * (1 - wave * .025), .324 * (1 + wave * .035))
-        context.translate(-180, -180)
-        Gdk.cairo_set_source_pixbuf(context, self.sprite, 0, 0)
-        context.paint()
-        blink_phase = now % 5.2
-        if self.motion and blink_phase < .22:
-            blink = sin(blink_phase * tau / .44)
-            for x, y, rx, ry in ((139, 141, 45, 59), (245, 163, 33, 25)):
-                self.ellipse(context, x, y, rx, ry * blink + .5, (.15, .55, .66, .64))
-        elif self.motion:
-            self.ellipse(context, 160 + 3 * sin(now * 1.7), 133 + 2 * wave, 2.6, 2.6, (1, 1, 1, .52))
-        if self.audio_task:
-            height = 7 + 12 * abs(sin(now * 12)) if self.motion else 9
-            self.ellipse(context, 178, 257, 46, height, (.13, .037, .12, .78))
-        return False
-
     @staticmethod
-    def ellipse(context, x, y, width, height, color):
-        context.save()
-        context.translate(x, y)
-        context.scale(width, height)
-        context.arc(0, 0, 1, 0, tau)
-        context.set_source_rgba(*color)
-        context.fill()
-        context.restore()
+    def speech_levels(path):
+        levels = []
+        with wave.open(path, "rb") as stream:
+            if stream.getsampwidth() != 2:
+                return levels
+            samples_per_frame = max(1, stream.getframerate() * FRAME_MS // 1000)
+            while chunk := stream.readframes(samples_per_frame):
+                samples = array("h", chunk)[::6]
+                levels.append(max(map(abs, samples), default=0))
+        return levels
 
     def open_companion(self):
         if self.prompt:
             self.prompt.present()
             return
         self.prompt = Gtk.Window(title="Bubble")
-        self.prompt.set_default_size(365, 250)
+        self.prompt.set_default_size(440, 265)
         self.prompt.set_position(Gtk.WindowPosition.CENTER)
-        self.prompt.set_icon(self.sprite)
+        self.prompt.set_icon(self.frames["idle"])
         self.prompt.connect("destroy", lambda *_: setattr(self, "prompt", None))
         page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=15)
         self.prompt.add(page)
@@ -157,9 +197,11 @@ class Bubble:
         hero.add(image("bubble", 48))
         hero.add(label(tr("Пузырёк", "Bubble")))
         page.add(hero)
-        self.answer = label(tr("Могу открыть приложение, сказать время или проверить сеть.",
-                               "I can open apps, tell you the time or check your connection."), subtitle=True)
-        page.add(self.answer)
+        self.answer = label(tr("Привет! О чём поговорим?", "Hi! What shall we talk about?"), subtitle=True)
+        self.answer.set_selectable(True)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_height=80)
+        scroll.add(self.answer)
+        page.pack_start(scroll, True, True, 0)
         entry = Gtk.Entry(placeholder_text=tr("Например: открой корзину", "For example: open Trash"), max_length=180)
         page.add(entry)
         entry.connect("activate", lambda field: self.respond(field.get_text()))
@@ -183,27 +225,88 @@ class Bubble:
             (("браузер", "browser", "egle"), ("applecy-egle",), tr("Открываю браузер.", "Opening Egle.")),
             (("вычисл", "диск", "workstation", "drive"), ("applecy-computer",), tr("Открываю Вычислитель.", "Opening Workstation.")),
         )
-        answer = tr("Попробуй: время, сеть, открой файлы или открой настройки.",
-                    "Try: time, connection, open files, or open settings.")
-        if any(term in question for term in ("время", "который час", "time")):
+        response = None
+        if question.strip(" ?!.") in {"привет", "здравствуй", "здравствуйте", "hello", "hi", "hey"}:
+            response = tr("Привет! Я Пузырёк. Расскажи, как проходит твой день?",
+                          "Hi! I’m Bubble. How’s your day going?")
+        elif question.strip(" ?!.") in {"время", "сколько времени", "который час", "time", "what time is it"}:
             now = datetime.now()
-            answer = tr(f"Сейчас {now:%H:%M}.", f"It’s {now:%H:%M}.")
-        elif any(term in question for term in ("сеть", "подключ", "интернет", "network", "connection", "internet")):
+            response = tr(f"Сейчас {now:%H:%M}.", f"It’s {now:%H:%M}.")
+        elif question.strip(" ?!.") in {"сеть", "интернет", "есть ли интернет", "проверь сеть",
+                                         "проверь интернет", "network", "check connection", "internet"}:
             online = Gio.NetworkMonitor.get_default().get_connectivity() == Gio.NetworkConnectivity.FULL
-            answer = (tr("Подключение к интернету есть.", "You are connected to the internet.") if online
+            response = (tr("Подключение к интернету есть.", "You are connected to the internet.") if online
                       else tr("Полный доступ к интернету недоступен.", "Full internet access is unavailable."))
-        else:
-            for terms, command, response in actions:
+        elif question.startswith(("открой ", "открыть ", "open ")):
+            response = tr("Я могу открыть Корзину, настройки, файлы, Egle или Вычислитель.",
+                          "I can open Trash, Settings, Pathfinder, Egle, or Workstation.")
+            for terms, argv, success in actions:
                 if any(term in question for term in terms):
                     try:
-                        Gio.Subprocess.new((LIB + command[0], *command[1:]), Gio.SubprocessFlags.NONE)
-                        answer = response
+                        Gio.Subprocess.new((LIB + argv[0], *argv[1:]), Gio.SubprocessFlags.NONE)
+                        response = success
                     except GLib.Error:
-                        answer = tr("Не удалось открыть приложение.", "Could not open the application.")
+                        response = tr("Не удалось открыть приложение.", "Could not open the application.")
                     break
-        self.answer.set_text(answer)
-        if self.voice_enabled.get_active():
-            self.speak(answer)
+        if response is None:
+            self.converse(requested.strip())
+        else:
+            self.reply(response)
+
+    def reply(self, text):
+        if self.prompt:
+            self.answer.set_text(text)
+            if self.voice_enabled.get_active():
+                self.speak(text)
+
+    def converse(self, question):
+        if self.chat_task:
+            return
+        if not ENGINE.is_file() or not MODEL.is_file():
+            self.reply(tr("Локальная модель пока недоступна.", "The local model is currently unavailable."))
+            return
+        try:
+            self.prompt_file = tempfile.TemporaryFile(mode="w+b")
+            self.prompt_file.write(prompt(question, self.history).encode())
+            self.prompt_file.seek(0)
+            launcher = Gio.SubprocessLauncher(flags=Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+            launcher.take_stdin_fd(os.dup(self.prompt_file.fileno()))
+            self.chat_task = launcher.spawnv(command("/dev/stdin"))
+            self.chat_task.communicate_utf8_async(None, None, self.conversation_done, question)
+            self.chat_timeout = GLib.timeout_add_seconds(95, self.stop_conversation)
+            self.answer.set_text(tr("Пузырёк думает…", "Bubble is thinking…"))
+        except (OSError, GLib.Error):
+            self.clear_prompt_file()
+            self.reply(tr("Не удалось запустить локальный разговор.", "Could not start the local conversation."))
+
+    def stop_conversation(self):
+        self.chat_timeout = 0
+        if self.chat_task:
+            self.chat_task.force_exit()
+        return GLib.SOURCE_REMOVE
+
+    def clear_prompt_file(self):
+        if self.prompt_file:
+            self.prompt_file.close()
+            self.prompt_file = None
+
+    def conversation_done(self, task, result, question):
+        if self.chat_timeout:
+            GLib.source_remove(self.chat_timeout)
+            self.chat_timeout = 0
+        self.chat_task = None
+        self.clear_prompt_file()
+        try:
+            _valid, output, _error = task.communicate_utf8_finish(result)
+            text = answer(output or "") if task.get_successful() else ""
+        except GLib.Error:
+            text = ""
+        if text:
+            self.history = [*self.history[-1:], (question, text)]
+            self.reply(text)
+        else:
+            self.reply(tr("Я не успел ответить. Попробуй короткий вопрос.",
+                          "I couldn't finish the reply. Try a short question."))
 
     def speak(self, value):
         if not value or self.voice_task or self.audio_task:
@@ -217,7 +320,7 @@ class Bubble:
         launcher.setenv("OPENBLAS_NUM_THREADS", "1", True)
         try:
             cpus = ",".join(str(cpu) for cpu in sorted(os.sched_getaffinity(0))[:2])
-            self.voice_task = launcher.spawnv(("/usr/bin/taskset", "-c", cpus, "/usr/bin/python3", "-S", "-m",
+            self.voice_task = launcher.spawnv(("/usr/bin/nice", "-n", "8", "/usr/bin/taskset", "-c", cpus, "/usr/bin/python3", "-S", "-m",
                 "piper_tts", "-m", str(VOICE / "models" / (model + ".onnx")),
                 "--length-scale", "1.03", "--output-file", path))
             self.voice_task.communicate_utf8_async(value, None, self.synthesized, path)
@@ -229,12 +332,15 @@ class Bubble:
         try:
             task.communicate_utf8_finish(result)
             if task.get_successful():
+                self.levels = self.speech_levels(path) if self.motion else []
                 self.audio_task = Gio.Subprocess.new(("/usr/bin/pw-play", "--volume", "0.72", path),
                                                      Gio.SubprocessFlags.STDERR_SILENCE)
                 self.audio_task.wait_check_async(None, self.played)
-                self.canvas.queue_draw()
+                self.speech_start = monotonic()
+                if self.levels:
+                    self.speech_timer = GLib.timeout_add(FRAME_MS, self.speech_frame)
                 return
-        except GLib.Error:
+        except (GLib.Error, OSError, wave.Error):
             pass
         self.speech_ended(error=True)
 
@@ -250,12 +356,16 @@ class Bubble:
         if self.wave:
             self.wave.cleanup()
             self.wave = None
-        self.canvas.queue_draw()
+        if self.speech_timer:
+            GLib.source_remove(self.speech_timer)
+            self.speech_timer = 0
+        self.show_frame("idle")
         if error and self.prompt:
             self.answer.set_text(tr("Голос временно недоступен.", "Voice is temporarily unavailable."))
 
     def close(self, *_):
-        for task in (self.voice_task, self.audio_task):
+        self.clear_prompt_file()
+        for task in (self.voice_task, self.audio_task, self.chat_task):
             if task:
                 task.force_exit()
         if self.wave:

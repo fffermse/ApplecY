@@ -91,7 +91,7 @@ wl-clipboard
 grim
 slurp
 brightnessctl
-pavucontrol
+pulseaudio-utils
 udisks2
 ntfs-3g
 exfatprogs

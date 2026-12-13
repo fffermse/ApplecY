@@ -15,6 +15,8 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("WebKit2", "4.1")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango, WebKit2
 
+from applecy_state import load, save
+from applecy_storage import download_folder
 from applecy_ui import ICONS, animations_enabled, button, label, tr, window
 
 SEARCH = "https://duckduckgo.com/"
@@ -121,6 +123,7 @@ class BrowserWindow:
         self.closed_tabs = []
         self.finding = None
         self.bookmarks = self.read_bookmarks()
+        self.software_video = load("egle-video.json", False)
 
         toolbar = Gtk.Box(spacing=6, margin_start=10, margin_end=10, margin_top=8, margin_bottom=8)
         self.content.pack_start(toolbar, False, False, 0)
@@ -221,9 +224,7 @@ class BrowserWindow:
         web = WebKit2.WebView.new_with_related_view(related) if related else WebKit2.WebView.new_with_context(self.context)
         settings = web.get_settings()
         settings.set_enable_developer_extras(False)
-        # WebKit's accelerated canvas path can reuse stale video buffers on live USB GPU stacks.
-        # Let GStreamer do normal decoding while WebKit composes the page in software.
-        settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
+        self.apply_video_mode(web)
         tab = Gtk.Box(spacing=6)
         name = Gtk.Label(
             label=tr("Новая вкладка", "New tab"), ellipsize=Pango.EllipsizeMode.END,
@@ -405,18 +406,13 @@ class BrowserWindow:
             self.notice(tr("Подключение остановлено: сертификат сайта не прошёл проверку.", "Connection blocked because the site's certificate could not be verified."))
         return True
 
-    @staticmethod
-    def download_folder():
-        directory = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
-        return Path(directory) if directory else Path.home() / "Downloads"
-
     def show_downloads(self, _button=None):
         self.download_empty.set_visible(not self.download_rows.get_children())
         self.download_panel.popup()
 
     def open_download_folder(self, _button):
-        folder = self.download_folder()
         try:
+            folder = download_folder()
             folder.mkdir(parents=True, exist_ok=True)
             Gio.Subprocess.new(("/usr/local/lib/applecy/applecy-files", str(folder)), Gio.SubprocessFlags.NONE)
         except (OSError, GLib.Error):
@@ -430,11 +426,12 @@ class BrowserWindow:
         download.connect("finished", self.download_finished)
 
     def save_download(self, download, suggested):
-        folder = self.download_folder()
         try:
+            folder = download_folder()
             folder.mkdir(parents=True, exist_ok=True)
         except OSError:
-            self.notice(tr("Не удалось создать папку загрузок.", "Could not create the Downloads folder."))
+            self.notice(tr("Папка загрузок недоступна. Проверьте накопитель в Вычислителе.",
+                           "Downloads are unavailable. Check the drive in Workstation."))
             download.cancel()
             return True
 
@@ -538,10 +535,27 @@ class BrowserWindow:
         self.bookmarks = updated
         self.sync()
 
+    def apply_video_mode(self, web):
+        policy = WebKit2.HardwareAccelerationPolicy.NEVER if self.software_video else (
+            WebKit2.HardwareAccelerationPolicy.ALWAYS)
+        web.get_settings().set_hardware_acceleration_policy(policy)
+
+    def toggle_video_mode(self, toggle):
+        enabled = toggle.get_active()
+        if save("egle-video.json", enabled):
+            self.software_video = enabled
+            for web in self.tabs.get_children():
+                self.apply_video_mode(web)
+
     def show_bookmarks(self, anchor):
         popover = Gtk.Popover.new(anchor)
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, margin=10)
         popover.add(box)
+        video_mode = Gtk.CheckButton(label=tr("Программная отрисовка", "Software rendering"),
+                                     active=self.software_video)
+        video_mode.connect("toggled", self.toggle_video_mode)
+        box.add(video_mode)
+        box.add(Gtk.Separator())
         if not self.bookmarks:
             box.add(label(tr("Пока нет закладок", "No bookmarks yet"), subtitle=True))
         else:
