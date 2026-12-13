@@ -75,7 +75,7 @@ def startup():
     ctx.set_operator(cairo.OPERATOR_CLEAR)
     ctx.paint()
     ctx.set_operator(cairo.OPERATOR_OVER)
-    text(ctx, "ApplecY", 281, 44, (0.95, 0.95, 0.95), cairo.FONT_WEIGHT_BOLD)
+    text(ctx, "ApplecY", 294, 44, (0.95, 0.95, 0.95), cairo.FONT_WEIGHT_BOLD)
     canvas.write_to_png(str(THEME / "wordmark.png"))
     ctx.set_operator(cairo.OPERATOR_DEST_OVER)
     ctx.set_source_rgb(0.035, 0.039, 0.047)

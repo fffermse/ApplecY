@@ -201,6 +201,7 @@ class Launcher:
         for row in self.items.get_children():
             row.destroy()
         query = field.get_text().strip().casefold()
+        self.items.set_activate_on_single_click(not query)
         for app in self.apps:
             words = " ".join((app.get_display_name(), app.get_name(), app.get_description() or "")).casefold()
             if not all(word in words for word in query.split()):

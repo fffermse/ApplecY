@@ -345,18 +345,22 @@ class Workstation:
     def pictures(self, page):
         self.heading(page, "Frutiger Aqua")
         gallery = Gtk.FlowBox(min_children_per_line=2, max_children_per_line=5, homogeneous=True,
-                              column_spacing=6, row_spacing=8, selection_mode=Gtk.SelectionMode.NONE)
+                              column_spacing=6, row_spacing=8, selection_mode=Gtk.SelectionMode.SINGLE,
+                              activate_on_single_click=False)
+        paths = []
         for russian, english, filename in PICTURES:
             path = ASSETS / "pictures" / (filename + ".jpg")
-            widget = Gtk.Button()
+            widget = Gtk.FlowBoxChild()
             card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5, margin=5)
             thumbnail = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), 100, 100, True)
             card.add(Gtk.Image.new_from_pixbuf(thumbnail))
             caption = Gtk.Label(label=tr(russian, english), wrap=True, max_width_chars=13)
             card.add(caption)
             widget.add(card)
-            widget.connect("clicked", lambda _b, file=path: self.launch([TOOLS + "applecy-viewer", "photo", str(file)]))
             gallery.add(widget)
+            paths.append(path)
+        gallery.connect("child-activated", lambda _box, child: self.launch(
+            [TOOLS + "applecy-viewer", "photo", str(paths[child.get_index()])]))
         page.pack_start(gallery, False, False, 0)
         page.pack_start(button(tr("Мои изображения", "My pictures"),
             lambda _b: self.open_special(GLib.UserDirectory.DIRECTORY_PICTURES, "Pictures")), False, False, 0)
