@@ -230,3 +230,49 @@ window.applecy-window.folio-window {
   background-position: top right, center, center;
   background-size: 350px 100px, 100% 100%, 100% 100%;
 }
+
+.aero-banner {
+  background-image: url("/usr/share/applecy/glass-waves.png"),
+    linear-gradient(to bottom, #faffff, #cceffa 48%, #a9deef 50%, #e1fbf2);
+  background-repeat: no-repeat;
+  background-position: right center, center;
+  background-size: 490px 95px, 100% 100%;
+  border: 1px solid #9ed5e4;
+  border-radius: 14px;
+  padding: 8px 11px;
+  box-shadow: inset 0 1px white;
+}
+.aero-toolbar {
+  background-image: linear-gradient(to bottom, #edfaff, #d0eaf7);
+  border: 1px solid #a9d2e6;
+  border-radius: 10px;
+  padding: 4px 6px;
+}
+.aero-shelf {
+  background-image: linear-gradient(to bottom, #e8faff, #c5e9f4);
+  border: 1px solid #9dd1e5;
+  border-radius: 10px;
+  padding: 7px;
+}
+.aero-results { border: 1px solid #add5e7; border-radius: 9px; }
+.aero-results row:hover, .applecy-list row:hover { background: #d7eff8; }
+button.aero-folder-card {
+  background-image: radial-gradient(ellipse at 92% 10%, rgba(162, 233, 228, .55), transparent 82%),
+    linear-gradient(to bottom, #fcffff, #d9f3fb);
+  border: 1px solid #9ccedf;
+  border-radius: 11px;
+  min-height: 48px;
+}
+button.aero-folder-card:hover {
+  background-image: linear-gradient(to bottom, #f6fff1, #c7eedb);
+  border-color: #76bfae;
+}
+.aero-navigation button:checked {
+  background-image: linear-gradient(to bottom, #f0fff1, #bce7d7);
+  color: #174e60;
+  border-color: #7fbeb2;
+}
+.applecy-drive-card progressbar progress {
+  background-image: linear-gradient(to bottom, #c0ef75, #69bd88);
+  border-color: #69b394;
+}

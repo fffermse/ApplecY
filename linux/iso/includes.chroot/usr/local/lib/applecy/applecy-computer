@@ -1,10 +1,12 @@
 #!/usr/bin/python3
 """Storage and media overview for the ApplecY desktop."""
+import socket
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from applecy_ui import GdkPixbuf, Gtk, button, image, label, tr, window
+from applecy_places import places
 from gi.repository import Gio, GLib
 
 ASSETS = Path("/usr/share/applecy")
@@ -25,21 +27,35 @@ PICTURES = (
 
 class Workstation:
     def __init__(self, app):
-        self.window, self.content = window("Workstation", "computer", 850, 530, app)
+        self.window, self.content = window("Workstation", "computer", 850, 580, app)
         self.player = None
         self.monitor = Gio.VolumeMonitor.get()
         self.cancellable = Gio.Cancellable()
-        self.tabs = Gtk.Notebook(scrollable=True)
-        self.tabs.get_style_context().add_class("workstation-tabs")
+        hero = Gtk.Box(spacing=13)
+        hero.get_style_context().add_class("aero-banner")
+        hero.add(image("computer", 57))
+        identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+        self.heading(identity, tr("Вычислитель", "Workstation"))
+        identity.add(label(socket.gethostname(), subtitle=True))
+        hero.pack_start(identity, True, True, 0)
+        self.content.pack_start(hero, False, False, 0)
+        self.tabs = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=180)
+        self.tabs.set_vhomogeneous(False)
+        navigation = Gtk.StackSwitcher(stack=self.tabs, halign=Gtk.Align.START)
+        navigation.get_style_context().add_class("aero-navigation")
+        self.content.pack_start(navigation, False, False, 0)
         self.content.pack_start(self.tabs, True, True, 0)
         self.status = label("", subtitle=True)
         self.content.pack_start(self.status, False, False, 0)
-        self.storage = self.page(tr("Папки и диски", "Folders and drives"))
-        self.music(self.page(tr("Музыка", "Music")))
-        self.pictures(self.page(tr("Изображения", "Pictures")))
-        self.network(self.page(tr("Сеть", "Network")))
-        self.sharing(self.page(tr("Обмен файлами", "File sharing")))
-        self.system(self.page(tr("Система", "System")))
+        self.storage = self.page("storage", tr("Папки и диски", "Folders and drives"))
+        for key, title, draw in (
+            ("music", tr("Музыка", "Music"), self.music),
+            ("pictures", tr("Изображения", "Pictures"), self.pictures),
+            ("network", tr("Сеть", "Network"), self.network),
+            ("sharing", tr("Обмен файлами", "File sharing"), self.sharing),
+            ("system", tr("Система", "System"), self.system),
+        ):
+            draw(self.page(key, title))
         signals = [
             self.monitor.connect(name, self.refresh_storage)
             for name in ("mount-added", "mount-removed", "volume-added", "volume-removed")
@@ -57,11 +73,11 @@ class Workstation:
     def announce(self, message):
         self.status.set_text(message)
 
-    def page(self, caption):
+    def page(self, key, caption):
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
-        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=13, margin=18)
+        content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=11, margin=12)
         scroll.add(content)
-        self.tabs.append_page(scroll, Gtk.Label(label=caption))
+        self.tabs.add_titled(scroll, key, caption)
         return content
 
     @staticmethod
@@ -91,8 +107,10 @@ class Workstation:
     def open(self, file):
         self.launch([TOOLS + "applecy-files", file.get_uri()])
 
-    def open_folder(self, kind, fallback):
-        directory = Path(GLib.get_user_special_dir(kind) or (Path.home() / fallback))
+    def open_special(self, kind, fallback):
+        self.open_folder(Path(GLib.get_user_special_dir(kind) or Path.home() / fallback))
+
+    def open_folder(self, directory):
         try:
             directory.mkdir(parents=True, exist_ok=True)
         except OSError:
@@ -104,14 +122,18 @@ class Workstation:
         for child in self.storage.get_children():
             child.destroy()
         self.heading(self.storage, tr("Личные папки", "Personal folders"))
-        folders = Gtk.Box(spacing=8, homogeneous=True)
+        folders = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, column_spacing=8,
+                              row_spacing=8, min_children_per_line=2, max_children_per_line=3)
         self.storage.pack_start(folders, False, False, 0)
-        self.action(folders, tr("Мои файлы", "Home folder"), "home",
-                    lambda _b: self.open(Gio.File.new_for_path(str(Path.home()))))
-        self.action(folders, tr("Документы", "Documents"), "files",
-                    lambda _b: self.open_folder(GLib.UserDirectory.DIRECTORY_DOCUMENTS, "Documents"))
-        self.action(folders, tr("Загрузки", "Downloads"), "files",
-                    lambda _b: self.open_folder(GLib.UserDirectory.DIRECTORY_DOWNLOAD, "Downloads"))
+        for caption, icon, path in places():
+            tile = Gtk.Button()
+            tile.get_style_context().add_class("aero-folder-card")
+            line = Gtk.Box(spacing=9, margin=6)
+            line.add(image(icon, 42))
+            line.pack_start(label(caption), True, True, 0)
+            tile.add(line)
+            tile.connect("clicked", lambda _button, path=path: self.open_folder(path))
+            folders.add(tile)
         self.heading(self.storage, tr("Накопители", "Drives"))
         self.drive_card(tr("Системный диск", "System drive"), Gio.File.new_for_path("/"))
         for mount in self.monitor.get_mounts():
@@ -128,7 +150,13 @@ class Workstation:
         group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_bottom=4)
         group.get_style_context().add_class("applecy-drive-card")
         self.storage.pack_start(group, False, False, 0)
-        self.action(group, name, "computer", lambda _button: self.open(directory))
+        row = Gtk.Box(spacing=10)
+        group.add(row)
+        row.add(image("computer", 45))
+        name_label = label(name)
+        name_label.get_style_context().add_class("applecy-notification-title")
+        row.pack_start(name_label, True, True, 0)
+        row.add(button(tr("Открыть", "Open"), lambda *_: self.open(directory)))
         meter = Gtk.ProgressBar()
         meter.set_show_text(True)
         meter.set_no_show_all(True)
@@ -193,7 +221,7 @@ class Workstation:
         controls = Gtk.Box(spacing=8)
         controls.add(button(tr("Остановить", "Stop"), lambda _b: self.stop_music()))
         controls.add(button(tr("Моя музыка", "My music"),
-                            lambda _b: self.open_folder(GLib.UserDirectory.DIRECTORY_MUSIC, "Music")))
+                            lambda _b: self.open_special(GLib.UserDirectory.DIRECTORY_MUSIC, "Music")))
         controls.add(button(tr("Авторы и лицензия", "Credits and license"),
                             lambda _b: self.launch([TOOLS + "applecy-editor", str(ASSETS / "music/CREDITS.txt")])))
         page.pack_start(controls, False, False, 0)
@@ -239,7 +267,7 @@ class Workstation:
             gallery.add(widget)
         page.pack_start(gallery, False, False, 0)
         page.pack_start(button(tr("Мои изображения", "My pictures"),
-            lambda _b: self.open_folder(GLib.UserDirectory.DIRECTORY_PICTURES, "Pictures")), False, False, 0)
+            lambda _b: self.open_special(GLib.UserDirectory.DIRECTORY_PICTURES, "Pictures")), False, False, 0)
 
     def network(self, page):
         self.heading(page, tr("Подключения", "Connections"))

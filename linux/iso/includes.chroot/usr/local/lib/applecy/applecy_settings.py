@@ -158,6 +158,8 @@ class ComputerSettings(Gtk.Application):
     def change(self, key, value):
         try:
             self.save(key, value)
+            if key == "animations":
+                Gtk.Settings.get_default().set_property("gtk-enable-animations", value)
             self.note("")
             return True
         except OSError:
@@ -298,6 +300,7 @@ class ComputerSettings(Gtk.Application):
 
         page.add(button(tr("Выбрать обои", "Choose wallpaper"), choose_wallpaper))
         page.add(button(tr("Вернуть обои ApplecY", "Restore ApplecY wallpaper"), lambda *_: self.change("wallpaper", self.wallpaper)))
+        page.add(self.switch("animations", tr("Анимации интерфейса", "Interface animations")))
         page.add(self.switch("startup", tr("Звук запуска и приветственная музыка", "Startup sounds and welcome music")))
         page.add(self.switch("ambient", tr("Тихая фоновая музыка", "Quiet ambient music")))
         page.add(button(tr("Прослушать звук запуска", "Play startup chime"), lambda *_: self.play("startup.ogg", .56)))

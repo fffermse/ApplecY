@@ -2,26 +2,38 @@
 from pathlib import Path
 
 from applecy_ui import Gtk, image, tr
+from applecy_places import links, open_link, pin
+from applecy_documents import create, show_create_error, templates
 from applecy_state import load, save
 import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
-from gi.repository import Gdk, Gio, GLib, GtkLayerShell
+gi.require_version("Pango", "1.0")
+from gi.repository import Gdk, Gio, GLib, GtkLayerShell, Pango
 
 LIB = "/usr/local/lib/applecy/"
 STATE = "desktop-layout.json"
+BUILTIN_APPS = {
+    "org.applecy.Egle.desktop": "egle",
+    "org.applecy.Files.desktop": "files",
+    "org.applecy.Workstation.desktop": "computer",
+    "applecy-preferences.desktop": "settings",
+}
 
 
 class Desktop:
     def __init__(self):
         home = str(Path.home())
-        self.shortcuts = {
+        self.builtins = {
             "egle": ("Egle", "egle", (LIB + "applecy-egle",)),
             "files": (tr("Путеводитель", "Pathfinder"), "files", (LIB + "applecy-files", home)),
             "computer": (tr("Вычислитель", "Workstation"), "computer", (LIB + "applecy-computer",)),
             "settings": (tr("Настройки", "Settings"), "settings", (LIB + "control", "settings")),
             "trash": (tr("Корзина", "Trash"), "trash", (LIB + "applecy-files", "trash:///")),
         }
+        self.links_snapshot = {}
+        self.pins = {}
+        self.shortcuts = self.builtins.copy()
         self.state = load(STATE, {})
         self.icons = {}
         self.gestures = []
@@ -52,8 +64,30 @@ class Desktop:
         self.area.connect("size-allocate", self.resized)
         self.window.connect("destroy", Gtk.main_quit)
         self.window.connect("key-press-event", self.keys)
+        self.sync_links()
         self.refresh()
+        GLib.timeout_add_seconds(1, self.sync_links)
         self.window.show_all()
+
+    def sync_links(self):
+        current = links()
+        if current != self.links_snapshot:
+            new = [key for key, entry in current.items() if self.links_snapshot.get(key) != entry]
+            self.links_snapshot = current
+            self.pins = {key: entry for key, entry in current.items()
+                         if entry["kind"] != "app" or entry["target"] not in BUILTIN_APPS}
+            self.shortcuts = {**self.builtins, **{
+                key: (entry["name"], {"app": "window", "file": "editor", "folder": "files"}[entry["kind"]], ())
+                for key, entry in self.pins.items()
+            }}
+            for key in new:
+                entry = current[key]
+                if entry["kind"] == "app":
+                    key = BUILTIN_APPS.get(entry["target"], key)
+                if self.preferences(key).get("hidden"):
+                    self.change(key, hidden=False)
+            self.refresh()
+        return GLib.SOURCE_CONTINUE
 
     def preferences(self, key):
         item = self.state.get(key, {})
@@ -79,8 +113,15 @@ class Desktop:
             self.gestures.append(gesture)
             contents = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2,
                                valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
-            contents.add(image(icon, 44))
-            caption = Gtk.Label(label=title, margin=2)
+            app = Gio.DesktopAppInfo.new(self.pins[key]["target"]) if key in self.pins and self.pins[key]["kind"] == "app" else None
+            if app is not None and app.get_icon():
+                graphic = Gtk.Image.new_from_gicon(app.get_icon(), Gtk.IconSize.DIALOG)
+                graphic.set_pixel_size(44)
+            else:
+                graphic = image(icon, 44)
+            contents.add(graphic)
+            caption = Gtk.Label(label=title, margin=2, max_width_chars=14, ellipsize=Pango.EllipsizeMode.END)
+            tile.set_tooltip_text(title)
             contents.add(caption)
             tile.add(contents)
             if key == "trash":
@@ -88,7 +129,7 @@ class Desktop:
                 tile.drag_dest_set(Gtk.DestDefaults.ALL, [target], Gdk.DragAction.COPY)
                 tile.connect("drag-data-received", self.app_to_trash)
             slot = list(self.shortcuts).index(key)
-            self.area.put(tile, 12, 14 + slot * 84)
+            self.area.put(tile, 12, min(430, 14 + slot * 84))
             self.icons[key] = tile
         self.layout()
         self.area.show_all()
@@ -107,9 +148,11 @@ class Desktop:
             if key not in self.icons:
                 continue
             position = self.preferences(key)
-            x, y = position.get("x", 12), position.get("y", 14 + index * 84)
+            slots = max(1, (allocation.height - 65) // 84)
+            default_x, default_y = 12 + index // slots * 116, 14 + index % slots * 84
+            x, y = position.get("x", default_x), position.get("y", default_y)
             if not isinstance(x, int) or not isinstance(y, int):
-                x, y = 12, 14 + index * 84
+                x, y = default_x, default_y
             self.area.move(self.icons[key], min(max(0, x), max(0, allocation.width - 112)),
                            min(max(0, y), max(0, allocation.height - 132)))
 
@@ -121,7 +164,27 @@ class Desktop:
             pass
 
     def open(self, key):
-        self.run(self.shortcuts[key][2])
+        if key in self.pins:
+            try:
+                opened = open_link(self.pins[key], self.window.get_display().get_app_launch_context())
+            except GLib.Error:
+                opened = False
+            if not opened:
+                self.run(("notify-send", "--app-name=ApplecY", tr("Ярлык недоступен", "Shortcut unavailable"), self.pins[key]["name"]))
+        else:
+            self.run(self.shortcuts[key][2])
+
+    def new_document(self):
+        directory = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP)
+        folder = Path(directory) if directory else Path.home() / "Desktop"
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            file = create(self.window, Gio.File.new_for_path(str(folder)), templates()[0])
+            if file:
+                pin(file.get_basename(), "file", file.get_uri())
+                self.run((LIB + "applecy-editor", file.get_uri()))
+        except (ValueError, OSError, GLib.Error) as error:
+            show_create_error(self.window, str(error))
 
     def choose(self, key):
         self.selected = key
@@ -214,7 +277,8 @@ class Desktop:
             self.choose(None)
         if event.button == 3:
             self.show_menu(event, [
-                (tr("Приложения", "Applications"), lambda: self.run((LIB + "control", "applications"))),
+                (tr("Поиск и приложения", "Search and apps"), lambda: self.run((LIB + "control", "applications"))),
+                (tr("Новый документ Folio", "New Folio document"), self.new_document),
                 (tr("Файлы", "Files"), lambda: self.open("files")),
                 (tr("Вычислитель", "Workstation"), lambda: self.open("computer")),
                 (tr("Параметры компьютера", "Computer Settings"), lambda: self.open("settings")),

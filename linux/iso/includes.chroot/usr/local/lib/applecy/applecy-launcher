@@ -1,11 +1,242 @@
 #!/usr/bin/python3
+import os
+from pathlib import Path
 import sys
+import threading
 
-from applecy_ui import Gtk, label, tr
+from applecy_ui import Gtk, animations_enabled, button, image, label, tr
+from applecy_places import LIB, open_link, pin, places
 import gi
 gi.require_version("Gdk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
-from gi.repository import Gdk, Gio, GLib, GtkLayerShell
+gi.require_version("Pango", "1.0")
+from gi.repository import Gdk, Gio, GLib, GtkLayerShell, Pango
+
+
+def local_matches(query, cancelled):
+    """Search visible names in the user's home, with bounded work and no symlink traversal."""
+    home = Path(GLib.get_home_dir())
+    words = query.casefold().split()
+    if not words:
+        return []
+    matches, pending, visited = [], [home], 0
+    while pending and visited < 12000 and not cancelled.is_set():
+        folder = pending.pop()
+        try:
+            with os.scandir(folder) as listing:
+                for entry in listing:
+                    visited += 1
+                    if cancelled.is_set() or visited > 12000:
+                        return matches
+                    if entry.name.startswith(".") or entry.name == "node_modules" or entry.is_symlink():
+                        continue
+                    directory = entry.is_dir(follow_symlinks=False)
+                    if directory and not os.path.ismount(entry.path):
+                        pending.append(Path(entry.path))
+                    if all(word in entry.name.casefold() for word in words) and (directory or entry.is_file(follow_symlinks=False)):
+                        matches.append((entry.name, Path(entry.path), directory))
+                        if len(matches) == 30:
+                            return matches
+        except OSError:
+            continue
+    return matches
+
+
+class Launcher:
+    def __init__(self, app):
+        self.window = Gtk.ApplicationWindow(application=app)
+        self.window.set_name("applecy-launcher")
+        GtkLayerShell.init_for_window(self.window)
+        GtkLayerShell.set_layer(self.window, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_exclusive_zone(self.window, -1)
+        GtkLayerShell.set_keyboard_mode(self.window, GtkLayerShell.KeyboardMode.EXCLUSIVE)
+        for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM, GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT):
+            GtkLayerShell.set_anchor(self.window, edge, True)
+        overlay = Gtk.Overlay()
+        self.window.add(overlay)
+        backdrop = Gtk.EventBox(visible_window=False)
+        backdrop.add(Gtk.Box())
+        backdrop.connect("button-press-event", lambda *_: True)
+        backdrop.connect("button-release-event", lambda *_: self.close() or True)
+        overlay.add(backdrop)
+
+        card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
+        card.set_size_request(540, 430)
+        card.get_style_context().add_class("applecy-launcher-panel")
+        blocker = Gtk.EventBox(visible_window=False, halign=Gtk.Align.START, valign=Gtk.Align.END,
+                               margin_start=10, margin_bottom=62)
+        blocker.add(card)
+        blocker.connect("button-press-event", lambda *_: True)
+        self.reveal = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_UP,
+                                   transition_duration=180, halign=Gtk.Align.START, valign=Gtk.Align.END)
+        self.reveal.add(blocker)
+        overlay.add_overlay(self.reveal)
+
+        heading = Gtk.Box(spacing=10)
+        heading.get_style_context().add_class("aero-banner")
+        heading.add(image("mark", 44))
+        title = label(tr("Пуск", "Start"))
+        title.get_style_context().add_class("applecy-heading")
+        heading.pack_start(title, True, True, 0)
+        card.pack_start(heading, False, False, 0)
+        self.search = Gtk.SearchEntry(placeholder_text=tr("Найти приложение, файл или папку", "Find an app, file or folder"))
+        card.pack_start(self.search, False, False, 0)
+        pane = Gtk.Box(spacing=11)
+        card.pack_start(pane, True, True, 0)
+
+        self.items = Gtk.ListBox(activate_on_single_click=True)
+        self.items.get_style_context().add_class("aero-results")
+        self.items.connect("row-activated", lambda _list, row: self.launch(row))
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_width=280)
+        scroll.add(self.items)
+        pane.pack_start(scroll, True, True, 0)
+        side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+        side.set_size_request(160, -1)
+        side.get_style_context().add_class("aero-shelf")
+        pane.pack_start(side, False, False, 0)
+        for name, icon, path in places()[:5]:
+            self.quick(side, name, icon, (LIB + "applecy-files", str(path)))
+        self.quick(side, tr("Параметры компьютера", "Computer Settings"), "settings", (LIB + "preferences",))
+        self.quick(side, tr("Питание", "Power"), "power", (LIB + "control", "power"))
+        self.status = label("", subtitle=True)
+        card.pack_start(self.status, False, False, 0)
+
+        self.apps = sorted((entry for entry in Gio.AppInfo.get_all() if entry.should_show()),
+                           key=lambda entry: entry.get_display_name().casefold())
+        self.token = threading.Event()
+        self.pending = 0
+        self.closed = False
+        self.search.connect("changed", self.changed)
+        self.search.connect("activate", lambda *_: self.launch(self.items.get_selected_row() or self.items.get_row_at_index(0)))
+        self.window.connect("key-press-event", self.key)
+        self.window.connect("destroy", self.destroyed)
+        self.changed(self.search)
+        self.window.show_all()
+        self.reveal.set_reveal_child(True)
+        self.search.grab_focus()
+
+    def destroyed(self, *_args):
+        self.closed = True
+        self.token.set()
+        if self.pending:
+            GLib.source_remove(self.pending)
+            self.pending = 0
+
+    def close(self):
+        self.window.destroy()
+
+    def quick(self, side, caption, icon, argv):
+        item = Gtk.Button()
+        line = Gtk.Box(spacing=6)
+        line.add(image(icon, 22))
+        line.add(label(caption))
+        item.add(line)
+        item.connect("clicked", lambda *_: self.run(argv))
+        side.pack_start(item, False, False, 0)
+
+    def run(self, argv):
+        try:
+            Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE)
+        except GLib.Error:
+            self.status.set_text(tr("Не удалось открыть приложение.", "Could not open the application."))
+        else:
+            self.close()
+
+    def row(self, title, subtitle, icon, action, entry):
+        row = Gtk.ListBoxRow()
+        row.action = action
+        line = Gtk.Box(spacing=8, margin=6)
+        line.pack_start(icon, False, False, 0)
+        text = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        for value in (title, subtitle):
+            field = Gtk.Label(label=value, xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=32)
+            if value == subtitle:
+                field.get_style_context().add_class("applecy-muted")
+            text.pack_start(field, False, False, 0)
+        line.pack_start(text, True, True, 0)
+        if entry:
+            favorite = button("＋", lambda *_: self.pin(entry))
+            hint = tr("Добавить ярлык на рабочий стол", "Add desktop shortcut")
+            favorite.set_tooltip_text(hint)
+            favorite.get_accessible().set_name(hint)
+            line.pack_start(favorite, False, False, 0)
+        row.add(line)
+        self.items.add(row)
+
+    def pin(self, entry):
+        ok = pin(entry["name"], entry["kind"], entry["target"])
+        self.status.set_text(tr("Ярлык добавлен на рабочий стол.", "Shortcut added to the desktop.") if ok
+                             else tr("Не удалось добавить ярлык.", "Could not add the shortcut."))
+
+    def launch(self, row):
+        if row is None:
+            return
+        try:
+            result = row.action()
+        except GLib.Error:
+            result = False
+        if result:
+            self.close()
+        else:
+            self.status.set_text(tr("Не удалось открыть этот объект.", "Could not open this item."))
+
+    def key(self, _window, event):
+        if event.keyval == Gdk.KEY_Escape:
+            self.close()
+            return True
+        if event.keyval == Gdk.KEY_Down and self.search.has_focus():
+            first = self.items.get_row_at_index(0)
+            if first:
+                self.items.select_row(first)
+                first.grab_focus()
+                return True
+        return False
+
+    def changed(self, field):
+        self.token.set()
+        self.token = threading.Event()
+        if self.pending:
+            GLib.source_remove(self.pending)
+            self.pending = 0
+        for row in self.items.get_children():
+            row.destroy()
+        query = field.get_text().strip().casefold()
+        for app in self.apps:
+            words = " ".join((app.get_display_name(), app.get_name(), app.get_description() or "")).casefold()
+            if not all(word in words for word in query.split()):
+                continue
+            icon = Gtk.Image.new_from_gicon(app.get_icon() or Gio.ThemedIcon.new("application-x-executable"), Gtk.IconSize.MENU)
+            icon.set_pixel_size(28)
+            title = app.get_display_name()
+            entry = {"name": title, "kind": "app", "target": app.get_id()} if app.get_id() else None
+            self.row(title, tr("Приложение", "Application"), icon,
+                     lambda app=app: app.launch([], self.window.get_display().get_app_launch_context()), entry)
+        self.items.show_all()
+        self.status.set_text(tr("Поиск по личным файлам…", "Searching personal files…") if query else "")
+        if query:
+            self.pending = GLib.timeout_add(270, self.start_search, query, self.token)
+
+    def start_search(self, query, token):
+        self.pending = 0
+        def worker():
+            results = local_matches(query, token)
+            if not token.is_set():
+                GLib.idle_add(self.add_results, token, results)
+        threading.Thread(target=worker, daemon=True).start()
+        return GLib.SOURCE_REMOVE
+
+    def add_results(self, token, results):
+        if self.closed or token.is_set():
+            return GLib.SOURCE_REMOVE
+        home = Path(GLib.get_home_dir())
+        for title, path, directory in results:
+            entry = {"name": title, "kind": "folder" if directory else "file", "target": path.as_uri()}
+            context = str(path.parent.relative_to(home)) if path.parent != home else tr("Мои файлы", "Home")
+            self.row(title, context, image("files" if directory else "editor", 28),
+                     lambda entry=entry: open_link(entry), entry)
+        self.items.show_all()
+        self.status.set_text("" if self.items.get_children() else tr("Совпадений нет.", "No matches."))
+        return GLib.SOURCE_REMOVE
 
 
 def open_menu(app):
@@ -13,76 +244,8 @@ def open_menu(app):
     if active:
         active.destroy()
         return
-    window = Gtk.ApplicationWindow(application=app)
-    window.set_name("applecy-launcher")
-    GtkLayerShell.init_for_window(window)
-    GtkLayerShell.set_layer(window, GtkLayerShell.Layer.OVERLAY)
-    GtkLayerShell.set_exclusive_zone(window, -1)
-    GtkLayerShell.set_keyboard_mode(window, GtkLayerShell.KeyboardMode.EXCLUSIVE)
-    for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM, GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT):
-        GtkLayerShell.set_anchor(window, edge, True)
-
-    overlay = Gtk.Overlay()
-    window.add(overlay)
-    backdrop = Gtk.EventBox(visible_window=False)
-    backdrop.add(Gtk.Box())
-    # Keep the release on the backdrop so Waybar cannot reopen the menu.
-    backdrop.connect("button-press-event", lambda *_: True)
-    backdrop.connect("button-release-event", lambda *_: window.destroy() or True)
-    overlay.add(backdrop)
-
-    card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    card.set_size_request(350, 370)
-    card.get_style_context().add_class("applecy-launcher-panel")
-    blocker = Gtk.EventBox(visible_window=False, halign=Gtk.Align.START, valign=Gtk.Align.END,
-                           margin_start=10, margin_bottom=62)
-    blocker.add(card)
-    blocker.connect("button-press-event", lambda *_: True)
-    overlay.add_overlay(blocker)
-
-    heading = label(tr("Приложения", "Applications"))
-    heading.get_style_context().add_class("applecy-heading")
-    card.pack_start(heading, False, False, 0)
-    search = Gtk.SearchEntry(placeholder_text=tr("Найти приложение", "Find an application"))
-    card.pack_start(search, False, False, 0)
-    scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
-    items = Gtk.ListBox(activate_on_single_click=True)
-    scroll.add(items)
-    card.pack_start(scroll, True, True, 0)
-
-    def launch(_list, row):
-        if row:
-            try:
-                row.entry.launch([], window.get_display().get_app_launch_context())
-            except GLib.Error:
-                search.set_placeholder_text(tr("Приложение не открылось", "Could not open the application"))
-            else:
-                window.destroy()
-
-    def visible(row):
-        return search.get_text().strip().casefold() in row.terms
-
-    for entry in sorted(Gio.AppInfo.get_all(), key=lambda item: item.get_display_name().casefold()):
-        if not entry.should_show():
-            continue
-        row = Gtk.ListBoxRow()
-        row.entry = entry
-        name = entry.get_display_name()
-        row.terms = f"{name} {entry.get_name()} {entry.get_description() or ''}".casefold()
-        line = Gtk.Box(spacing=10, margin=7)
-        icon = Gtk.Image.new_from_gicon(entry.get_icon() or Gio.ThemedIcon.new("application-x-executable"), Gtk.IconSize.MENU)
-        icon.set_pixel_size(26)
-        line.pack_start(icon, False, False, 0)
-        line.pack_start(label(name), True, True, 0)
-        row.add(line)
-        items.add(row)
-    items.set_filter_func(visible)
-    items.connect("row-activated", launch)
-    search.connect("changed", lambda _entry: items.invalidate_filter())
-    search.connect("activate", lambda _entry: launch(items, next((row for row in items.get_children() if visible(row)), None)))
-    window.connect("key-press-event", lambda _window, event: (window.destroy() or True) if event.keyval == Gdk.KEY_Escape else False)
-    window.show_all()
-    search.grab_focus()
+    Gtk.Settings.get_default().set_property("gtk-enable-animations", animations_enabled())
+    Launcher(app)
 
 
 if __name__ == "__main__":

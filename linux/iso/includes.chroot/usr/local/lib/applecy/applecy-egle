@@ -15,11 +15,12 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("WebKit2", "4.1")
 from gi.repository import Gdk, Gio, GLib, Gtk, Pango, WebKit2
 
-from applecy_ui import ICONS, button, label, tr, window
+from applecy_ui import ICONS, animations_enabled, button, label, tr, window
 
 SEARCH = "https://duckduckgo.com/"
 BOOKMARKS = Path(GLib.get_user_config_dir()) / "applecy" / "egle-bookmarks.json"
 HOME = "/usr/share/applecy/egle/new-tab.html"
+LAGOON = Path("/usr/share/backgrounds/applecy/aero-lagoon.jpg")
 
 
 def is_web(uri):
@@ -117,6 +118,8 @@ class BrowserWindow:
         self.context.connect("download-started", self.download_started)
         self.window.connect("destroy", self.cleanup)
         self.downloads = {}
+        self.closed_tabs = []
+        self.finding = None
         self.bookmarks = self.read_bookmarks()
 
         toolbar = Gtk.Box(spacing=6, margin_start=10, margin_end=10, margin_top=8, margin_bottom=8)
@@ -133,6 +136,7 @@ class BrowserWindow:
         self.tool(toolbar, "⌂", tr("Начальная страница", "Home"), lambda _b: self.home(self.current()))
         self.star = self.tool(toolbar, "☆", tr("В закладки", "Bookmark this page"), self.toggle_bookmark)
         self.tool(toolbar, "☰", tr("Список закладок", "Bookmarks"), self.show_bookmarks)
+        self.tool(toolbar, "⌕", tr("Поиск по странице", "Find in page"), lambda *_: self.open_find())
         self.download_button = self.tool(toolbar, "↓", tr("Загрузки", "Downloads"), self.show_downloads)
         self.download_panel = Gtk.Popover.new(self.download_button)
         self.download_panel.get_style_context().add_class("egle-download-panel")
@@ -152,6 +156,20 @@ class BrowserWindow:
         panel.pack_start(button(tr("Открыть папку", "Open Downloads folder"), self.open_download_folder), False, False, 0)
         panel.show_all()
 
+        self.find_reveal = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_DOWN, transition_duration=155)
+        bar = Gtk.Box(spacing=6, margin_start=10, margin_end=10, margin_bottom=7)
+        bar.get_style_context().add_class("aero-toolbar")
+        self.find = Gtk.SearchEntry(placeholder_text=tr("Найти на странице", "Find in page"), hexpand=True)
+        self.find.connect("search-changed", lambda *_: self.find_in_page())
+        self.find.connect("activate", lambda *_: self.move_match(True))
+        bar.pack_start(self.find, True, True, 0)
+        self.find_status = label("", subtitle=True)
+        bar.add(self.find_status)
+        bar.add(button("↑", lambda *_: self.move_match(False)))
+        bar.add(button("↓", lambda *_: self.move_match(True)))
+        bar.add(button("×", lambda *_: self.close_find()))
+        self.find_reveal.add(bar)
+        self.content.pack_start(self.find_reveal, False, False, 0)
         self.tabs = Gtk.Notebook(scrollable=True)
         self.tabs.get_style_context().add_class("egle-tabs")
         add = button("+", lambda _b: self.new_tab(focus=True))
@@ -212,6 +230,9 @@ class BrowserWindow:
         close.set_size_request(28, 26)
         tab.show_all()
         web.connect("notify::title", self.update_tab, name)
+        finder = web.get_find_controller()
+        finder.connect("found-text", self.matches_changed)
+        finder.connect("failed-to-find-text", self.matches_changed, 0)
         for setting in ("uri", "estimated-load-progress", "is-loading", "title"):
             web.connect("notify::" + setting, lambda source, _change: self.sync(source))
         web.get_back_forward_list().connect("changed", lambda *_args: self.sync(web))
@@ -238,6 +259,12 @@ class BrowserWindow:
         page = self.tabs.page_num(web)
         if page < 0:
             return
+        uri = web.get_uri()
+        if is_web(uri):
+            self.closed_tabs.append(uri)
+            self.closed_tabs = self.closed_tabs[-20:]
+        if self.finding == web:
+            self.close_find()
         if self.tabs.get_n_pages() == 1:
             self.new_tab(focus=True)
         self.tabs.remove_page(page)
@@ -302,7 +329,9 @@ class BrowserWindow:
     def home(web):
         icon = base64.b64encode((ICONS / "egle.png").read_bytes()).decode("ascii")
         source = Path(HOME).read_text(encoding="utf-8")
-        source = source.replace("{{icon}}", icon).replace("{{language}}", tr("ru", "en"))
+        landscape = base64.b64encode(LAGOON.read_bytes()).decode("ascii") if LAGOON.is_file() else ""
+        source = (source.replace("{{icon}}", icon).replace("{{language}}", tr("ru", "en"))
+                  .replace("{{landscape}}", landscape).replace("{{motion}}", "motion" if animations_enabled() else ""))
         web.load_html(source, None)
 
     @staticmethod
@@ -313,6 +342,8 @@ class BrowserWindow:
 
     def switch_tab(self, _tabs, _page, _num):
         self.notice("")
+        if self.find_reveal.get_reveal_child():
+            GLib.idle_add(self.find_in_page)
         GLib.idle_add(self.sync, None, True)
 
     def sync(self, source=None, update_address=False):
@@ -522,10 +553,60 @@ class BrowserWindow:
         popover.show_all()
         popover.popup()
 
+    def open_find(self):
+        self.find_reveal.set_reveal_child(True)
+        self.find.grab_focus()
+        self.find.select_region(0, -1)
+
+    def close_find(self):
+        self.find_reveal.set_reveal_child(False)
+        if self.finding:
+            self.finding.get_find_controller().search_finish()
+            self.finding.grab_focus()
+            self.finding = None
+        self.find_status.set_text("")
+
+    def find_in_page(self):
+        web = self.current()
+        if self.finding and self.finding != web:
+            self.finding.get_find_controller().search_finish()
+        self.finding = web
+        if web:
+            finder = web.get_find_controller()
+            text = self.find.get_text()
+            if text:
+                finder.search(text, WebKit2.FindOptions.CASE_INSENSITIVE | WebKit2.FindOptions.WRAP_AROUND, 1000)
+            else:
+                finder.search_finish()
+                self.find_status.set_text("")
+        return GLib.SOURCE_REMOVE
+
+    def matches_changed(self, finder, count):
+        if self.finding and finder == self.finding.get_find_controller():
+            self.find_status.set_text(str(count) if count else tr("Совпадений нет", "No matches"))
+
+    def move_match(self, forward):
+        if self.finding and self.find.get_text():
+            finder = self.finding.get_find_controller()
+            (finder.search_next if forward else finder.search_previous)()
+
     def keyboard(self, _window, event):
         key = Gdk.keyval_to_lower(event.keyval)
+        if key == Gdk.KEY_Escape and self.find_reveal.get_reveal_child():
+            self.close_find()
+            return True
         if event.state & Gdk.ModifierType.CONTROL_MASK:
-            if key == Gdk.KEY_l:
+            if key == Gdk.KEY_f:
+                self.open_find()
+            elif key == Gdk.KEY_t and event.state & Gdk.ModifierType.SHIFT_MASK:
+                if self.closed_tabs:
+                    self.new_tab(self.closed_tabs.pop())
+            elif key in (Gdk.KEY_plus, Gdk.KEY_equal, Gdk.KEY_minus, Gdk.KEY_0):
+                current = self.current()
+                if current is not None:
+                    delta = -.1 if key == Gdk.KEY_minus else .1
+                    current.set_zoom_level(1 if key == Gdk.KEY_0 else min(3, max(.5, current.get_zoom_level() + delta)))
+            elif key == Gdk.KEY_l:
                 self.entry.grab_focus()
                 self.entry.select_region(0, -1)
             elif key == Gdk.KEY_t:

@@ -28,7 +28,13 @@ def label(text="", subtitle=False):
     return widget
 
 
+
+def animations_enabled():
+    from applecy_state import load
+    return load("preferences.json", {}).get("animations") is not False
+
 def window(title, icon, width, height, application):
+    Gtk.Settings.get_default().set_property("gtk-enable-animations", animations_enabled())
     view = Gtk.ApplicationWindow(application=application, title=title)
     view.set_icon_from_file(str(ICONS / f"{icon}.png"))
     header = Gtk.HeaderBar(title=title, show_close_button=True, decoration_layout=":minimize,maximize,close")

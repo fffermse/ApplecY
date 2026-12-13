@@ -21,7 +21,7 @@ LIB = "/usr/local/lib/applecy/"
 
 def load():
     defaults = {"wallpaper": DEFAULT_WALLPAPER, "startup": True, "ambient": False,
-                "mascot": False, "display_idle": 0, "sleep_idle": 0, "quiet": False}
+                "mascot": False, "animations": True, "display_idle": 0, "sleep_idle": 0, "quiet": False}
     try:
         values = json.loads(PREFERENCES.read_text())
         for key, default in defaults.items():
