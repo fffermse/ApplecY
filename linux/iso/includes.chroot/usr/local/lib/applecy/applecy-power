@@ -115,7 +115,7 @@ class Farewell(Gtk.Application):
 
     def power(self):
         try:
-            action = Gio.Subprocess.new(("/usr/bin/systemctl", self.mode), Gio.SubprocessFlags.STDERR_SILENCE)
+            action = Gio.Subprocess.new(("/usr/bin/systemctl", "--no-ask-password", self.mode), Gio.SubprocessFlags.STDERR_SILENCE)
             action.wait_check_async(None, self.power_result)
         except GLib.Error:
             self.failure()

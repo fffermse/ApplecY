@@ -38,7 +38,7 @@
     "on-click": "/usr/local/lib/applecy/applecy-editor"
   },
   "wlr/taskbar": {
-    "format": "{icon} {name}",
+    "format": "{icon} {title:.26}",
     "icon-size": 18,
     "tooltip-format": "{title}",
     "on-click": "minimize-raise",

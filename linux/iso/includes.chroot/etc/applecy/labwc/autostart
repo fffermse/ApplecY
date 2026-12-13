@@ -1,7 +1,6 @@
 #!/bin/sh
 
 lxpolkit &
-mako -c /etc/applecy/mako.conf &
 
 wizard=/usr/local/lib/applecy/setup-wizard
 if "$wizard" --needed; then
@@ -17,6 +16,7 @@ if [ -n "$demo_zone" ]; then
   export TZ="$demo_zone"
 fi
 
+mako -c /etc/applecy/mako.conf &
 /usr/local/lib/applecy/preferences --session &
 /usr/local/lib/applecy/preferences --welcome-music &
 /usr/local/lib/applecy/desktop-shortcuts &
