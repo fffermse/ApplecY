@@ -219,7 +219,11 @@ class BrowserWindow:
 
     def new_tab(self, uri=None, related=None, focus=False):
         web = WebKit2.WebView.new_with_related_view(related) if related else WebKit2.WebView.new_with_context(self.context)
-        web.get_settings().set_enable_developer_extras(False)
+        settings = web.get_settings()
+        settings.set_enable_developer_extras(False)
+        # WebKit's accelerated canvas path can reuse stale video buffers on live USB GPU stacks.
+        # Let GStreamer do normal decoding while WebKit composes the page in software.
+        settings.set_hardware_acceleration_policy(WebKit2.HardwareAccelerationPolicy.NEVER)
         tab = Gtk.Box(spacing=6)
         name = Gtk.Label(
             label=tr("Новая вкладка", "New tab"), ellipsize=Pango.EllipsizeMode.END,

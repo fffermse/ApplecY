@@ -58,6 +58,8 @@ apt-get install -y /usr/local/share/applecy/applecy-desktop.deb
 test -r /.applecy/INFO/ChatGPT
 test -x /.applecy/INFO/.support/start
 test -x /.applecy/INFO/.support/codex
+test -r /usr/lib/applecy-voice/models/ru_RU-denis-medium.onnx
+test -r /usr/lib/applecy-voice/models/en_US-amy-low.onnx
 sed -i -e 's/^# ru_RU[.]UTF-8 UTF-8$/ru_RU.UTF-8 UTF-8/' -e 's/^# en_US[.]UTF-8 UTF-8$/en_US.UTF-8 UTF-8/' -e 's/^# en_GB[.]UTF-8 UTF-8$/en_GB.UTF-8 UTF-8/' /etc/locale.gen
 locale-gen
 systemctl enable systemd-timesyncd.service
@@ -75,7 +77,7 @@ manifest=$(mktemp)
 trap 'rm -f "$manifest"' EXIT
 for initrd in /boot/initrd.img-*; do
   lsinitramfs "$initrd" > "$manifest"
-  for asset in applecy.plymouth applecy.script splash.png farewell.png restart.png glass-bubble.png; do
+  for asset in applecy.plymouth applecy.script splash.png wordmark.png farewell.png restart.png glass-bubble.png; do
     grep -Fx "usr/share/plymouth/themes/applecy/$asset" "$manifest"
   done
   grep -Fx 'etc/plymouth/plymouthd.conf' "$manifest"
@@ -104,10 +106,11 @@ cp -a linux/iso/includes.chroot/. config/includes.chroot/
   mkdir "$download/home"
   HOME="$download/home" CODEX_HOME="$download/home/.codex" "$destination" --version
 )
+bash linux/bundle-mascot-voice.sh config/includes.chroot/usr/lib/applecy-voice
 cp -a linux/iso/bootloaders config/bootloaders
-install -m 0644 linux/iso/includes.chroot/usr/share/plymouth/themes/applecy/splash.png \
+install -m 0644 linux/iso/includes.chroot/usr/share/plymouth/themes/applecy/bootloader.png \
   config/bootloaders/grub-pc/splash.png
-install -m 0644 linux/iso/includes.chroot/usr/share/plymouth/themes/applecy/splash.png \
+install -m 0644 linux/iso/includes.chroot/usr/share/plymouth/themes/applecy/bootloader.png \
   config/bootloaders/syslinux_common/splash.png
 chown -R 0:0 config/includes.chroot
 
@@ -135,7 +138,7 @@ lb config \
   --iso-application "ApplecY OS" \
   --iso-publisher "ApplecY Project" \
   --iso-volume "APPLECY_OS" \
-  --bootappend-live "$LIVE_BOOT_ARGS quiet splash loglevel=0 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0" \
+  --bootappend-live "$LIVE_BOOT_ARGS quiet splash plymouth.use-simpledrm=1 loglevel=0 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0" \
   --bootappend-live-failsafe "$LIVE_BOOT_ARGS nosplash nomodeset noapic nolapic"
 
 lb build

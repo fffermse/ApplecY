@@ -18,6 +18,7 @@ dbus-user-session
 libglib2.0-bin
 python3-gi
 python3-pywayland
+python3-evdev
 python3-cffi-backend
 gir1.2-gtk-3.0
 python3-gi-cairo
@@ -33,9 +34,11 @@ xdg-utils
 shared-mime-info
 desktop-file-utils
 gstreamer1.0-plugins-good
+gstreamer1.0-gtk3
 gir1.2-gstreamer-1.0
 gstreamer1.0-pulseaudio
 gstreamer1.0-libav
+gstreamer1.0-plugins-bad
 gir1.2-gtklayershell-0.1
 gir1.2-nm-1.0
 network-manager
@@ -90,6 +93,8 @@ slurp
 brightnessctl
 pavucontrol
 udisks2
+ntfs-3g
+exfatprogs
 gvfs
 gvfs-backends
 openssh-client

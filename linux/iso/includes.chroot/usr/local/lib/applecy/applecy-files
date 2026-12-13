@@ -173,7 +173,7 @@ class Files:
         for caption, icon, path in places():
             self.bookmark(caption, icon, lambda _button, path=path: self.open_place(path))
         self.bookmark(tr("Корзина", "Trash"), "trash",
-                      lambda _button: self.browse(Gio.File.new_for_uri("trash:///")))
+                      lambda _button: Gio.Subprocess.new(("/usr/local/lib/applecy/applecy-trash",), Gio.SubprocessFlags.NONE))
         self.bookmark(tr("Вычислитель", "Workstation"), "computer",
                       lambda _button: Gio.Subprocess.new(
                           ["/usr/local/lib/applecy/applecy-computer"], Gio.SubprocessFlags.NONE))
@@ -625,7 +625,10 @@ class FilesApp(Gtk.Application):
 
 def open_locations(application, locations, _count, _hint):
     for location in locations:
-        Files(location, application)
+        if location.get_uri() == "trash:///":
+            Gio.Subprocess.new(("/usr/local/lib/applecy/applecy-trash",), Gio.SubprocessFlags.NONE)
+        else:
+            Files(location, application)
 
 
 if __name__ == "__main__":

@@ -17,7 +17,6 @@ LIB = "/usr/local/lib/applecy/"
 ADMIN = "/usr/bin/pkexec"
 HELPER = LIB + "applecy-admin"
 ACCOUNTS = "org.freedesktop.Accounts"
-PERSONAL_LOGIN = Path("/etc/lightdm/lightdm.conf.d/99-applecy-personal.conf")
 
 
 class ComputerSettings(Gtk.Application):
@@ -36,10 +35,10 @@ class ComputerSettings(Gtk.Application):
         self.view.connect("destroy", lambda *_: setattr(self, "view", None))
         banner = Gtk.Box(spacing=12)
         banner.get_style_context().add_class("computer-settings-banner")
-        banner.add(image("settings", 46))
+        banner.add(image("mark", 54))
         title = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         title.add(self.heading(tr("Параметры компьютера", "Computer Settings")))
-        title.add(label(socket.gethostname(), subtitle=True))
+        title.add(label("ApplecY · " + socket.gethostname(), subtitle=True))
         banner.pack_start(title, True, True, 0)
         content.pack_start(banner, False, False, 0)
 
@@ -197,8 +196,8 @@ class ComputerSettings(Gtk.Application):
         page.add(label(f"ApplecY  ·  {socket.gethostname()}"))
         page.add(label(tr(f"Оперативная память · {int(memory) / 2**20:.1f} ГБ",
                           f"RAM · {int(memory) / 2**20:.1f} GiB")))
-        page.add(label(tr(f"Свободно в домашней папке · {disk.free / 2**30:.1f} ГБ",
-                          f"Home volume free space · {disk.free / 2**30:.1f} GiB")))
+        page.add(label(tr(f"Свободно на томе профиля · {disk.free / 2**30:.1f} ГБ",
+                          f"Profile volume free space · {disk.free / 2**30:.1f} GiB")))
         self.link(page, tr("Открыть Вычислитель", "Open Workstation"), (LIB + "applecy-computer",))
         self.link(page, tr("Разрешение и дисплеи", "Resolution and displays"), ("wdisplays",))
         page.pack_start(self.switch("quiet", tr("Не беспокоить", "Do not disturb")), False, False, 0)
@@ -309,9 +308,7 @@ class ComputerSettings(Gtk.Application):
         current = pwd.getpwuid(os.getuid())
         page.add(label(tr("Текущая учётная запись", "Current account"), subtitle=True))
         page.add(label(f"{current.pw_gecos.split(',')[0] or current.pw_name}  ·  {current.pw_name}"))
-        if getpass.getuser() == "applecy" and not PERSONAL_LOGIN.exists() and Path("/run/live/medium").is_mount():
-            self.link(page, tr("Создать первую учётную запись", "Create the first account"), (LIB + "setup-wizard",))
-        else:
+        if current.pw_name != "applecy":
             page.add(button(tr("Изменить отображаемое имя", "Change display name"), self.change_name))
             self.link(page, tr("Сменить пароль", "Change password"), ("foot", "--title=Change Password", "/usr/bin/passwd"))
             page.add(button(tr("Добавить локальную учётную запись", "Add a local account"), self.add_account))
@@ -424,7 +421,7 @@ class ComputerSettings(Gtk.Application):
             page.add(button(tr("Отменить сброс", "Cancel reset"), lambda *_: self.recovery_action("cancel-reset")))
             page.add(button(tr("Перезагрузиться", "Restart"), lambda *_: self.confirm(
                 tr("Перезагрузить компьютер?", "Restart the computer?"), tr("Сохраните открытые документы.", "Save any open documents."),
-                tr("Перезагрузиться", "Restart"), lambda: self.launch(("systemctl", "reboot")))))
+                tr("Перезагрузиться", "Restart"), lambda: self.launch((LIB + "applecy-power", "reboot")))))
         else:
             page.add(button(tr("Сброс до заводских настроек", "Reset to factory defaults"), lambda *_: self.confirm(
                 tr("Запланировать сброс ApplecY?", "Schedule an ApplecY reset?"),

@@ -64,20 +64,23 @@ def screen(filename, headline, details):
 
 
 def startup():
-    canvas = cairo.ImageSurface(cairo.FORMAT_ARGB32, 640, 480)
+    canvas = cairo.ImageSurface(cairo.FORMAT_ARGB32, WIDTH, HEIGHT)
     ctx = cairo.Context(canvas)
-    ctx.set_source_rgb(*NAVY)
-    ctx.paint()
     logo = cairo.ImageSurface.create_from_png(str(ART / "applecy/icons/mark.png"))
-    ctx.set_source_surface(logo, 256, 130)
+    ctx.set_source_surface(logo, WIDTH / 2 - 64, 113)
     ctx.paint()
-    ctx.select_font_face("Noto Sans", cairo.FONT_SLANT_NORMAL, cairo.FONT_WEIGHT_BOLD)
-    ctx.set_font_size(33)
-    size = ctx.text_extents("ApplecY")
-    ctx.move_to((640 - size.width) / 2 - size.x_bearing, 290)
-    ctx.set_source_rgb(0.94, 0.98, 1)
-    ctx.show_text("ApplecY")
+    text(ctx, "ApplecY", 294, 44, (0.94, 0.98, 1), cairo.FONT_WEIGHT_BOLD)
     canvas.write_to_png(str(THEME / "splash.png"))
+
+    ctx.set_operator(cairo.OPERATOR_CLEAR)
+    ctx.paint()
+    ctx.set_operator(cairo.OPERATOR_OVER)
+    text(ctx, "ApplecY", 281, 44, (0.95, 0.95, 0.95), cairo.FONT_WEIGHT_BOLD)
+    canvas.write_to_png(str(THEME / "wordmark.png"))
+    ctx.set_operator(cairo.OPERATOR_DEST_OVER)
+    ctx.set_source_rgb(0.035, 0.039, 0.047)
+    ctx.paint()
+    canvas.write_to_png(str(THEME / "bootloader.png"))
 
 
 def bubble():

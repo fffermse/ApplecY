@@ -261,7 +261,10 @@ class Status:
             self.hidden.pack_start(row, False, False, 0)
             rows.append(row)
         for key in (*self.pins, *unpinned):
-            command = (lambda *_: self.run("blueman-manager")) if key == "bluetooth" else None
+            command = {
+                "bluetooth": lambda *_: self.run("blueman-manager"),
+                "layout": lambda *_: self.run("/usr/bin/pkexec", LIB + "applecy-layout-toggle"),
+            }.get(key)
             pinned = key in self.pins
             widget = self.action("—" if pinned else "", self.names[key], command)
             if not pinned:

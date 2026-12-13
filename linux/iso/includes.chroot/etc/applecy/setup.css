@@ -1,5 +1,5 @@
 #applecy-setup {
-  background: #1a6987;
+  background: #23446d;
   color: #173d51;
   font: 14px "Noto Sans";
 }
@@ -7,7 +7,7 @@
 #applecy-setup .wizard-header,
 #applecy-setup .wizard-footer {
   background-image: url("/usr/share/applecy/glass-waves.png"),
-    linear-gradient(to bottom, rgba(247, 255, 255, .97), rgba(212, 243, 244, .92));
+    linear-gradient(to bottom, rgba(247, 255, 255, .97), rgba(211, 226, 252, .94));
   background-position: right center, center;
   background-repeat: no-repeat;
   background-size: 390px 86px, 100% 100%;
@@ -32,11 +32,11 @@
   min-height: 5px;
   border-radius: 7px;
   border-color: #7ab87e;
-  background-image: linear-gradient(to bottom, #dcf6c1, #9dcf9d);
+  background-image: linear-gradient(to bottom, #d5faff, #87bfdc);
 }
 
 #applecy-setup .wizard-sidebar {
-  background: rgba(232, 249, 249, .91);
+  background: rgba(230, 243, 255, .92);
   border: 1px solid #d5f8fb;
   border-radius: 16px;
   box-shadow: inset 0 0 0 1px rgba(104, 173, 192, .54);
@@ -67,7 +67,7 @@
 }
 
 #applecy-setup .wizard-panel {
-  background-image: linear-gradient(to bottom, rgba(251, 255, 255, .98), rgba(228, 246, 248, .96));
+  background-image: linear-gradient(to bottom, rgba(251, 255, 255, .98), rgba(226, 238, 251, .96));
   border: 1px solid #cff2f5;
   border-radius: 22px;
   color: #173d51;
@@ -75,7 +75,7 @@
 }
 #applecy-setup .wizard-welcome {
   background-image: url("/usr/share/applecy/glass-waves.png"),
-    linear-gradient(132deg, rgba(248, 255, 255, .98), rgba(189, 231, 234, .9), rgba(225, 248, 232, .93));
+    linear-gradient(132deg, rgba(248, 255, 255, .98), rgba(190, 219, 251, .95), rgba(223, 239, 251, .93));
   background-position: right bottom, center;
   background-size: 360px 90px, 100% 100%;
   background-repeat: no-repeat;

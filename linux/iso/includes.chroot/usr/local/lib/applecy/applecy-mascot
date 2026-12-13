@@ -1,47 +1,267 @@
 #!/usr/bin/python3
-"""The optional ApplecY desktop bubble."""
-from math import sin
+"""ApplecY's animated, draggable desktop companion."""
+from datetime import datetime
+from math import sin, tau
+import os
+from pathlib import Path
+import tempfile
 from time import monotonic
 
 import cairo
 import gi
 gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
-from gi.repository import GLib, Gtk, GtkLayerShell
+from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell
 
-from applecy_ui import image
+from applecy_ui import animations_enabled, button, image, label, tr
+from applecy_state import load, save
 
-view = Gtk.Window()
-view.set_name("applecy-mascot")
-view.set_size_request(128, 132)
-view.set_app_paintable(True)
-view.set_visual(view.get_screen().get_rgba_visual())
-GtkLayerShell.init_for_window(view)
-GtkLayerShell.set_layer(view, GtkLayerShell.Layer.BOTTOM)
-GtkLayerShell.set_exclusive_zone(view, -1)
-GtkLayerShell.set_anchor(view, GtkLayerShell.Edge.RIGHT, True)
-GtkLayerShell.set_anchor(view, GtkLayerShell.Edge.BOTTOM, True)
-GtkLayerShell.set_margin(view, GtkLayerShell.Edge.RIGHT, 26)
-GtkLayerShell.set_margin(view, GtkLayerShell.Edge.BOTTOM, 72)
-sprite = image("bubble", 112).get_pixbuf()
-fixed = Gtk.Fixed()
-view.add(fixed)
-character = Gtk.Image.new_from_pixbuf(sprite)
-fixed.put(character, 8, 8)
-view.connect("realize", lambda widget: widget.input_shape_combine_region(cairo.Region()))
-view.connect("destroy", Gtk.main_quit)
-provider = Gtk.CssProvider()
-provider.load_from_data(b"#applecy-mascot { background: transparent; }")
-view.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+LIB = "/usr/local/lib/applecy/"
+VOICE = Path("/usr/lib/applecy-voice")
+POSITION = "mascot-position.json"
+SIZE = 132
 
 
-def bob():
-    now = monotonic()
-    fixed.move(character, 8 + round(2 * sin(now * .7)), 9 + round(7 * sin(now * 1.6)))
-    character.set_opacity(.95 + .05 * sin(now * .8))
-    return GLib.SOURCE_CONTINUE
+class Bubble:
+    def __init__(self):
+        self.voice_task = self.audio_task = self.wave = self.prompt = None
+        self.motion = animations_enabled()
+        self.view = Gtk.Window()
+        self.view.set_name("applecy-mascot")
+        self.view.set_size_request(SIZE, SIZE)
+        self.view.set_app_paintable(True)
+        visual = self.view.get_screen().get_rgba_visual()
+        if visual:
+            self.view.set_visual(visual)
+        GtkLayerShell.init_for_window(self.view)
+        GtkLayerShell.set_layer(self.view, GtkLayerShell.Layer.BOTTOM)
+        GtkLayerShell.set_exclusive_zone(self.view, -1)
+        GtkLayerShell.set_anchor(self.view, GtkLayerShell.Edge.LEFT, True)
+        GtkLayerShell.set_anchor(self.view, GtkLayerShell.Edge.TOP, True)
+        display = self.view.get_display()
+        self.monitor = display.get_primary_monitor() or display.get_monitor(0)
+        if self.monitor:
+            GtkLayerShell.set_monitor(self.view, self.monitor)
+            self.monitor.connect("notify::geometry", lambda *_: self.place(*self.position))
+        width, height = self.bounds()
+        stored = load(POSITION, {})
+        x = stored.get("x") if isinstance(stored, dict) else None
+        y = stored.get("y") if isinstance(stored, dict) else None
+        self.place(x if isinstance(x, int) else width - SIZE - 24,
+                   y if isinstance(y, int) else height - SIZE - 62)
+
+        provider = Gtk.CssProvider()
+        provider.load_from_data(b"#applecy-mascot { background: transparent; }")
+        self.view.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        self.sprite = image("bubble", 360).get_pixbuf()
+        self.canvas = Gtk.DrawingArea()
+        self.canvas.set_tooltip_text(tr("Пузырёк · нажать или перетащить", "Bubble · click or drag"))
+        self.canvas.connect("draw", self.draw)
+        self.view.add(self.canvas)
+        self.view.connect("realize", self.shape)
+        self.view.connect("destroy", self.close)
+        self.drag = Gtk.GestureDrag.new(self.canvas)
+        self.drag.set_button(1)
+        self.drag.connect("drag-begin", self.drag_begin)
+        self.drag.connect("drag-update", self.drag_update)
+        self.drag.connect("drag-end", self.drag_end)
+        self.view.show_all()
+        if self.motion:
+            GLib.timeout_add(42, self.tick)
+
+    def shape(self, widget):
+        region = cairo.Region()
+        for y in range(10, SIZE - 10):
+            extent = int(max(0, 57 ** 2 - (y - SIZE / 2) ** 2) ** .5)
+            if extent:
+                region.union(cairo.RectangleInt(SIZE // 2 - extent, y, 2 * extent, 1))
+        widget.input_shape_combine_region(region)
+
+    def bounds(self):
+        if self.monitor:
+            rect = self.monitor.get_geometry()
+            return rect.width, rect.height
+        return 1024, 768
+
+    def place(self, x, y):
+        width, height = self.bounds()
+        x = max(0, min(x, width - SIZE))
+        y = max(0, min(y, height - SIZE - 32))
+        self.position = (x, y)
+        GtkLayerShell.set_margin(self.view, GtkLayerShell.Edge.LEFT, x)
+        GtkLayerShell.set_margin(self.view, GtkLayerShell.Edge.TOP, y)
+
+    def drag_begin(self, _gesture, _x, _y):
+        self.moved = False
+
+    def drag_update(self, _gesture, dx, dy):
+        if self.moved or abs(dx) + abs(dy) >= 9:
+            self.moved = True
+            # The input coordinates are relative to the layer's current position.
+            self.place(round(self.position[0] + dx), round(self.position[1] + dy))
+
+    def drag_end(self, _gesture, _dx, _dy):
+        if self.moved:
+            save(POSITION, {"x": self.position[0], "y": self.position[1]})
+        else:
+            self.open_companion()
+
+    def tick(self):
+        self.canvas.queue_draw()
+        return GLib.SOURCE_CONTINUE
+
+    def draw(self, _area, context):
+        now = monotonic()
+        wave = sin(now * 2.1) if self.motion else 0
+        context.translate(SIZE / 2, SIZE / 2 + wave * 4)
+        context.scale(.324 * (1 - wave * .025), .324 * (1 + wave * .035))
+        context.translate(-180, -180)
+        Gdk.cairo_set_source_pixbuf(context, self.sprite, 0, 0)
+        context.paint()
+        blink_phase = now % 5.2
+        if self.motion and blink_phase < .22:
+            blink = sin(blink_phase * tau / .44)
+            for x, y, rx, ry in ((139, 141, 45, 59), (245, 163, 33, 25)):
+                self.ellipse(context, x, y, rx, ry * blink + .5, (.15, .55, .66, .64))
+        elif self.motion:
+            self.ellipse(context, 160 + 3 * sin(now * 1.7), 133 + 2 * wave, 2.6, 2.6, (1, 1, 1, .52))
+        if self.audio_task:
+            height = 7 + 12 * abs(sin(now * 12)) if self.motion else 9
+            self.ellipse(context, 178, 257, 46, height, (.13, .037, .12, .78))
+        return False
+
+    @staticmethod
+    def ellipse(context, x, y, width, height, color):
+        context.save()
+        context.translate(x, y)
+        context.scale(width, height)
+        context.arc(0, 0, 1, 0, tau)
+        context.set_source_rgba(*color)
+        context.fill()
+        context.restore()
+
+    def open_companion(self):
+        if self.prompt:
+            self.prompt.present()
+            return
+        self.prompt = Gtk.Window(title="Bubble")
+        self.prompt.set_default_size(365, 250)
+        self.prompt.set_position(Gtk.WindowPosition.CENTER)
+        self.prompt.set_icon(self.sprite)
+        self.prompt.connect("destroy", lambda *_: setattr(self, "prompt", None))
+        page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=15)
+        self.prompt.add(page)
+        hero = Gtk.Box(spacing=10)
+        hero.get_style_context().add_class("aero-banner")
+        hero.add(image("bubble", 48))
+        hero.add(label(tr("Пузырёк", "Bubble")))
+        page.add(hero)
+        self.answer = label(tr("Могу открыть приложение, сказать время или проверить сеть.",
+                               "I can open apps, tell you the time or check your connection."), subtitle=True)
+        page.add(self.answer)
+        entry = Gtk.Entry(placeholder_text=tr("Например: открой корзину", "For example: open Trash"), max_length=180)
+        page.add(entry)
+        entry.connect("activate", lambda field: self.respond(field.get_text()))
+        actions = Gtk.Box(spacing=8)
+        actions.add(button(tr("Спросить", "Ask"), lambda *_: self.respond(entry.get_text()), primary=True))
+        actions.add(button(tr("Прочитать вслух", "Read aloud"), lambda *_: self.speak(entry.get_text().strip())))
+        self.voice_enabled = Gtk.CheckButton(label=tr("Голос", "Voice"), active=True)
+        actions.add(self.voice_enabled)
+        page.add(actions)
+        self.prompt.show_all()
+        entry.grab_focus()
+
+    def respond(self, requested):
+        question = requested.strip().casefold()
+        if not question:
+            return
+        actions = (
+            (("корзин", "trash"), ("applecy-trash",), tr("Открываю корзину.", "Opening Trash.")),
+            (("настрой", "settings"), ("control", "settings"), tr("Открываю настройки.", "Opening settings.")),
+            (("файл", "папк", "files", "folders"), ("applecy-files",), tr("Открываю Путеводитель.", "Opening Pathfinder.")),
+            (("браузер", "browser", "egle"), ("applecy-egle",), tr("Открываю браузер.", "Opening Egle.")),
+            (("вычисл", "диск", "workstation", "drive"), ("applecy-computer",), tr("Открываю Вычислитель.", "Opening Workstation.")),
+        )
+        answer = tr("Попробуй: время, сеть, открой файлы или открой настройки.",
+                    "Try: time, connection, open files, or open settings.")
+        if any(term in question for term in ("время", "который час", "time")):
+            now = datetime.now()
+            answer = tr(f"Сейчас {now:%H:%M}.", f"It’s {now:%H:%M}.")
+        elif any(term in question for term in ("сеть", "подключ", "интернет", "network", "connection", "internet")):
+            online = Gio.NetworkMonitor.get_default().get_connectivity() == Gio.NetworkConnectivity.FULL
+            answer = (tr("Подключение к интернету есть.", "You are connected to the internet.") if online
+                      else tr("Полный доступ к интернету недоступен.", "Full internet access is unavailable."))
+        else:
+            for terms, command, response in actions:
+                if any(term in question for term in terms):
+                    try:
+                        Gio.Subprocess.new((LIB + command[0], *command[1:]), Gio.SubprocessFlags.NONE)
+                        answer = response
+                    except GLib.Error:
+                        answer = tr("Не удалось открыть приложение.", "Could not open the application.")
+                    break
+        self.answer.set_text(answer)
+        if self.voice_enabled.get_active():
+            self.speak(answer)
+
+    def speak(self, value):
+        if not value or self.voice_task or self.audio_task:
+            return
+        cyrillic = any("а" <= c.lower() <= "я" or c.lower() == "ё" for c in value)
+        model = "ru_RU-denis-medium" if cyrillic else "en_US-amy-low"
+        self.wave = tempfile.TemporaryDirectory(prefix="applecy-bubble-")
+        path = str(Path(self.wave.name, "bubble.wav"))
+        launcher = Gio.SubprocessLauncher(flags=Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
+        launcher.setenv("PYTHONPATH", str(VOICE / "python"), True)
+        launcher.setenv("OPENBLAS_NUM_THREADS", "1", True)
+        try:
+            cpus = ",".join(str(cpu) for cpu in sorted(os.sched_getaffinity(0))[:2])
+            self.voice_task = launcher.spawnv(("/usr/bin/taskset", "-c", cpus, "/usr/bin/python3", "-S", "-m",
+                "piper_tts", "-m", str(VOICE / "models" / (model + ".onnx")),
+                "--length-scale", "1.03", "--output-file", path))
+            self.voice_task.communicate_utf8_async(value, None, self.synthesized, path)
+        except (OSError, GLib.Error):
+            self.speech_ended(error=True)
+
+    def synthesized(self, task, result, path):
+        self.voice_task = None
+        try:
+            task.communicate_utf8_finish(result)
+            if task.get_successful():
+                self.audio_task = Gio.Subprocess.new(("/usr/bin/pw-play", "--volume", "0.72", path),
+                                                     Gio.SubprocessFlags.STDERR_SILENCE)
+                self.audio_task.wait_check_async(None, self.played)
+                self.canvas.queue_draw()
+                return
+        except GLib.Error:
+            pass
+        self.speech_ended(error=True)
+
+    def played(self, task, result):
+        try:
+            task.wait_check_finish(result)
+            self.speech_ended()
+        except GLib.Error:
+            self.speech_ended(error=True)
+
+    def speech_ended(self, error=False):
+        self.audio_task = None
+        if self.wave:
+            self.wave.cleanup()
+            self.wave = None
+        self.canvas.queue_draw()
+        if error and self.prompt:
+            self.answer.set_text(tr("Голос временно недоступен.", "Voice is temporarily unavailable."))
+
+    def close(self, *_):
+        for task in (self.voice_task, self.audio_task):
+            if task:
+                task.force_exit()
+        if self.wave:
+            self.wave.cleanup()
+        Gtk.main_quit()
 
 
-view.show_all()
-GLib.timeout_add(48, bob)
+bubble = Bubble()
 Gtk.main()

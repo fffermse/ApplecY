@@ -29,7 +29,7 @@ class Desktop:
             "files": (tr("Путеводитель", "Pathfinder"), "files", (LIB + "applecy-files", home)),
             "computer": (tr("Вычислитель", "Workstation"), "computer", (LIB + "applecy-computer",)),
             "settings": (tr("Настройки", "Settings"), "settings", (LIB + "control", "settings")),
-            "trash": (tr("Корзина", "Trash"), "trash", (LIB + "applecy-files", "trash:///")),
+            "trash": (tr("Корзина", "Trash"), "trash", (LIB + "applecy-trash",)),
         }
         self.links_snapshot = {}
         self.pins = {}

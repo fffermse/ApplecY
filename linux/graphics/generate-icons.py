@@ -82,17 +82,40 @@ def symbol(ctx):
 
 
 def logo(ctx):
-    glass_tile(ctx, "#b0faff", "#28bedd", "#07589f")
-    polygon(ctx, [(23, 88), (53, 32), (72, 32), (54, 65), (74, 65),
-                  (67, 78), (47, 78), (41, 88)])
-    symbol(ctx)
-    polygon(ctx, [(74, 39), (104, 88), (85, 88), (65, 53)])
-    gradient(ctx, 40, 88, (0, "#f5ffd0"), (0.5, "#bbf17c"), (1, "#75cc4a"))
+    # A silver droplet and a raised satellite revolve around a diagonal orbital ring.
+    ctx.save()
+    ctx.translate(64, 69)
+    ctx.rotate(-.53)
+    ctx.scale(1, .34)
+    ctx.arc(0, 0, 53, pi, 2 * pi)
+    ctx.restore()
+    gradient(ctx, 32, 89, (0, "#cedbe8"), (1, "#586f8a"))
+    ctx.set_line_width(4)
+    ctx.stroke()
+
+    ctx.move_to(64, 30)
+    ctx.curve_to(76, 43, 102, 57, 99, 78)
+    ctx.curve_to(97, 100, 79, 113, 56, 110)
+    ctx.curve_to(34, 107, 22, 90, 27, 73)
+    ctx.curve_to(30, 55, 53, 44, 64, 30)
+    ctx.close_path()
+    gradient(ctx, 30, 110, (0, "#ffffff"), (.31, "#e0e9f2"), (.62, "#7896b3"), (1, "#244361"))
     ctx.fill_preserve()
-    outline(ctx, "#264d55b0", 2.4)
-    circle(ctx, 91, 29, 6)
-    solid(ctx, "#ffffff")
-    ctx.fill()
+    outline(ctx, "#dceaf5", 1.5)
+
+    ctx.save()
+    ctx.translate(64, 69)
+    ctx.rotate(-.53)
+    ctx.scale(1, .34)
+    ctx.arc(0, 0, 53, 0, pi)
+    ctx.restore()
+    gradient(ctx, 47, 105, (0, "#b0c9df"), (.46, "#ffffff"), (1, "#819bb6"))
+    ctx.set_line_width(5)
+    ctx.stroke()
+    circle(ctx, 88, 21, 7)
+    gradient(ctx, 14, 28, (0, "#ffffff"), (1, "#7898b8"))
+    ctx.fill_preserve()
+    outline(ctx, "#dceaf5", 1)
 
 
 def folder_shape(ctx):

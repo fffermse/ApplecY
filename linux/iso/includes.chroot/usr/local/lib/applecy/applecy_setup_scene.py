@@ -64,17 +64,65 @@ class Lagoon(Gtk.DrawingArea):
                                        (width - self.scaled.get_width()) / 2, (height - self.scaled.get_height()) / 2)
             canvas.paint()
         wash = cairo.LinearGradient(0, 0, width * .72, height)
-        wash.add_color_stop_rgba(0, .04, .27, .42, .65)
-        wash.add_color_stop_rgba(.55, .03, .32, .48, .27)
-        wash.add_color_stop_rgba(1, .01, .19, .29, .55)
+        wash.add_color_stop_rgba(0, .11, .13, .36, .86)
+        wash.add_color_stop_rgba(.46, .06, .37, .49, .52)
+        wash.add_color_stop_rgba(1, .09, .09, .30, .84)
         canvas.set_source(wash)
         canvas.paint()
         scale = min(1.25, height / 680)
+        for side, x, y, size in ((1, .13, .66, 1.10), (-1, .87, .30, .91), (-1, .91, .42, .58)):
+            sway = sin(self.frame / 3 + x * 7)
+            self.dolphin(canvas, width * x, height * y + 9 * sway, scale * size, side, sway)
+        for ray in range(5):
+            gleam = cairo.LinearGradient(0, 0, 0, height * .74)
+            gleam.add_color_stop_rgba(0, .73, .94, 1, .18)
+            gleam.add_color_stop_rgba(1, .58, .92, 1, 0)
+            start = width * (.12 + ray * .16)
+            canvas.move_to(start, 0)
+            canvas.line_to(start + width * .022, 0)
+            canvas.line_to(start + width * .23, height * .71)
+            canvas.close_path()
+            canvas.set_source(gleam)
+            canvas.fill()
         for index, (x, y, radius) in enumerate(self.BUBBLES):
             phase = self.frame / (2.9 + index * .26) + index
             self.bubble(canvas, width * x + 7 * sin(phase + index),
                         height * y + 15 * sin(phase), radius * scale)
         return False
+
+    @staticmethod
+    def dolphin(canvas, x, y, scale, side, sway):
+        canvas.save()
+        canvas.translate(x, y)
+        canvas.rotate(-.16 * side + sway * .07)
+        canvas.scale(side * scale, scale)
+        canvas.move_to(79, -8)
+        canvas.curve_to(65, -12, 68, -29, 42, -29)
+        canvas.curve_to(26, -30, 18, -38, 6, -49)
+        canvas.curve_to(7, -39, 5, -31, -2, -27)
+        canvas.curve_to(-26, -20, -44, -7, -66, 2)
+        canvas.curve_to(-79, 10, -93, -3, -107, 9)
+        canvas.curve_to(-93, 10, -88, 23, -83, 25)
+        canvas.curve_to(-74, 23, -75, 12, -62, 11)
+        canvas.curve_to(-37, 9, -23, 12, -3, 10)
+        canvas.curve_to(5, 28, 22, 23, 28, 34)
+        canvas.curve_to(28, 23, 22, 13, 19, 10)
+        canvas.curve_to(45, 7, 47, -1, 65, -1)
+        canvas.curve_to(77, 1, 89, -4, 79, -8)
+        canvas.close_path()
+        glaze = cairo.LinearGradient(12, -49, 12, 30)
+        glaze.add_color_stop_rgba(0, .83, .98, 1, .69)
+        glaze.add_color_stop_rgba(.45, .34, .84, .89, .41)
+        glaze.add_color_stop_rgba(1, .15, .55, .80, .16)
+        canvas.set_source(glaze)
+        canvas.fill_preserve()
+        canvas.set_line_width(1.2)
+        canvas.set_source_rgba(.73, .96, 1, .53)
+        canvas.stroke()
+        canvas.arc(55, -15, 2.4, 0, tau)
+        canvas.set_source_rgba(.12, .29, .49, .76)
+        canvas.fill()
+        canvas.restore()
 
     @staticmethod
     def bubble(canvas, x, y, radius):
@@ -97,7 +145,7 @@ class Lagoon(Gtk.DrawingArea):
 
 class SetupAudio:
     """Two independent audio channels. Their lifetime is limited to this wizard."""
-    MUSIC_VOLUME = .12
+    MUSIC_VOLUME = .19
     POP_VOLUME = .20
 
     def __init__(self):

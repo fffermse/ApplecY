@@ -74,7 +74,7 @@ if sys.argv[1:] in (["--demo-locale"], ["--demo-timezone"]):
             pass
     sys.exit(0)
 
-if not available():
+if not available() or DEMO_SETUP.is_file():
     sys.exit(1)
 
 import gi

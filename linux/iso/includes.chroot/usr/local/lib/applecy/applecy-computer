@@ -1,6 +1,8 @@
 #!/usr/bin/python3
 """Storage and media overview for the ApplecY desktop."""
+import json
 import socket
+import subprocess
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -23,6 +25,18 @@ PICTURES = (
     ("Коралловый сад", "Coral Garden", "coral-garden"),
     ("Жемчужина заката", "Pearl at Sunset", "pearl-at-sunset"),
 )
+
+
+def physical_disks():
+    try:
+        table = subprocess.run(
+            ("/usr/bin/lsblk", "--json", "--bytes", "--output",
+             "NAME,PATH,TYPE,SIZE,FSTYPE,LABEL,MODEL,TRAN,MOUNTPOINTS"),
+            check=True, capture_output=True, text=True, timeout=2,
+        )
+        return [disk for disk in json.loads(table.stdout)["blockdevices"] if disk["type"] == "disk"]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return []
 
 
 class Workstation:
@@ -122,29 +136,107 @@ class Workstation:
         for child in self.storage.get_children():
             child.destroy()
         self.heading(self.storage, tr("Личные папки", "Personal folders"))
-        folders = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, homogeneous=True, column_spacing=8,
+        folders = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.SINGLE, activate_on_single_click=False,
+                              homogeneous=True, column_spacing=8,
                               row_spacing=8, min_children_per_line=2, max_children_per_line=3)
         self.storage.pack_start(folders, False, False, 0)
+        folder_paths = []
         for caption, icon, path in places():
-            tile = Gtk.Button()
+            tile = Gtk.FlowBoxChild()
             tile.get_style_context().add_class("aero-folder-card")
             line = Gtk.Box(spacing=9, margin=6)
             line.add(image(icon, 42))
             line.pack_start(label(caption), True, True, 0)
             tile.add(line)
-            tile.connect("clicked", lambda _button, path=path: self.open_folder(path))
             folders.add(tile)
-        self.heading(self.storage, tr("Накопители", "Drives"))
-        self.drive_card(tr("Системный диск", "System drive"), Gio.File.new_for_path("/"))
+            folder_paths.append(path)
+        folders.connect("child-activated", lambda _box, child: self.open_folder(folder_paths[child.get_index()]))
+        self.heading(self.storage, tr("Физические накопители", "Physical drives"))
+        volumes = {volume.get_identifier("unix-device"): volume for volume in self.monitor.get_volumes()}
+        seen_mounts = set()
+        disks = physical_disks()
+        if not disks:
+            self.storage.add(label(tr("Физические накопители не обнаружены.", "No physical drives found."), subtitle=True))
+        for disk in disks:
+            size = GLib.format_size(disk["size"])
+            model = (disk.get("model") or disk["name"]).strip()
+            transport = tr("USB-накопитель", "USB drive") if disk["tran"] == "usb" else tr("Локальный диск", "Local drive")
+            self.storage.add(label(f"{model} · {transport} · {size}"))
+            self.show_partitions(disk, volumes, seen_mounts)
+
         for mount in self.monitor.get_mounts():
-            if not mount.is_shadowed():
-                root = mount.get_root()
+            root = mount.get_root()
+            if not mount.is_shadowed() and root.get_uri() not in seen_mounts:
                 self.drive_card(mount.get_name(), root)
-        for volume in self.monitor.get_volumes():
-            if not volume.get_mount() and volume.can_mount():
-                self.action(self.storage, volume.get_name(), "computer",
-                            lambda _b, item=volume: self.mount_volume(item))
+
+        self.heading(self.storage, tr("Рабочая среда ApplecY", "ApplecY workspace"))
+        is_live = Path("/run/live/medium").is_mount()
+        title = tr("Текущий Live-сеанс", "Current live session") if is_live else tr("Системный том", "System volume")
+        self.drive_card(title, Gio.File.new_for_path("/"))
         self.storage.show_all()
+
+    def show_partitions(self, device, volumes, seen_mounts):
+        path = device["path"]
+        filesystem = device.get("fstype")
+        volume = volumes.get(path)
+        attached = volume.get_mount() if volume else None
+        mounts = [value for value in (device.get("mountpoints") or []) if value and value.startswith("/")]
+        title = device.get("label") or (volume.get_name() if volume else None) or device["name"]
+        if attached:
+            root = attached.get_root()
+            seen_mounts.add(root.get_uri())
+            self.drive_card(title, root)
+        elif mounts:
+            root = Gio.File.new_for_path(mounts[0])
+            seen_mounts.add(root.get_uri())
+            if not mounts[0].startswith(("/run/live/", "/lib/live/")) and mounts[0] != "/":
+                self.drive_card(title, root)
+        elif filesystem and filesystem not in {"swap", "squashfs", "crypto_LUKS", "BitLocker",
+                                                "LVM2_member", "linux_raid_member", "iso9660"}:
+            size = GLib.format_size(device["size"])
+            self.action(self.storage, f"{title} · {size} · {tr('Подключить', 'Mount')}", "computer",
+                        lambda _b: self.mount_volume(volume) if volume and volume.can_mount()
+                        else self.mount_device(path))
+        elif volume and volume.can_mount() and filesystem in {"crypto_LUKS", "BitLocker"}:
+            self.action(self.storage, title, "computer", lambda _b: self.mount_volume(volume))
+        for child in device.get("children", ()):
+            self.show_partitions(child, volumes, seen_mounts)
+
+    def mount_device(self, path):
+        try:
+            task = Gio.Subprocess.new(("/usr/bin/udisksctl", "mount", "--block-device", path),
+                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
+        except GLib.Error:
+            self.announce(tr("Служба накопителей недоступна.", "The storage service is unavailable."))
+            return
+
+        def mounted(process, result):
+            try:
+                process.communicate_utf8_finish(result)
+                if process.get_successful():
+                    table = self.find_device(path, physical_disks())
+                    mount = next((value for value in (table.get("mountpoints") or []) if value), None)
+                    if mount:
+                        self.open(Gio.File.new_for_path(mount))
+                    self.refresh_storage()
+                    return
+            except GLib.Error:
+                if self.cancellable.is_cancelled():
+                    return
+            self.announce(tr("Не удалось подключить раздел. Проверьте его состояние и права доступа.",
+                             "Could not mount this partition. Check its state and permissions."))
+
+        task.communicate_utf8_async(None, self.cancellable, mounted)
+
+    @staticmethod
+    def find_device(path, devices):
+        for device in devices:
+            if device["path"] == path:
+                return device
+            found = Workstation.find_device(path, device.get("children", ()))
+            if found:
+                return found
+        return {}
 
     def drive_card(self, name, directory):
         group = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_bottom=4)
