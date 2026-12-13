@@ -43,7 +43,7 @@ def main():
     if os.geteuid() != 0 or len(sys.argv) != 2 or sys.argv[1] not in {"create-user", "reset", "cancel-reset"}:
         return 2
     try:
-        with open("/run/lock/applecy-admin.lock", "w") as lock:
+        with open("/run/applecy-admin.lock", "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if sys.argv[1] == "create-user":
                 create_user()
