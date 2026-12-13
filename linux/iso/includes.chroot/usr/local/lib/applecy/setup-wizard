@@ -181,7 +181,8 @@ class Wizard:
         self.track_status = self.text("", "wizard-track")
         self.track_status.set_max_width_chars(32)
         options.add(self.track_status)
-        options.add(self.button(self.tr("Выбрать аудиофайл", "Choose an audio file"), self.choose_music))
+        options.add(self.button(self.tr("Выбрать аудиофайл", "Choose an audio file"),
+                                lambda *_: self.pick_after_close(popup)))
         popup.add(options)
         self.display_track()
         options.show_all()
@@ -191,7 +192,11 @@ class Wizard:
         path = self.audio.path
         self.track_status.set_text(self.tr("Фон ApplecY", "ApplecY soundtrack") if path == AMBIENT else path.name)
 
-    def choose_music(self, _button):
+    def pick_after_close(self, popup):
+        popup.popdown()
+        GLib.idle_add(self.choose_music)
+
+    def choose_music(self):
         picker = Gtk.FileChooserNative.new("Choose Setup Music", self.window, Gtk.FileChooserAction.OPEN,
                                            self.tr("Выбрать", "Choose"), self.tr("Отмена", "Cancel"))
         formats = Gtk.FileFilter()
@@ -205,6 +210,7 @@ class Wizard:
                 self.audio.choose(source)
                 self.display_track()
         picker.destroy()
+        return GLib.SOURCE_REMOVE
 
     def tr(self, russian, english):
         return russian if self.language.startswith("ru") else english

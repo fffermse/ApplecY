@@ -108,7 +108,7 @@ class SetupAudio:
         self.music_enabled = True
         self.effects_enabled = True
         self.on_error = None
-        self.bus = None
+        self.bus = self.effect_bus = None
         if self.music:
             self.music.set_property("flags", 2)  # Audio only, including audio files with cover portraits.
             self.music.set_property("volume", self.MUSIC_VOLUME)
@@ -119,6 +119,13 @@ class SetupAudio:
             self.effect.set_property("flags", 2)
             self.effect.set_property("volume", self.POP_VOLUME)
             self.effect.set_property("uri", POP.as_uri())
+            self.effect_bus = self.effect.get_bus()
+            self.effect_bus.add_signal_watch()
+            self.effect_bus.connect("message::eos", self.finish_effect)
+            self.effect_bus.connect("message::error", self.finish_effect)
+
+    def finish_effect(self, _bus, _message):
+        self.effect.set_state(Gst.State.NULL)
 
     def start(self):
         if self.music is not None and self.music_enabled:
@@ -168,6 +175,7 @@ class SetupAudio:
         for player in (self.music, self.effect):
             if player:
                 player.set_state(Gst.State.NULL)
-        if self.bus:
-            self.bus.remove_signal_watch()
+        for bus in (self.bus, self.effect_bus):
+            if bus:
+                bus.remove_signal_watch()
         self.on_error = None
