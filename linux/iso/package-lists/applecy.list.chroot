@@ -35,6 +35,7 @@ shared-mime-info
 desktop-file-utils
 gstreamer1.0-plugins-good
 gstreamer1.0-gtk3
+gstreamer1.0-gl
 gir1.2-gstreamer-1.0
 gstreamer1.0-pulseaudio
 gstreamer1.0-libav
