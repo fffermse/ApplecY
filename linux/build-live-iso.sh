@@ -63,6 +63,9 @@ test -r /usr/lib/applecy-voice/models/en_US-amy-low.onnx
 test -x /usr/lib/applecy-chat/llama-cli
 test -r /usr/lib/applecy-chat/model.gguf
 test -r /usr/share/applecy/mascot/talk-blink.png
+test -r /usr/share/applecy/mascot/think-c.png
+test -r /usr/share/applecy/mascot/sad-open.png
+test -r /usr/share/applecy/mascot/asleep.png
 sed -i -e 's/^# ru_RU[.]UTF-8 UTF-8$/ru_RU.UTF-8 UTF-8/' -e 's/^# en_US[.]UTF-8 UTF-8$/en_US.UTF-8 UTF-8/' -e 's/^# en_GB[.]UTF-8 UTF-8$/en_GB.UTF-8 UTF-8/' /etc/locale.gen
 locale-gen
 systemctl enable systemd-timesyncd.service
