@@ -19,8 +19,8 @@ def prompt(question, history):
         "Talk naturally and briefly in English. Do not claim to perform actions yourself."
     )
     messages = [("system", instruction)]
-    for asked, answered in history[-2:]:
-        messages.extend((("user", clean(asked)[:180]), ("assistant", clean(answered)[:180])))
+    for asked, answered in history[-1:]:
+        messages.extend((("user", clean(asked)[:90]), ("assistant", clean(answered)[:140])))
     messages.append(("user", clean(question)[:180]))
     return "".join(f"<|im_start|>{role}\n{text}<|im_end|>\n" for role, text in messages) + "<|im_start|>assistant\n"
 
@@ -29,8 +29,8 @@ def command(prompt_path):
     return ("/usr/bin/nice", "-n", "10", str(ENGINE), "--model", str(MODEL),
             "--file", str(prompt_path), "--no-conversation", "--no-display-prompt", "--simple-io",
             "--no-warmup", "--threads", "2", "--ctx-size", "768", "--batch-size", "64",
-            "--temp", "0.55", "--repeat-penalty", "1.1", "--n-predict", "96")
+            "--temp", "0.55", "--repeat-penalty", "1.1", "--n-predict", "64")
 
 
 def answer(output):
-    return clean(output.partition("<|im_end|>")[0])[:500]
+    return clean(output.partition("[end of text]")[0].partition("<|im_end|>")[0])[:500]
