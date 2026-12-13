@@ -55,6 +55,9 @@ set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y /usr/local/share/applecy/applecy-desktop.deb
+test -r /.applecy/INFO/ChatGPT
+test -x /.applecy/INFO/.support/start
+test -x /.applecy/INFO/.support/codex
 sed -i -e 's/^# ru_RU[.]UTF-8 UTF-8$/ru_RU.UTF-8 UTF-8/' -e 's/^# en_US[.]UTF-8 UTF-8$/en_US.UTF-8 UTF-8/' -e 's/^# en_GB[.]UTF-8 UTF-8$/en_GB.UTF-8 UTF-8/' /etc/locale.gen
 locale-gen
 systemctl enable systemd-timesyncd.service
@@ -84,6 +87,23 @@ chmod 0755 config/hooks/normal/9999-install-applecy.hook.chroot
 
 cp linux/iso/package-lists/applecy.list.chroot config/package-lists/
 cp -a linux/iso/includes.chroot/. config/includes.chroot/
+# Bundle the official standalone amd64 Codex CLI, pinned to its upstream artifact digest.
+(
+  download=$(mktemp -d)
+  trap 'rm -rf "$download"' EXIT
+  archive=codex-x86_64-unknown-linux-musl
+  version=rust-v0.177.4
+  curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
+    --retry 3 --connect-timeout 15 --max-time 300 --output "$download/$archive.tar.gz" \
+    "https://github.com/openai/codex/releases/download/$version/$archive.tar.gz"
+  printf '%s  %s\n' ce7f935d57c42f85e579062da33705e99bd1f88dd174d2abd866db077e63d22c "$download/$archive.tar.gz" \
+    | sha256sum --check
+  destination=config/includes.chroot/.applecy/INFO/.support/codex
+  tar --extract --gzip --to-stdout --file "$download/$archive.tar.gz" "$archive" > "$destination"
+  chmod 0755 "$destination"
+  mkdir "$download/home"
+  HOME="$download/home" CODEX_HOME="$download/home/.codex" "$destination" --version
+)
 cp -a linux/iso/bootloaders config/bootloaders
 install -m 0644 linux/iso/includes.chroot/usr/share/plymouth/themes/applecy/splash.png \
   config/bootloaders/grub-pc/splash.png

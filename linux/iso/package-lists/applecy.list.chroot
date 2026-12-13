@@ -26,6 +26,8 @@ gir1.2-poppler-0.18
 webp-pixbuf-loader
 glib-networking
 bubblewrap
+git
+ripgrep
 xdg-dbus-proxy
 xdg-utils
 shared-mime-info
