@@ -1,0 +1,15 @@
+#!/bin/sh
+set -e
+
+if [ "${1:-}" = prereqs ]; then
+    exit 0
+fi
+
+. /usr/share/initramfs-tools/hook-functions
+
+# libkmod opens liblzma dynamically. ldd alone does not discover it, but the
+# Live image needs it to load Debian's .ko.xz storage and display drivers.
+library=/usr/lib/x86_64-linux-gnu/liblzma.so.5
+if [ ! -e "${DESTDIR}$library" ]; then
+    copy_file library "$library"
+fi

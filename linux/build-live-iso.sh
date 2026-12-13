@@ -81,6 +81,7 @@ for initrd in /boot/initrd.img-*; do
     grep -Fx "usr/share/plymouth/themes/applecy/$asset" "$manifest"
   done
   grep -Fx 'etc/plymouth/plymouthd.conf' "$manifest"
+  grep -Fx 'usr/lib/x86_64-linux-gnu/liblzma.so.5' "$manifest"
 done
 rm -f /usr/local/share/applecy/applecy-desktop.deb
 rmdir /usr/local/share/applecy 2>/dev/null || true
