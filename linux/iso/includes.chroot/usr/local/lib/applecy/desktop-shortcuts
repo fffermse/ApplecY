@@ -217,7 +217,7 @@ class Desktop:
                 (tr("Приложения", "Applications"), lambda: self.run((LIB + "control", "applications"))),
                 (tr("Файлы", "Files"), lambda: self.open("files")),
                 (tr("Вычислитель", "Workstation"), lambda: self.open("computer")),
-                (tr("Оформление", "Appearance"), lambda: self.open("settings")),
+                (tr("Параметры компьютера", "Computer Settings"), lambda: self.open("settings")),
                 (tr("Настройки экрана", "Display settings"), lambda: self.run(("wdisplays",))),
                 (tr("Обновить рабочий стол", "Refresh desktop"), self.refresh),
                 (tr("Восстановить ярлыки", "Restore shortcuts"), self.restore),

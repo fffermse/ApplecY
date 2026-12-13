@@ -3,7 +3,6 @@ import json
 import os
 from pathlib import Path
 import fcntl
-import getpass
 import signal
 import subprocess
 import sys
@@ -12,26 +11,17 @@ import time
 
 import gi
 
-gi.require_version("Gdk", "3.0")
-gi.require_version("Gtk", "3.0")
-gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
+from gi.repository import GLib
 
 ASSETS = Path("/usr/share/applecy")
 DEFAULT_WALLPAPER = "/usr/share/backgrounds/applecy/aero-lagoon.jpg"
 PREFERENCES = Path(GLib.get_user_config_dir(), "applecy", "preferences.json")
-WIZARD = "/usr/local/lib/applecy/setup-wizard"
-PERSONAL_LOGIN = Path("/etc/lightdm/lightdm.conf.d/99-applecy-personal.conf")
-LANGUAGE = os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG", "")
-RUSSIAN = LANGUAGE.startswith("ru")
-
-
-def tr(russian, english):
-    return russian if RUSSIAN else english
+LIB = "/usr/local/lib/applecy/"
 
 
 def load():
-    defaults = {"wallpaper": DEFAULT_WALLPAPER, "startup": True, "ambient": False}
+    defaults = {"wallpaper": DEFAULT_WALLPAPER, "startup": True, "ambient": False,
+                "mascot": False, "display_idle": 0, "sleep_idle": 0, "quiet": False}
     try:
         values = json.loads(PREFERENCES.read_text())
         for key, default in defaults.items():
@@ -68,13 +58,21 @@ def stop(process):
         process.wait()
 
 
+
+def optional(args):
+    try:
+        return subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+
 def session_media():
     compositor = int(os.environ.get("LABWC_PID", "0"))
     settings = load()
     current_wallpaper = None
     wallpaper = None
     ambient = None
-    startup = None
+    startup = mascot = idle = None
+    idle_settings = quiet = None
     ticks = 0
 
     def exit_session(_signal, _frame):
@@ -84,7 +82,7 @@ def session_media():
     signal.signal(signal.SIGINT, exit_session)
 
     def update():
-        nonlocal current_wallpaper, wallpaper, ambient, startup, ticks
+        nonlocal current_wallpaper, wallpaper, ambient, startup, mascot, idle, idle_settings, quiet, ticks
         if compositor and not Path(f"/proc/{compositor}").exists():
             loop.quit()
             return GLib.SOURCE_REMOVE
@@ -106,6 +104,25 @@ def session_media():
         else:
             stop(ambient)
             ambient = None
+        if values["mascot"] and mascot is None and os.environ.get("WAYLAND_DISPLAY"):
+            mascot = optional([LIB + "applecy-mascot"])
+        elif not values["mascot"] and mascot is not None:
+            stop(mascot)
+            mascot = None
+        delays = values["display_idle"], values["sleep_idle"]
+        if idle_settings != delays and os.environ.get("WAYLAND_DISPLAY"):
+            stop(idle)
+            idle_settings = delays
+            commands = []
+            display, sleep = delays
+            if display in (60, 180, 300, 600, 900, 1800):
+                commands += ["timeout", str(display), '/usr/bin/wlopm --off "*"', "resume", '/usr/bin/wlopm --on "*"']
+            if sleep in (300, 600, 900, 1800, 3600):
+                commands += ["timeout", str(sleep), "/usr/bin/systemctl suspend"]
+            idle = optional(["/usr/bin/swayidle", "-w", *commands]) if commands else None
+        if ticks >= 3 and quiet != values["quiet"]:
+            quiet = values["quiet"]
+            optional(["/usr/bin/makoctl", "mode", "-a" if quiet else "-r", "applecy-quiet"])
         ticks += 1
         return GLib.SOURCE_CONTINUE
 
@@ -115,7 +132,7 @@ def session_media():
         GLib.timeout_add_seconds(1, update)
         loop.run()
     finally:
-        for process in (startup, ambient, wallpaper):
+        for process in (startup, ambient, wallpaper, mascot, idle):
             stop(process)
 
 
@@ -141,163 +158,12 @@ def welcome_music():
         pass
 
 
-def frame(title, width, height):
-    window = Gtk.Window(title=title)
-    display = Gdk.Display.get_default()
-    monitor = display.get_primary_monitor() or display.get_monitor(0)
-    if monitor:
-        height = min(height, max(320, monitor.get_workarea().height - 80))
-    window.set_default_size(width, height)
-    window.set_position(Gtk.WindowPosition.CENTER)
-    window.set_icon_from_file(str(ASSETS / "icons/mark.png"))
-    window.connect("destroy", Gtk.main_quit)
-    provider = Gtk.CssProvider()
-    provider.load_from_path("/etc/applecy/preferences.css")
-    Gtk.StyleContext.add_provider_for_screen(
-        Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-    )
-    window.set_name("applecy-preferences")
-    content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=13, margin=22)
-    scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vscrollbar_policy=Gtk.PolicyType.AUTOMATIC)
-    scroller.add(content)
-    window.add(scroller)
-    return window, content
 
-
-def label(text):
-    item = Gtk.Label(label=text, xalign=0, wrap=True)
-    item.set_max_width_chars(58)
-    return item
-
-
-def heading(text):
-    title = label(text)
-    title.get_style_context().add_class("section")
-    return title
-
-
-def header(title):
-    row = Gtk.Box(spacing=12)
-    mark = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ASSETS / "icons/mark.png"), 58, 58, True)
-    row.pack_start(Gtk.Image.new_from_pixbuf(mark), False, False, 0)
-    text = label(title)
-    text.get_style_context().add_class("headline")
-    row.pack_start(text, True, True, 0)
-    return row
-
-
-def message(area, text, is_error=False):
-    area.set_text(text)
-    style = area.get_style_context()
-    if is_error:
-        style.add_class("error")
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--session"]:
+        session_media()
+    elif sys.argv[1:] == ["--welcome-music"]:
+        welcome_music()
     else:
-        style.remove_class("error")
-
-
-def settings_window():
-    title = tr("Настройки ApplecY", "ApplecY Settings")
-    window, content = frame("ApplecY Settings", 560, 490)
-    content.add(header(title))
-    if can_register():
-        create = Gtk.Button(label=tr("Создать учётную запись", "Create a personal account"))
-        create.set_halign(Gtk.Align.START)
-        create.connect("clicked", lambda _button: Gio.Subprocess.new(
-            [WIZARD], Gio.SubprocessFlags.NONE
-        ))
-        content.add(create)
-    content.add(heading(tr("Оформление", "Appearance")))
-    wallpaper = Gtk.Box(spacing=8)
-    choose = Gtk.Button(label=tr("Выбрать обои", "Choose wallpaper"))
-    reset = Gtk.Button(label=tr("Вернуть обои ApplecY", "Restore ApplecY wallpaper"))
-    wallpaper.add(choose)
-    wallpaper.add(reset)
-    content.add(wallpaper)
-
-    status = label("")
-
-    def change(key, value):
-        try:
-            save(key, value)
-            message(status, "")
-            return True
-        except OSError:
-            message(status, tr("Не удалось сохранить настройки.", "Could not save your settings."), True)
-            return False
-
-    def choose_wallpaper(_button):
-        picker = Gtk.FileChooserNative.new(
-            "Choose a Picture", window, Gtk.FileChooserAction.OPEN,
-            tr("Выбрать", "Choose"), tr("Отмена", "Cancel")
-        )
-        images = Gtk.FileFilter()
-        images.set_name(tr("Изображения", "Images"))
-        images.add_pixbuf_formats()
-        picker.add_filter(images)
-        if picker.run() == Gtk.ResponseType.ACCEPT:
-            path = picker.get_filename()
-            try:
-                check = GdkPixbuf.Pixbuf.new_from_file_at_scale(path, 96, 96, True)
-            except (TypeError, GLib.Error):
-                message(status, tr("Не удалось открыть изображение.", "Could not open the image."), True)
-            else:
-                if check:
-                    change("wallpaper", path)
-        picker.destroy()
-
-    choose.connect("clicked", choose_wallpaper)
-    reset.connect("clicked", lambda _button: change("wallpaper", DEFAULT_WALLPAPER))
-
-    content.add(heading(tr("Звук ApplecY", "ApplecY Sounds")))
-    sound = load()
-    for key, text in (
-        ("startup", tr("Звук запуска и приветственная музыка", "Startup sounds and welcome music")),
-        ("ambient", tr("Тихая фоновая музыка", "Quiet ambient music")),
-    ):
-        toggle = Gtk.CheckButton(label=text, active=sound[key])
-        toggle.connect("toggled", lambda button, setting: change(setting, button.get_active()), key)
-        content.add(toggle)
-
-    preview = Gtk.Button(label=tr("Прослушать звук запуска", "Play startup chime"))
-    preview.set_halign(Gtk.Align.START)
-
-    def preview_sound(_button):
-        Gio.Subprocess.new(
-            ["/usr/bin/pw-play", "--volume", "0.56", str(ASSETS / "sounds/startup.ogg")],
-            Gio.SubprocessFlags.NONE
-        )
-
-    preview.connect("clicked", preview_sound)
-    content.add(preview)
-
-    content.add(heading(tr("Устройства и подключение", "Devices and connectivity")))
-    devices = Gtk.FlowBox(selection_mode=Gtk.SelectionMode.NONE, max_children_per_line=4)
-    for name, program in (
-        (tr("Сеть", "Network"), "/usr/local/lib/applecy/applecy-network"),
-        (tr("Звук", "Audio"), "pavucontrol"),
-        ("Bluetooth", "blueman-manager"),
-        (tr("Дисплей", "Display"), "wdisplays"),
-    ):
-        button = Gtk.Button(label=name)
-        button.connect("clicked", lambda _button, app: Gio.Subprocess.new([app], Gio.SubprocessFlags.NONE), program)
-        devices.add(button)
-    content.add(devices)
-
-    about = label("ApplecY OS")
-    about.get_style_context().add_class("details")
-    content.add(about)
-    content.add(status)
-    window.show_all()
-    Gtk.main()
-
-
-def can_register():
-    return getpass.getuser() == "applecy" and Path("/run/live/medium").is_mount() and not PERSONAL_LOGIN.exists()
-
-
-if sys.argv[1:] == ["--session"]:
-    session_media()
-elif sys.argv[1:] == ["--welcome-music"]:
-    welcome_music()
-else:
-    settings_window()
+        from applecy_settings import ComputerSettings
+        sys.exit(ComputerSettings(load, save, play, DEFAULT_WALLPAPER).run(sys.argv))

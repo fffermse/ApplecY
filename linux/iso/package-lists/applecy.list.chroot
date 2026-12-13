@@ -49,6 +49,10 @@ blueman
 polkitd
 lxpolkit
 sudo
+pkexec
+power-profiles-daemon
+swayidle
+wlopm
 unattended-upgrades
 curl
 nodejs

@@ -1,0 +1,47 @@
+#!/usr/bin/python3
+"""The optional ApplecY desktop bubble."""
+from math import sin
+from time import monotonic
+
+import cairo
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import GLib, Gtk, GtkLayerShell
+
+from applecy_ui import image
+
+view = Gtk.Window()
+view.set_name("applecy-mascot")
+view.set_size_request(128, 132)
+view.set_app_paintable(True)
+view.set_visual(view.get_screen().get_rgba_visual())
+GtkLayerShell.init_for_window(view)
+GtkLayerShell.set_layer(view, GtkLayerShell.Layer.BOTTOM)
+GtkLayerShell.set_exclusive_zone(view, -1)
+GtkLayerShell.set_anchor(view, GtkLayerShell.Edge.RIGHT, True)
+GtkLayerShell.set_anchor(view, GtkLayerShell.Edge.BOTTOM, True)
+GtkLayerShell.set_margin(view, GtkLayerShell.Edge.RIGHT, 26)
+GtkLayerShell.set_margin(view, GtkLayerShell.Edge.BOTTOM, 72)
+sprite = image("bubble", 112).get_pixbuf()
+fixed = Gtk.Fixed()
+view.add(fixed)
+character = Gtk.Image.new_from_pixbuf(sprite)
+fixed.put(character, 8, 8)
+view.connect("realize", lambda widget: widget.input_shape_combine_region(cairo.Region()))
+view.connect("destroy", Gtk.main_quit)
+provider = Gtk.CssProvider()
+provider.load_from_data(b"#applecy-mascot { background: transparent; }")
+view.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
+def bob():
+    now = monotonic()
+    fixed.move(character, 8 + round(2 * sin(now * .7)), 9 + round(7 * sin(now * 1.6)))
+    character.set_opacity(.95 + .05 * sin(now * .8))
+    return GLib.SOURCE_CONTINUE
+
+
+view.show_all()
+GLib.timeout_add(48, bob)
+Gtk.main()

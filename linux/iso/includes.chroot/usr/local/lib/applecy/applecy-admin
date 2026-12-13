@@ -1,0 +1,62 @@
+#!/usr/bin/python3
+"""Administrator-only account creation and Live USB recovery."""
+import fcntl
+import json
+import os
+from pathlib import Path
+import pwd
+import re
+import subprocess
+import sys
+
+from applecy_recovery import switch
+
+
+def create_user():
+    data = json.loads(sys.stdin.buffer.readline(4096))
+    username, name, password = (data[key] for key in ("username", "name", "password"))
+    if (not all(isinstance(value, str) for value in (username, name, password))
+            or not re.fullmatch(r"[a-z][a-z0-9_-]{1,30}", username)
+            or not 1 <= len(name.strip()) <= 60 or ":" in name or "," in name
+            or not 8 <= len(password) <= 128 or any(c in "\r\n\x00" for c in name + password)):
+        raise ValueError("invalid")
+    try:
+        pwd.getpwnam(username)
+    except KeyError:
+        pass
+    else:
+        raise ValueError("exists")
+    home = Path("/home", username)
+    if home.exists() or home.is_symlink():
+        raise ValueError("exists")
+    subprocess.run(("/usr/sbin/useradd", "--create-home", "--user-group", "--shell", "/bin/bash",
+                    "--home-dir", str(home), "--comment", name.strip(), "--", username), check=True, capture_output=True)
+    try:
+        subprocess.run(("/usr/sbin/chpasswd",), input=f"{username}:{password}\n",
+                       text=True, check=True, capture_output=True)
+    except (OSError, subprocess.SubprocessError):
+        subprocess.run(("/usr/sbin/userdel", "--remove", "--", username), capture_output=True, check=False)
+        raise
+
+
+def main():
+    if os.geteuid() != 0 or len(sys.argv) != 2 or sys.argv[1] not in {"create-user", "reset", "cancel-reset"}:
+        return 2
+    try:
+        with open("/run/lock/applecy-admin.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            if sys.argv[1] == "create-user":
+                create_user()
+            else:
+                switch(cancel=sys.argv[1] == "cancel-reset")
+    except (ValueError, KeyError) as error:
+        print("exists" if str(error) == "exists" else "invalid")
+        return 1
+    except (OSError, subprocess.SubprocessError):
+        print("failed")
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
