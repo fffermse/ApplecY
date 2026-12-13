@@ -148,7 +148,7 @@ def welcome_music():
             if marker.is_file() or not load()["startup"]:
                 return
             playback = subprocess.run(
-                ["/usr/bin/pw-play", "--volume", "0.28", str(ASSETS / "music/welcome-mix.ogg")],
+                ["/usr/bin/pw-play", "--volume", "0.14", str(ASSETS / "music/welcome-mix.ogg")],
                 timeout=45, check=False,
             )
             if playback.returncode == 0:

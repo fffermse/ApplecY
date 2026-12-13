@@ -85,6 +85,8 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
 from applecy_network import NetworkPane
+from applecy_setup_scene import AMBIENT, Lagoon, SetupAudio
+from applecy_ui import animations_enabled
 
 
 class Wizard:
@@ -106,16 +108,103 @@ class Wizard:
         self.window.set_default_size(850, 620)
         self.window.set_icon_from_file(MARK)
         self.window.connect("delete-event", lambda *_args: True)
-        self.window.connect("destroy", Gtk.main_quit)
+        self.window.connect("destroy", self.destroyed)
+        self.audio = SetupAudio()
+        self.audio.on_error = self.audio_error
+        self.motion = animations_enabled()
+        display = self.window.get_display()
+        monitor = display.get_primary_monitor() or display.get_monitor(0)
+        available_height = monitor.get_geometry().height if monitor else 620
+        self.panel_height = min(555, max(360, available_height - 40))
         provider = Gtk.CssProvider()
         provider.load_from_path("/etc/applecy/setup.css")
         Gtk.StyleContext.add_provider_for_screen(
             Gdk.Screen.get_default(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
-        self.layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.window.add(self.layout)
+        surface = Gtk.Overlay()
+        self.lagoon = Lagoon()
+        self.lagoon.motion(self.motion)
+        surface.add(self.lagoon)
+        self.window.add(surface)
+        self.pages = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE,
+                               transition_duration=210 if self.motion else 0,
+                               valign=Gtk.Align.CENTER, halign=Gtk.Align.FILL)
+        self.pages.set_hhomogeneous(False)
+        self.pages.set_vhomogeneous(False)
+        surface.add_overlay(self.pages)
+        self.start_audio = GLib.timeout_add(450, self.begin_audio)
         self.show_page()
         self.window.fullscreen()
+
+    def begin_audio(self):
+        self.start_audio = 0
+        return self.audio.start()
+
+    def destroyed(self, *_args):
+        if self.start_audio:
+            GLib.source_remove(self.start_audio)
+        self.audio.close()
+        Gtk.main_quit()
+
+    def audio_error(self, source):
+        if source != AMBIENT:
+            self.audio.choose(AMBIENT)
+            self.track_status.set_text(self.tr("Трек не открылся. Включена музыка ApplecY.",
+                                               "The track could not be played. ApplecY music is playing."))
+        else:
+            self.track_status.set_text(self.tr("Воспроизведение сейчас недоступно.", "Audio playback is currently unavailable."))
+
+    def motion_changed(self, checkbox):
+        self.motion = checkbox.get_active()
+        self.lagoon.motion(self.motion)
+        self.pages.set_transition_duration(210 if self.motion else 0)
+
+    def toggle_control(self, title, enabled, callback):
+        toggle = Gtk.CheckButton(label=title, active=enabled)
+        toggle.connect("toggled", callback)
+        return toggle
+
+    def sound_menu(self):
+        menu = Gtk.MenuButton(label=self.tr("Звук и эффекты", "Sound and motion"))
+        menu.get_style_context().add_class("wizard-audio-button")
+        popup = Gtk.Popover.new(menu)
+        popup.get_style_context().add_class("wizard-audio")
+        menu.set_popover(popup)
+        options = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=12)
+        options.set_size_request(280, -1)
+        options.add(self.text(self.tr("Звук и эффекты", "Sound and motion"), "field-title"))
+        options.add(self.toggle_control(self.tr("Тихая музыка", "Quiet music"), self.audio.music_enabled,
+                                       lambda toggle: self.audio.toggle_music(toggle.get_active())))
+        options.add(self.toggle_control(self.tr("Звук пузырьков", "Bubble sounds"), self.audio.effects_enabled,
+                                       lambda toggle: self.audio.toggle_effects(toggle.get_active())))
+        options.add(self.toggle_control(self.tr("Движение фона", "Background motion"), self.motion, self.motion_changed))
+        self.track_status = self.text("", "wizard-track")
+        self.track_status.set_max_width_chars(32)
+        options.add(self.track_status)
+        options.add(self.button(self.tr("Выбрать аудиофайл", "Choose an audio file"), self.choose_music))
+        popup.add(options)
+        self.display_track()
+        options.show_all()
+        return menu
+
+    def display_track(self):
+        path = self.audio.path
+        self.track_status.set_text(self.tr("Фон ApplecY", "ApplecY soundtrack") if path == AMBIENT else path.name)
+
+    def choose_music(self, _button):
+        picker = Gtk.FileChooserNative.new("Choose Setup Music", self.window, Gtk.FileChooserAction.OPEN,
+                                           self.tr("Выбрать", "Choose"), self.tr("Отмена", "Cancel"))
+        formats = Gtk.FileFilter()
+        formats.set_name(self.tr("Аудиофайлы", "Audio files"))
+        for extension in ("*.m4a", "*.M4A", "*.mp3", "*.MP3", "*.ogg", "*.OGG", "*.wav", "*.WAV", "*.flac", "*.FLAC"):
+            formats.add_pattern(extension)
+        picker.add_filter(formats)
+        if picker.run() == Gtk.ResponseType.ACCEPT:
+            source = picker.get_filename()
+            if source:
+                self.audio.choose(source)
+                self.display_track()
+        picker.destroy()
 
     def tr(self, russian, english):
         return russian if self.language.startswith("ru") else english
@@ -130,6 +219,7 @@ class Wizard:
         button = Gtk.Button(label=title)
         if primary:
             button.get_style_context().add_class("wizard-primary")
+        button.connect("clicked", lambda *_: self.audio.pulse())
         button.connect("clicked", action)
         return button
 
@@ -153,40 +243,63 @@ class Wizard:
             combo.append(value, description)
         combo.set_active_id(self.data[key])
         combo.connect("changed", lambda item: self.data.__setitem__(key, item.get_active_id()))
+        combo.connect("changed", lambda *_: self.audio.pulse())
         self.body.add(combo)
         return combo
 
     def show_page(self):
-        for widget in self.layout.get_children():
-            widget.destroy()
+        old = self.pages.get_visible_child()
+        layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=11)
+        layout.set_margin_start(18)
+        layout.set_margin_end(18)
+        layout.set_margin_top(14)
+        layout.set_margin_bottom(14)
+        layout.set_halign(Gtk.Align.CENTER)
+        layout.set_size_request(715, self.panel_height)
 
-        header = Gtk.Box(spacing=15, margin=18)
+        header = Gtk.Box(spacing=13)
         header.get_style_context().add_class("wizard-header")
         icon = GdkPixbuf.Pixbuf.new_from_file_at_scale(MARK, 47, 47, True)
         header.add(Gtk.Image.new_from_pixbuf(icon))
-        title = self.tr("Настройка ApplecY OS", "ApplecY OS Setup")
-        self.window.set_title("ApplecY OS Setup")
-        header.add(self.text(title, "wizard-title"))
-        self.layout.pack_start(header, False, False, 0)
+        identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, valign=Gtk.Align.CENTER)
+        identity.add(self.text(self.tr("Настройка ApplecY", "Set up ApplecY"), "wizard-title"))
+        meter = Gtk.ProgressBar()
+        meter.set_fraction((self.index + 1) / len(STEPS))
+        meter.get_accessible().set_name(self.tr(f"Шаг {self.index + 1} из {len(STEPS)}",
+                                               f"Step {self.index + 1} of {len(STEPS)}"))
+        identity.add(meter)
+        header.pack_start(identity, True, True, 0)
+        self.effects = self.sound_menu()
+        self.effects.set_valign(Gtk.Align.CENTER)
+        header.pack_start(self.effects, False, False, 0)
+        layout.pack_start(header, False, False, 0)
+        self.window.set_title("ApplecY Setup")
 
-        central = Gtk.Box()
-        self.layout.pack_start(central, True, True, 0)
-        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=5, margin=18)
-        sidebar.get_style_context().add_class("wizard-sidebar")
+        central = Gtk.Box(spacing=11)
+        layout.pack_start(central, True, True, 0)
+        sidebar_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_width=166)
+        sidebar_scroll.get_style_context().add_class("wizard-sidebar")
+        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         for index, (ru, en) in enumerate(STEPS):
             state = "step-current" if index == self.index else "step"
-            title = self.tr(ru, en)
-            sidebar.add(self.text(("✓  " if index < self.index else "") + title, state))
-        central.pack_start(sidebar, False, False, 0)
+            row = Gtk.Box(spacing=7)
+            row.get_style_context().add_class(state)
+            mark = Gtk.Label(label="✓" if index < self.index else str(index + 1))
+            mark.get_style_context().add_class("step-mark")
+            row.add(mark)
+            row.pack_start(self.text(self.tr(ru, en)), True, True, 0)
+            sidebar.pack_start(row, False, False, 0)
+        sidebar_scroll.add(sidebar)
+        central.pack_start(sidebar_scroll, False, False, 0)
 
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, vscrollbar_policy=Gtk.PolicyType.AUTOMATIC)
         scroll.get_style_context().add_class("wizard-panel")
-        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=14, margin=28)
-        self.body.set_valign(Gtk.Align.START)
+        self.body = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=22,
+                            valign=Gtk.Align.START)
         scroll.add(self.body)
         central.pack_start(scroll, True, True, 0)
 
-        footer = Gtk.Box(spacing=10, margin=17)
+        footer = Gtk.Box(spacing=9)
         footer.get_style_context().add_class("wizard-footer")
         self.message = self.text("", "wizard-message")
         footer.pack_start(self.message, True, True, 0)
@@ -198,24 +311,36 @@ class Wizard:
         self.back.set_sensitive(self.index > 0)
         footer.add(self.back)
         footer.add(self.forward)
-        self.layout.pack_start(footer, False, False, 0)
+        layout.pack_start(footer, False, False, 0)
 
         builders = (
             self.welcome, self.language_page, self.license_page, self.time_page, self.computer_page,
             self.network_page, self.protection_page, self.account_page, self.finish_page,
         )
         builders[self.index]()
+        self.pages.add(layout)
+        layout.show_all()
+        self.pages.set_visible_child(layout)
         self.window.show_all()
+        if old is not None:
+            def retire():
+                if old.get_parent() == self.pages and old != self.pages.get_visible_child():
+                    old.destroy()
+                return GLib.SOURCE_REMOVE
+            GLib.timeout_add(240 if self.motion else 1, retire)
 
     def heading(self, russian, english):
         self.body.add(self.text(self.tr(russian, english), "page-title"))
 
     def welcome(self):
-        self.heading("Добро пожаловать в ApplecY", "Welcome to ApplecY")
-        self.body.add(self.text(self.tr(
+        greeting = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
+        greeting.get_style_context().add_class("wizard-welcome")
+        greeting.add(self.text(self.tr("Добро пожаловать в ApplecY", "Welcome to ApplecY"), "page-title"))
+        greeting.add(self.text(self.tr(
             "Настройте язык, время и подключение, затем выберите, как войти в систему.",
             "Set your language, time and connection, then choose how to sign in."
         )))
+        self.body.add(greeting)
         if not self.persistent:
             self.body.add(self.text(self.tr(
                 "Работает временный режим. Чтобы аккаунт, файлы и настройки сохранились после перезагрузки, "
@@ -223,6 +348,16 @@ class Wizard:
                 "This is a temporary session. Keeping your account, files and settings after restart "
                 "requires a non-zero persistent partition size when writing the drive in Rufus."
             ), "wizard-note"))
+        water = Gtk.DrawingArea(height_request=96)
+        water.connect("draw", self.welcome_bubbles)
+        self.body.pack_start(water, False, False, 0)
+
+    @staticmethod
+    def welcome_bubbles(area, canvas):
+        width, height = area.get_allocated_width(), area.get_allocated_height()
+        for x, y, radius in ((.17, .57, 14), (.31, .70, 5), (.50, .48, 36), (.65, .25, 10), (.84, .58, 20)):
+            Lagoon.bubble(canvas, width * x, height * y, radius)
+        return False
 
     def language_page(self):
         self.heading("Рабочий язык и регион", "Working language and region")
@@ -252,6 +387,7 @@ class Wizard:
             "Я ознакомился с условиями и принимаю их", "I have read and accept the terms"
         ), active=self.data["license_accepted"])
         def changed(widget):
+            self.audio.pulse()
             self.data["license_accepted"] = widget.get_active()
             self.forward.set_sensitive(widget.get_active())
 
@@ -430,6 +566,9 @@ class Wizard:
             self.registration_failed(outcome)
             return
         self.data["password"] = self.data["repeat"] = ""
+        self.audio.toggle_music(False)
+        self.audio.toggle_effects(False)
+        self.effects.set_sensitive(False)
         self.message.set_text(self.tr("Аккаунт создан. Открывается экран входа.",
                                       "Account created. Opening the sign-in screen."))
         if outcome == "restart":
