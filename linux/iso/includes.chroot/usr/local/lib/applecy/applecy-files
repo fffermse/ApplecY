@@ -298,7 +298,7 @@ class Files:
 
         volume.mount(Gio.MountMountFlags.NONE, Gtk.MountOperation(parent=self.window), None, mounted)
 
-    def browse(self, target, remember=True):
+    def browse(self, target, remember=True, stepping_back=False):
         if self.enumeration:
             self.enumeration.cancel()
         cancel = Gio.Cancellable()
@@ -315,12 +315,15 @@ class Files:
                 if not cancel.is_cancelled():
                     self.loader.stop()
                     self.location_ready = bool(self.location_title.get_text())
-                    self.results.set_visible_child_name("files")
+                    old_page = "empty" if self.location_ready and not self.list.get_children() else "files"
+                    self.results.set_visible_child_name(old_page)
                     self.note(tr("Не удалось открыть эту папку.", "Could not open this folder."))
                 return
             if cancel.is_cancelled():
                 return
-            if remember and not folder.equal(self.location):
+            if stepping_back and self.back_stack and self.back_stack[-1].equal(folder):
+                self.back_stack.pop()
+            elif remember and not folder.equal(self.location):
                 self.back_stack.append(self.location)
             self.location = folder
             current_name = folder.get_parse_name()
@@ -501,7 +504,7 @@ class Files:
 
     def previous(self, _button):
         if self.back_stack and self.location_ready:
-            self.browse(self.back_stack.pop(), remember=False)
+            self.browse(self.back_stack[-1], remember=False, stepping_back=True)
 
     def parent(self, _button):
         parent = self.location.get_parent()

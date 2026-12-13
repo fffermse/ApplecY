@@ -63,12 +63,12 @@ class Launcher:
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
         card.set_size_request(540, 430)
         card.get_style_context().add_class("applecy-launcher-panel")
-        blocker = Gtk.EventBox(visible_window=False, halign=Gtk.Align.START, valign=Gtk.Align.END,
-                               margin_start=10, margin_bottom=62)
+        blocker = Gtk.EventBox(visible_window=False)
         blocker.add(card)
         blocker.connect("button-press-event", lambda *_: True)
         self.reveal = Gtk.Revealer(transition_type=Gtk.RevealerTransitionType.SLIDE_UP,
-                                   transition_duration=180, halign=Gtk.Align.START, valign=Gtk.Align.END)
+                                   transition_duration=180, halign=Gtk.Align.START, valign=Gtk.Align.END,
+                                   margin_start=10, margin_bottom=62)
         self.reveal.add(blocker)
         overlay.add_overlay(self.reveal)
 

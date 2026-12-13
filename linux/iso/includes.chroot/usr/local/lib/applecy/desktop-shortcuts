@@ -132,6 +132,7 @@ class Desktop:
             self.area.put(tile, 12, min(430, 14 + slot * 84))
             self.icons[key] = tile
         self.layout()
+        self.choose(self.selected if self.selected in self.icons else None)
         self.area.show_all()
 
     def resized(self, _widget, size):
