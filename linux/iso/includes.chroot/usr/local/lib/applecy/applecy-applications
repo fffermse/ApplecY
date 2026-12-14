@@ -36,6 +36,13 @@ def output(*args):
     return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL)
 
 
+def package_installed(package):
+    try:
+        return output("/usr/bin/dpkg-query", "-W", "-f=${db:Status-Abbrev}", "--", package).startswith("ii")
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
 def installed():
     apps = {}
     if PACKAGES.is_dir():
@@ -160,11 +167,7 @@ class Applications(Gtk.Application):
 
     def refresh_catalog(self):
         for package, action in self.catalog_actions.items():
-            try:
-                status = output("/usr/bin/dpkg-query", "-W", "-f=${db:Status-Abbrev}", "--", package)
-            except (OSError, subprocess.SubprocessError):
-                status = ""
-            present = status.startswith("ii")
+            present = package_installed(package)
             action.set_label(tr("Установлено", "Installed") if present else tr("Установить", "Install"))
             action.set_sensitive(not present and not self.busy)
 
@@ -200,8 +203,11 @@ class Applications(Gtk.Application):
                         if cached.returncode or not cached.stdout.strip():
                             raise
                 GLib.idle_add(self.install_progress)
-                subprocess.run(("/usr/bin/pkcon", "--plain", "--noninteractive", "install", package),
-                               check=True, capture_output=True, text=True, timeout=1800)
+                result = subprocess.run(("/usr/bin/pkcon", "--plain", "--noninteractive", "install", package),
+                                        check=True, capture_output=True, text=True, timeout=1800)
+                if not package_installed(package):
+                    error = (result.stderr or result.stdout).strip()
+                    error = error or tr("Система не подтвердила установку.", "The system could not verify the installation.")
             except (OSError, subprocess.SubprocessError) as problem:
                 details = getattr(problem, "stderr", None) or getattr(problem, "stdout", None) or ""
                 if isinstance(details, bytes):
