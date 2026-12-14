@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=Installed Applications
-Name[ru]=Установленные приложения
+Name=Application Center
+Name[ru]=Центр приложений
 Exec=/usr/local/lib/applecy/applecy-applications
 Icon=/usr/share/applecy/icons/settings.png
 Categories=Settings;PackageManager;

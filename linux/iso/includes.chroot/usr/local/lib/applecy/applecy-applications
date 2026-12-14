@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Installed applications and the ApplecY Trash drop target."""
+"""ApplecY application catalog, installed apps and Trash drop target."""
 from pathlib import Path
 import re
 import subprocess
@@ -190,14 +190,23 @@ class Applications(Gtk.Application):
             error = ""
             try:
                 if not self.catalog_ready:
-                    subprocess.run(("/usr/bin/pkcon", "--plain", "--noninteractive", "refresh"),
-                                   check=True, capture_output=True, text=True, timeout=300)
-                    self.catalog_ready = True
+                    try:
+                        subprocess.run(("/usr/bin/pkcon", "--plain", "--noninteractive", "refresh"),
+                                       check=True, capture_output=True, text=True, timeout=300)
+                        self.catalog_ready = True
+                    except (subprocess.CalledProcessError, subprocess.TimeoutExpired):
+                        cached = subprocess.run(("/usr/bin/apt-cache", "show", package),
+                                                capture_output=True, text=True, timeout=10)
+                        if cached.returncode or not cached.stdout.strip():
+                            raise
                 GLib.idle_add(self.install_progress)
                 subprocess.run(("/usr/bin/pkcon", "--plain", "--noninteractive", "install", package),
                                check=True, capture_output=True, text=True, timeout=1800)
             except (OSError, subprocess.SubprocessError) as problem:
-                error = (getattr(problem, "stderr", None) or getattr(problem, "stdout", None) or str(problem)).strip()
+                details = getattr(problem, "stderr", None) or getattr(problem, "stdout", None) or ""
+                if isinstance(details, bytes):
+                    details = details.decode(errors="replace")
+                error = details.strip() or str(problem)
             GLib.idle_add(self.finish_install, title, error)
 
         threading.Thread(target=run, daemon=True).start()

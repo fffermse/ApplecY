@@ -262,7 +262,7 @@ class Desktop:
             self.choose(key)
             actions = [(tr("Открыть", "Open"), lambda: self.open(key))]
             if key == "trash":
-                actions.append((tr("Установленные приложения", "Installed applications"),
+                actions.append((tr("Центр приложений", "Application Center"),
                                 lambda: self.run((LIB + "applecy-applications",))))
                 actions.append((tr("Восстановить ярлыки", "Restore shortcuts"), self.restore))
             else:

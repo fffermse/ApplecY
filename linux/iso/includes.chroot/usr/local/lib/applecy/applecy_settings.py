@@ -400,7 +400,7 @@ class ComputerSettings(Gtk.Application):
     def apps(self, page):
         page.add(label(tr("Управление установленными приложениями и файлами.", "Manage installed applications and files."),
                        subtitle=True))
-        self.link(page, tr("Установленные приложения", "Installed applications"), (LIB + "applecy-applications",))
+        self.link(page, tr("Центр приложений", "Application Center"), (LIB + "applecy-applications",))
         self.link(page, tr("Открыть консоль", "Open terminal"), ("foot",))
         self.link(page, tr("Открыть Путеводитель", "Open Pathfinder"), (LIB + "applecy-files",))
 
