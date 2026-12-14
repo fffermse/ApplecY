@@ -59,7 +59,7 @@ test -r /.applecy/INFO/ChatGPT
 test -x /.applecy/INFO/.support/start
 test -x /.applecy/INFO/.support/codex
 test -r /usr/lib/applecy-voice/models/ru_RU-denis-medium.onnx
-test -r /usr/lib/applecy-voice/models/en_US-amy-low.onnx
+test -r /usr/lib/applecy-voice/models/en_US-john-medium.onnx
 test -x /usr/lib/applecy-chat/llama-cli
 test -r /usr/lib/applecy-chat/model.gguf
 test -r /usr/share/applecy/mascot/talk-blink.png

@@ -454,8 +454,6 @@ class Bubble:
             return
         self.sad = sad
         self.show_frame("sad" if sad else "idle")
-        cyrillic = any("а" <= c.lower() <= "я" or c.lower() == "ё" for c in value)
-        model = "ru_RU-denis-medium" if cyrillic else "en_US-amy-low"
         self.wave = tempfile.TemporaryDirectory(prefix="applecy-bubble-")
         path = str(Path(self.wave.name, "bubble.wav"))
         launcher = Gio.SubprocessLauncher(flags=Gio.SubprocessFlags.STDIN_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
@@ -463,9 +461,8 @@ class Bubble:
         launcher.setenv("OPENBLAS_NUM_THREADS", "1", True)
         try:
             cpus = ",".join(str(cpu) for cpu in sorted(os.sched_getaffinity(0))[:2])
-            self.voice_task = launcher.spawnv(("/usr/bin/nice", "-n", "8", "/usr/bin/taskset", "-c", cpus, "/usr/bin/python3", "-S", "-m",
-                "piper_tts", "-m", str(VOICE / "models" / (model + ".onnx")),
-                "--length-scale", "1.03", "--output-file", path))
+            self.voice_task = launcher.spawnv(("/usr/bin/nice", "-n", "8", "/usr/bin/taskset", "-c", cpus,
+                                              "/usr/bin/python3", "-S", LIB + "applecy_mascot_voice.py", path))
             self.voice_task.communicate_utf8_async(value, None, self.synthesized, path)
         except (OSError, GLib.Error):
             self.speech_ended(error=True)
@@ -504,9 +501,11 @@ class Bubble:
             self.speech_timer = 0
         if not self.chat_task:
             self.show_frame("idle")
-        if error:
-            self.note(tr("Голос временно недоступен.", "Voice is temporarily unavailable."))
-            if self.sad and not self.chat_task:
+        if error and not self.chat_task and not self.queued_reply:
+            if self.prompt:
+                status = tr("Голос временно недоступен.", "Voice is temporarily unavailable.")
+                self.note(self.answer.get_text() + "\n" + status)
+            if self.sad:
                 self.show_frame("sad")
                 GLib.timeout_add_seconds(2, self.finish_unvoiced_error)
         queued, self.queued_reply = self.queued_reply, None
