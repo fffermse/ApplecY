@@ -20,6 +20,17 @@ PREFIX = Path.home() / ".local"
 PACKAGES = PREFIX / "lib/node_modules"
 NPM_NAME = re.compile(r"(?:@[a-zA-Z0-9][\w.-]*/)?[a-zA-Z0-9][\w.-]*", re.ASCII)
 
+CATALOG = (
+    ("abiword", "AbiWord", "editor", "Создание и редактирование документов", "Create and edit documents"),
+    ("gnumeric", "Gnumeric", "calendar", "Таблицы, формулы и графики", "Spreadsheets, formulas and charts"),
+    ("geany", "Geany", "terminal", "Редактор кода и проектов", "Code and project editor"),
+    ("file-roller", tr("Архиватор", "Archive Manager"), "files", "Распаковка ZIP и других архивов",
+     "Unpack ZIP and other archives"),
+    ("audacity", "Audacity", "music", "Запись и редактирование звука", "Record and edit audio"),
+    ("evince", tr("Читалка PDF", "Document Viewer"), "pdf", "Просмотр PDF и других документов",
+     "Read PDF and other documents"),
+)
+
 
 def output(*args):
     return subprocess.check_output(args, text=True, stderr=subprocess.DEVNULL)
@@ -66,6 +77,8 @@ class Applications(Gtk.Application):
         self.view = None
         self.busy = False
         self.package_bus = None
+        self.catalog_ready = False
+        self.catalog_actions = {}
 
     def do_command_line(self, line):
         args = line.get_arguments()[1:]
@@ -76,20 +89,29 @@ class Applications(Gtk.Application):
 
     def do_activate(self):
         if not self.view:
-            self.view, content = window("Applications", "settings", 565, 485, self)
+            self.view, content = window("Applications", "settings", 675, 515, self)
             self.view.connect("destroy", lambda *_: setattr(self, "view", None))
-            heading = label(tr("Установленные приложения", "Installed applications"))
-            heading.get_style_context().add_class("applecy-heading")
-            content.pack_start(heading, False, False, 0)
-            content.pack_start(label(tr("Перетащите приложение в Корзину, чтобы удалить его.",
-                                        "Drag an application to the Trash to uninstall it."), subtitle=True), False, False, 0)
+            heading = Gtk.Box(spacing=10)
+            heading.get_style_context().add_class("aero-banner")
+            heading.add(image("settings", 45))
+            caption = label(tr("Центр приложений", "Application Center"))
+            caption.get_style_context().add_class("applecy-heading")
+            heading.add(caption)
+            content.add(heading)
+            notebook = Gtk.Notebook()
+            content.pack_start(notebook, True, True, 0)
+            store = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=10)
+            notebook.append_page(store, label(tr("Каталог", "Catalog")))
+            self.build_catalog(store)
+            manage = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin=10)
+            notebook.append_page(manage, label(tr("Установленные", "Installed")))
+            manage.add(label(tr("Перетащите приложение в Корзину, чтобы удалить его.",
+                                "Drag an application to the Trash to uninstall it."), subtitle=True))
             scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
             self.list = Gtk.ListBox(activate_on_single_click=False)
             self.list.connect("row-activated", lambda _list, row: self.confirm(row.item))
             scroll.add(self.list)
-            content.pack_start(scroll, True, True, 0)
-            self.status = label("", subtitle=True)
-            content.pack_start(self.status, False, False, 0)
+            manage.pack_start(scroll, True, True, 0)
             targets = Gtk.Box(spacing=10)
             target = Gtk.Button()
             target.add(image("trash", 38))
@@ -100,10 +122,101 @@ class Applications(Gtk.Application):
             target.connect("drag-data-received", self.dropped)
             targets.add(target)
             targets.add(button(tr("Обновить", "Refresh"), lambda *_: self.refresh()))
-            content.pack_start(targets, False, False, 0)
+            manage.add(targets)
+            self.status = label("", subtitle=True)
+            content.add(self.status)
             self.refresh()
+            self.refresh_catalog()
             self.view.show_all()
         self.view.present()
+
+    def build_catalog(self, store):
+        self.catalog_actions.clear()
+        search = Gtk.SearchEntry(placeholder_text=tr("Найти приложение", "Find an application"))
+        store.add(search)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        store.pack_start(scroll, True, True, 0)
+        cards = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        cards.set_filter_func(lambda row: search.get_text().strip().casefold() in row.terms)
+        search.connect("search-changed", lambda *_: cards.invalidate_filter())
+        scroll.add(cards)
+        for package, name, icon, ru, en in CATALOG:
+            item = Gtk.ListBoxRow()
+            details = tr(ru, en)
+            item.terms = f"{name} {details} {package}".casefold()
+            row = Gtk.Box(spacing=10, margin=8)
+            row.get_style_context().add_class("aero-toolbar")
+            row.add(image(icon, 33))
+            texts = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            texts.add(label(name))
+            texts.add(label(details, subtitle=True))
+            row.pack_start(texts, True, True, 0)
+            action = button(tr("Установить", "Install"),
+                            lambda _, pkg=package, title=name: self.confirm_install(pkg, title), primary=True)
+            self.catalog_actions[package] = action
+            row.add(action)
+            item.add(row)
+            cards.add(item)
+
+    def refresh_catalog(self):
+        for package, action in self.catalog_actions.items():
+            try:
+                status = output("/usr/bin/dpkg-query", "-W", "-f=${db:Status-Abbrev}", "--", package)
+            except (OSError, subprocess.SubprocessError):
+                status = ""
+            present = status.startswith("ii")
+            action.set_label(tr("Установлено", "Installed") if present else tr("Установить", "Install"))
+            action.set_sensitive(not present and not self.busy)
+
+    def confirm_install(self, package, title):
+        if self.busy:
+            return
+        dialog = Gtk.MessageDialog(transient_for=self.view, modal=True, message_type=Gtk.MessageType.QUESTION,
+            buttons=Gtk.ButtonsType.NONE, text=tr(f"Установить «{title}»?", f"Install {title}?"),
+            secondary_text=tr("Приложение скачается из системного каталога. Может потребоваться пароль администратора.",
+                              "The app will download from the system catalog. An administrator password may be required."))
+        dialog.add_button(tr("Отмена", "Cancel"), Gtk.ResponseType.CANCEL)
+        dialog.add_button(tr("Установить", "Install"), Gtk.ResponseType.ACCEPT)
+        accepted = dialog.run() == Gtk.ResponseType.ACCEPT
+        dialog.destroy()
+        if not accepted:
+            return
+        self.busy = True
+        self.refresh_catalog()
+        self.status.set_text(tr("Подключаемся к каталогу…", "Connecting to the catalog…"))
+        self.hold()
+
+        def run():
+            error = ""
+            try:
+                if not self.catalog_ready:
+                    subprocess.run(("/usr/bin/pkcon", "--plain", "--noninteractive", "refresh"),
+                                   check=True, capture_output=True, text=True, timeout=300)
+                    self.catalog_ready = True
+                GLib.idle_add(self.install_progress)
+                subprocess.run(("/usr/bin/pkcon", "--plain", "--noninteractive", "install", package),
+                               check=True, capture_output=True, text=True, timeout=1800)
+            except (OSError, subprocess.SubprocessError) as problem:
+                error = (getattr(problem, "stderr", None) or getattr(problem, "stdout", None) or str(problem)).strip()
+            GLib.idle_add(self.finish_install, title, error)
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def install_progress(self):
+        if self.view:
+            self.status.set_text(tr("Скачиваем и устанавливаем…", "Downloading and installing…"))
+        return GLib.SOURCE_REMOVE
+
+    def finish_install(self, title, error):
+        self.busy = False
+        if self.view:
+            self.refresh()
+            self.refresh_catalog()
+            self.status.set_text(tr(f"«{title}» готово. Ищи приложение в меню «Пуск».",
+                                    f"{title} is ready. Find it in the Start menu.") if not error else
+                                 tr("Установка не завершена. ", "Installation did not finish. ") + error.splitlines()[-1][:220])
+        self.release()
+        return GLib.SOURCE_REMOVE
 
     def refresh(self):
         try:
@@ -143,8 +256,8 @@ class Applications(Gtk.Application):
         dialog = Gtk.MessageDialog(transient_for=self.view, modal=True, message_type=Gtk.MessageType.QUESTION,
                                    buttons=Gtk.ButtonsType.NONE,
                                    text=tr(f"Удалить «{app.name}»?", f"Uninstall {app.name}?"),
-                                   secondary_text=tr("Приложение можно установить заново через консоль.",
-                                                     "You can reinstall the application from the terminal."))
+                                   secondary_text=tr("После удаления приложение закроется для запуска из меню.",
+                                                     "The application will be removed from the menu."))
         dialog.add_button(tr("Отмена", "Cancel"), Gtk.ResponseType.CANCEL)
         dialog.add_button(tr("Удалить", "Uninstall"), Gtk.ResponseType.ACCEPT)
         dialog.set_default_response(Gtk.ResponseType.CANCEL)
@@ -216,6 +329,7 @@ class Applications(Gtk.Application):
         self.busy = False
         if self.view:
             self.refresh()
+            self.refresh_catalog()
             if error:
                 self.status.set_text(tr("Не удалось удалить приложение. ", "Could not uninstall the application. ") + error)
             else:

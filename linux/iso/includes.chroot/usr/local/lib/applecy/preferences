@@ -74,6 +74,7 @@ def session_media():
     startup = mascot = idle = None
     idle_settings = quiet = None
     ticks = 0
+    mascot_retry = 0
 
     def exit_session(_signal, _frame):
         raise SystemExit(0)
@@ -82,7 +83,7 @@ def session_media():
     signal.signal(signal.SIGINT, exit_session)
 
     def update():
-        nonlocal current_wallpaper, wallpaper, ambient, startup, mascot, idle, idle_settings, quiet, ticks
+        nonlocal current_wallpaper, wallpaper, ambient, startup, mascot, idle, idle_settings, quiet, ticks, mascot_retry
         if compositor and not Path(f"/proc/{compositor}").exists():
             loop.quit()
             return GLib.SOURCE_REMOVE
@@ -104,11 +105,15 @@ def session_media():
         else:
             stop(ambient)
             ambient = None
-        if values["mascot"] and mascot is None and os.environ.get("WAYLAND_DISPLAY"):
+        if mascot and mascot.poll() is not None:
+            mascot = None
+        if values["mascot"] and mascot is None and ticks >= mascot_retry and os.environ.get("WAYLAND_DISPLAY"):
             mascot = optional([LIB + "applecy-mascot"])
+            mascot_retry = ticks + 8
         elif not values["mascot"] and mascot is not None:
             stop(mascot)
             mascot = None
+            mascot_retry = 0
         delays = values["display_idle"], values["sleep_idle"]
         if idle_settings != delays and os.environ.get("WAYLAND_DISPLAY"):
             stop(idle)

@@ -24,7 +24,7 @@ from applecy_state import load, save
 
 LIB = "/usr/local/lib/applecy/"
 VOICE = Path("/usr/lib/applecy-voice")
-POSITION = "mascot-position.json"
+POSITION = "mascot-position-v2.json"
 SIZE = 132
 FRAME_SIZE = 116
 SPRITES = Path("/usr/share/applecy/mascot")
@@ -67,20 +67,27 @@ class Bubble:
         stored = load(POSITION, {})
         x = stored.get("x") if isinstance(stored, dict) else None
         y = stored.get("y") if isinstance(stored, dict) else None
-        self.place(x if isinstance(x, int) else width - SIZE - 24,
-                   y if isinstance(y, int) else height - SIZE - 62)
+        self.place(x if isinstance(x, int) else width - SIZE - 62,
+                   y if isinstance(y, int) else height - SIZE - 120)
 
         provider = Gtk.CssProvider()
         provider.load_from_data(b"""
             #applecy-mascot { background: transparent; }
             #applecy-bubble-input { background: transparent; }
             #applecy-bubble-input .bubble-card {
-                background-image: linear-gradient(to bottom, #f8feff, #d5f1f8);
-                border: 1px solid #78b6ce;
-                border-radius: 12px;
-                box-shadow: inset 0 1px #fff;
-                padding: 5px;
+                background-image: linear-gradient(155deg, rgba(252,255,255,.98), rgba(191,239,255,.89) 49%, rgba(147,213,243,.87) 50%, rgba(232,255,243,.96));
+                border: 1px solid rgba(216,249,255,.97);
+                border-radius: 23px;
+                box-shadow: inset 0 1px #ffffff, inset 0 -2px rgba(49,147,199,.36);
+                padding: 6px 9px;
             }
+            #applecy-bubble-input entry,
+            #applecy-bubble-input button { border-radius: 16px; min-height: 25px; }
+            #applecy-bubble-input entry {
+                padding-left: 10px;
+                background-image: linear-gradient(to bottom, #f8feff, #e1f4fb);
+            }
+            #applecy-bubble-input .bubble-card label { padding: 2px 6px; }
         """)
         Gtk.StyleContext.add_provider_for_screen(self.view.get_screen(), provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
         names = ("idle", "blink", "talk-small", "talk-blink", *PALETTES, *THINKING,
@@ -294,8 +301,6 @@ class Bubble:
         self.position_prompt()
         self.prompt.show_all()
         self.entry.grab_focus()
-        if self.chat_task:
-            self.note(tr("Пузырёк думает…", "Bubble is thinking…"))
 
     def position_prompt(self):
         width, height = self.bounds()
@@ -404,7 +409,7 @@ class Bubble:
             self.think()
             if self.motion:
                 self.think_timer = GLib.timeout_add(540, self.think)
-            self.note(tr("Пузырёк думает…", "Bubble is thinking…"))
+            self.note("")
         except (OSError, GLib.Error):
             self.clear_prompt_file()
             self.reply(tr("Не удалось запустить локальный разговор.", "Could not start the local conversation."), error=True)

@@ -1,6 +1,7 @@
 #!/usr/bin/python3
 """Egle, the ApplecY web browser."""
 import base64
+from functools import lru_cache
 import ipaddress
 import json
 import re
@@ -121,17 +122,22 @@ class BrowserWindow:
         self.window.connect("destroy", self.cleanup)
         self.downloads = {}
         self.closed_tabs = []
+        self.saved_tabs = [uri for uri in load("egle-tabs.json", [])[:20]
+                           if isinstance(uri, str) and is_web(uri)]
+        self.persist_source = 0
         self.finding = None
         self.bookmarks = self.read_bookmarks()
         self.software_video = load("egle-video.json", False)
 
-        toolbar = Gtk.Box(spacing=6, margin_start=10, margin_end=10, margin_top=8, margin_bottom=8)
+        toolbar = Gtk.Box(spacing=6, margin_start=8, margin_end=8, margin_top=8, margin_bottom=7)
+        toolbar.get_style_context().add_class("egle-glass-toolbar")
         self.content.pack_start(toolbar, False, False, 0)
         self.back = self.tool(toolbar, "‹", tr("Назад", "Back"), lambda _b: self.current().go_back())
         self.forward = self.tool(toolbar, "›", tr("Вперёд", "Forward"), lambda _b: self.current().go_forward())
         self.reload = self.tool(toolbar, "↻", tr("Обновить / остановить", "Reload / stop"), self.reload_page)
 
         self.entry = Gtk.Entry(placeholder_text=tr("Поиск или адрес сайта", "Search or enter an address"))
+        self.entry.get_style_context().add_class("egle-glass-address")
         self.entry.set_icon_activatable(Gtk.EntryIconPosition.PRIMARY, False)
         self.entry.connect("activate", self.navigate)
         self.entry.connect("focus-out-event", lambda *_args: self.sync())
@@ -178,8 +184,16 @@ class BrowserWindow:
         add = button("+", lambda _b: self.new_tab(focus=True))
         add.set_tooltip_text(tr("Новая вкладка", "New tab"))
         add.show()
-        self.tabs.set_action_widget(add, Gtk.PackType.END)
+        actions = Gtk.Box(spacing=3, margin_end=6)
+        actions.add(add)
+        self.restore = button(tr("Вернуть вкладки", "Restore tabs"), self.restore_tabs)
+        self.restore.set_no_show_all(True)
+        self.restore.set_visible(bool(self.saved_tabs))
+        actions.add(self.restore)
+        actions.show()
+        self.tabs.set_action_widget(actions, Gtk.PackType.END)
         self.tabs.connect("switch-page", self.switch_tab)
+        self.tabs.connect("page-reordered", lambda *_: self.queue_session())
         self.content.pack_start(self.tabs, True, True, 0)
         self.status = label("", subtitle=True)
         self.status.set_margin_start(12)
@@ -192,9 +206,34 @@ class BrowserWindow:
         self.window.connect("key-press-event", self.keyboard)
 
     def cleanup(self, _window):
+        if self.persist_source:
+            GLib.source_remove(self.persist_source)
+            self.persist_source = 0
+        self.save_session(keep_previous=True)
         for download in tuple(self.downloads):
             download.cancel()
         self.context.disconnect_by_func(self.download_started)
+
+    def queue_session(self):
+        if not self.persist_source:
+            self.persist_source = GLib.timeout_add(450, self.save_session)
+
+    def save_session(self, keep_previous=False):
+        self.persist_source = 0
+        urls = [uri for page in self.tabs.get_children() if is_web(uri := page.get_uri())][:20]
+        if urls or not keep_previous:
+            if urls or not self.saved_tabs:
+                save("egle-tabs.json", urls)
+        return GLib.SOURCE_REMOVE
+
+    def restore_tabs(self, _button):
+        urls, self.saved_tabs = self.saved_tabs, []
+        self.restore.hide()
+        current = self.current()
+        if current and not is_web(current.get_uri()) and urls:
+            current.load_uri(urls.pop(0))
+        for url in urls:
+            self.new_tab(url)
 
     @staticmethod
     def tool(parent, symbol, hint, callback):
@@ -275,6 +314,7 @@ class BrowserWindow:
         self.tabs.remove_page(page)
         web.destroy()
         self.sync()
+        self.queue_session()
 
     def create_tab(self, web, action):
         uri = action.get_request().get_uri()
@@ -331,13 +371,16 @@ class BrowserWindow:
         return True
 
     @staticmethod
-    def home(web):
+    @lru_cache(maxsize=2)
+    def home_markup(motion):
         icon = base64.b64encode((ICONS / "egle.png").read_bytes()).decode("ascii")
         source = Path(HOME).read_text(encoding="utf-8")
         landscape = base64.b64encode(LAGOON.read_bytes()).decode("ascii") if LAGOON.is_file() else ""
-        source = (source.replace("{{icon}}", icon).replace("{{language}}", tr("ru", "en"))
-                  .replace("{{landscape}}", landscape).replace("{{motion}}", "motion" if animations_enabled() else ""))
-        web.load_html(source, None)
+        return (source.replace("{{icon}}", icon).replace("{{language}}", tr("ru", "en"))
+                .replace("{{landscape}}", landscape).replace("{{motion}}", "motion" if motion else ""))
+
+    def home(self, web):
+        web.load_html(self.home_markup(animations_enabled()), None)
 
     @staticmethod
     def update_tab(web, _change, widget):
@@ -388,8 +431,11 @@ class BrowserWindow:
             web.reload()
 
     def load_changed(self, web, event):
-        if event == WebKit2.LoadEvent.COMMITTED and web == self.current():
-            self.notice("")
+        if event == WebKit2.LoadEvent.COMMITTED:
+            if web == self.current():
+                self.notice("")
+            if is_web(web.get_uri()):
+                self.queue_session()
 
     def load_failed(self, web, _event, uri, error):
         if web != self.current():
@@ -426,19 +472,39 @@ class BrowserWindow:
         download.connect("finished", self.download_finished)
 
     def save_download(self, download, suggested):
+        name = Path(suggested or "download").name
+        if name in ("", ".", ".."):
+            name = "download"
+        name = name[:150]
         try:
             folder = download_folder()
             folder.mkdir(parents=True, exist_ok=True)
         except OSError:
-            self.notice(tr("Папка загрузок недоступна. Проверьте накопитель в Вычислителе.",
-                           "Downloads are unavailable. Check the drive in Workstation."))
-            download.cancel()
-            return True
+            self.pick_download_folder(download, name)
+        else:
+            self.start_download(download, folder, name)
+        return True
 
-        name = Path(suggested or "download").name
-        if name in ("", ".", ".."):
-            name = "download"
-        name = name[:180]
+    def pick_download_folder(self, download, name):
+        picker = Gtk.FileChooserNative.new(
+            tr("Выберите папку для загрузки", "Choose a download folder"), self.window,
+            Gtk.FileChooserAction.SELECT_FOLDER, tr("Сохранить здесь", "Save here"), tr("Отмена", "Cancel"))
+        picker.set_local_only(True)
+
+        def picked(widget, response):
+            path = widget.get_filename() if response == Gtk.ResponseType.ACCEPT else None
+            widget.destroy()
+            if download not in self.downloads:
+                return
+            if path:
+                self.start_download(download, Path(path), name)
+            else:
+                download.cancel()
+
+        picker.connect("response", picked)
+        picker.show()
+
+    def start_download(self, download, folder, name):
         path = folder / name
         reserved = {task.get_destination() for task in self.downloads if task.get_destination()}
         suffix = 2
@@ -480,7 +546,7 @@ class BrowserWindow:
         row = self.downloads.pop(download, None)
         if row:
             status, progress, cancel = row
-            status.set_text(tr("Сохранено в «Загрузки»", "Saved to Downloads"))
+            status.set_text(tr("Файл сохранён", "File saved"))
             progress.set_fraction(1)
             cancel.destroy()
             destination = Gio.File.new_for_uri(download.get_destination())

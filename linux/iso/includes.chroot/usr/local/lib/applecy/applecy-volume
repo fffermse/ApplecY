@@ -32,18 +32,25 @@ class Sound(Gtk.Application):
         if self.view:
             self.view.present()
             return
-        self.view, content = window("Sound", "music", 470, 188, self)
+        self.view, content = window("Sound", "music", 470, 234, self)
+        content.get_style_context().add_class("applecy-volume-card")
         self.view.connect("destroy", lambda *_: setattr(self, "view", None))
         banner = Gtk.Box(spacing=10)
         banner.get_style_context().add_class("aero-banner")
         banner.add(image("music", 42))
-        banner.add(label(tr("Громкость", "Volume")))
+        title = label(tr("Громкость", "Volume"))
+        title.get_style_context().add_class("applecy-heading")
+        banner.pack_start(title, True, True, 0)
+        self.meter = label(f"{DEFAULT}%")
+        self.meter.get_style_context().add_class("applecy-volume-meter")
+        banner.add(self.meter)
         content.add(banner)
         self.slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, DEFAULT, 1)
-        self.slider.set_digits(0)
+        self.slider.set_draw_value(False)
+        for level in (0, 100, DEFAULT):
+            self.slider.add_mark(level, Gtk.PositionType.BOTTOM, str(level) + "%")
         self.slider.set_sensitive(False)
         self.slider.set_value(DEFAULT)
-        self.slider.connect("format-value", lambda _, value: f"{value:.0f}%")
         self.slider.get_accessible().set_name(tr("Громкость", "Volume"))
         self.slider.connect("value-changed", self.change)
         content.add(self.slider)
@@ -51,9 +58,11 @@ class Sound(Gtk.Application):
         content.add(self.message)
         self.view.show_all()
         self.view.present()
-        self.worker(None)
+        if not self.busy:
+            self.worker(None)
 
     def change(self, slider):
+        self.meter.set_text(f"{slider.get_value():.0f}%")
         if self.syncing:
             return
         self.pending = round(slider.get_value())
@@ -85,7 +94,7 @@ class Sound(Gtk.Application):
         if self.view and self.pending is None:
             self.message.set_text(tr("Выход звука недоступен.", "Audio output is unavailable.") if result is None else "")
             self.slider.set_sensitive(True)
-            if result is not None and level is None:
+            if result is not None:
                 self.syncing = True
                 self.slider.set_value(result)
                 self.syncing = False
