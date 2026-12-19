@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=ApplecY Calendar
-Name[ru]=Календарь ApplecY
+Name=Averon Calendar
+Name[ru]=Календарь Averon
 Exec=/usr/local/lib/applecy/applecy-clock
 Icon=/usr/share/applecy/icons/calendar.png
 Categories=Office;Calendar;

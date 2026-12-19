@@ -96,7 +96,7 @@ class Launcher:
         title = label(GLib.get_user_name())
         title.get_style_context().add_class("applecy-heading")
         heading.pack_start(title, True, True, 0)
-        heading.add(label("ApplecY"))
+        heading.add(label("Averon"))
         card.pack_start(heading, False, False, 0)
         self.search = Gtk.SearchEntry(placeholder_text=tr("Найти приложение, файл или папку", "Find an app, file or folder"))
         card.pack_start(self.search, False, False, 0)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthesize a short, soft glass bubble for ApplecY's setup controls."""
+"""Synthesize a short, soft glass bubble for Averon's setup controls."""
 from math import exp, sin, tau
 from pathlib import Path
 import struct

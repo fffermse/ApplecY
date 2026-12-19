@@ -1,4 +1,4 @@
-"""User folders and desktop links shared by the ApplecY shell."""
+"""User folders and desktop links shared by the Averon shell."""
 from hashlib import sha256
 import fcntl
 from pathlib import Path

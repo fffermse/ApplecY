@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Read photos and PDF documents in native ApplecY windows."""
+"""Read photos and PDF documents in native Averon windows."""
 import sys
 from math import ceil
 
@@ -37,7 +37,7 @@ class Reader(Gtk.Application):
 class Viewer:
     def __init__(self, application, mode):
         self.mode = mode
-        self.title = "ApplecY Photos" if mode == PHOTO else "PDF Reader"
+        self.title = "Averon Photos" if mode == PHOTO else "PDF Reader"
         icon = "photos" if mode == PHOTO else "pdf"
         self.window, self.content = window(self.title, icon, 850, 620, application)
         self.document = None

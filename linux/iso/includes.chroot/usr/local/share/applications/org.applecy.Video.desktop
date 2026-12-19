@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=ApplecY Video Player
-Name[ru]=Видео ApplecY
+Name=Averon Video Player
+Name[ru]=Видео Averon
 Exec=/usr/local/lib/applecy/applecy-video %U
 Icon=/usr/share/applecy/icons/video.png
 Categories=AudioVideo;Video;Player;

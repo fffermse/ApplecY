@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
 <openbox_menu>
-  <menu id="root-menu" label="ApplecY">
+  <menu id="root-menu" label="Averon">
     <item label="Applications"><action name="Execute" command="/usr/local/lib/applecy/control applications"/></item>
     <item label="Velora"><action name="Execute" command="/usr/local/lib/applecy/applecy-egle"/></item>
     <item label="Pathfinder"><action name="Execute" command="/usr/local/lib/applecy/applecy-files"/></item>

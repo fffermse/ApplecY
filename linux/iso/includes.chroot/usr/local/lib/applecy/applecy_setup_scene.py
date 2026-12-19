@@ -1,4 +1,4 @@
-"""Artwork and audio used while configuring ApplecY."""
+"""Artwork and audio used while configuring Averon."""
 from math import sin, tau
 from pathlib import Path
 from time import monotonic

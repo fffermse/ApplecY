@@ -1,4 +1,4 @@
-"""ApplecY's Wi-Fi panel, shared by first-run setup and the desktop."""
+"""Averon's Wi-Fi panel, shared by first-run setup and the desktop."""
 import uuid
 
 import gi

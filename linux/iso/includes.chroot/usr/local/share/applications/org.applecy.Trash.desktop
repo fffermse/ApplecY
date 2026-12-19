@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=ApplecY Trash
+Name=Averon Trash
 Name[ru]=Корзина
 Exec=/usr/local/lib/applecy/applecy-trash
 Icon=/usr/share/applecy/icons/trash.png

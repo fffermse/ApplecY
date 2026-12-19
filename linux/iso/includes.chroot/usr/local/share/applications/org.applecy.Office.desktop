@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=ApplecY Office
+Name=Averon Office
 Comment=Writer, Calc, Impress
 Comment[ru]=Документы, таблицы и презентации
 Exec=/usr/local/lib/applecy/applecy-office

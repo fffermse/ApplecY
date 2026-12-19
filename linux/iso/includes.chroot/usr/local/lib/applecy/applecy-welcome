@@ -86,7 +86,7 @@ class Welcome:
         greeting = tr("Добро пожаловать", "Welcome")
         if user.pw_name != "applecy":
             greeting += ", " + name
-        for line, px, y, weight in (("ApplecY", 24, 40, Pango.Weight.SEMIBOLD),
+        for line, px, y, weight in (("Averon", 24, 40, Pango.Weight.SEMIBOLD),
                                     (greeting, min(52, width / 22), 102, Pango.Weight.LIGHT)):
             layout = PangoCairo.create_layout(text)
             font = Pango.FontDescription()

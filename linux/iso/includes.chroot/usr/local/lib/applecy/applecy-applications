@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""ApplecY application catalog, installed apps and Trash drop target."""
+"""Averon application catalog, installed apps and Trash drop target."""
 from pathlib import Path
 import re
 import subprocess

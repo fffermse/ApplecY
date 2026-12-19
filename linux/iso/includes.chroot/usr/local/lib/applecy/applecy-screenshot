@@ -10,7 +10,7 @@ from gi.repository import GLib
 
 
 def notify(title, message):
-    subprocess.run(("notify-send", "--app-name=ApplecY", "--icon=/usr/share/applecy/icons/photos.png",
+    subprocess.run(("notify-send", "--app-name=Averon", "--icon=/usr/share/applecy/icons/photos.png",
                     title, message), check=False)
 
 

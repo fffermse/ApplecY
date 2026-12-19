@@ -2,7 +2,7 @@
   "name": "applecy-desktop",
   "version": "1.0.0",
   "private": true,
-  "description": "ApplecY Desktop — cross-platform desktop shell and Linux desktop environment prototype",
+  "description": "Averon Desktop — cross-platform desktop shell and Linux desktop environment prototype",
   "main": "electron/main.cjs",
   "scripts": {
     "start": "electron .",
@@ -17,7 +17,7 @@
   },
   "build": {
     "appId": "com.applecy.desktop",
-    "productName": "ApplecY",
+    "productName": "Averon",
     "directories": {
       "output": "release"
     },
@@ -52,11 +52,11 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "ApplecY",
-      "artifactName": "ApplecY-${version}-Setup-${arch}.${ext}"
+      "shortcutName": "Averon",
+      "artifactName": "Averon-${version}-Setup-${arch}.${ext}"
     },
     "portable": {
-      "artifactName": "ApplecY-${version}-Portable-${arch}.${ext}"
+      "artifactName": "Averon-${version}-Portable-${arch}.${ext}"
     },
     "linux": {
       "target": [
@@ -74,18 +74,18 @@
         }
       ],
       "category": "System",
-      "executableName": "applecy",
-      "artifactName": "ApplecY-${version}-${arch}.${ext}",
+      "executableName": "averon",
+      "artifactName": "Averon-${version}-${arch}.${ext}",
       "desktop": {
         "entry": {
-          "Name": "ApplecY",
-          "Comment": "ApplecY Desktop Environment",
+          "Name": "Averon",
+          "Comment": "Averon Desktop Environment",
           "Categories": "System;Utility;",
           "Terminal": "false",
-          "StartupWMClass": "ApplecY"
+          "StartupWMClass": "Averon"
         }
       },
-      "maintainer": "ApplecY Project <fffermse@users.noreply.github.com>",
+      "maintainer": "Averon Project <fffermse@users.noreply.github.com>",
       "syncDesktopName": true
     },
     "deb": {
@@ -126,11 +126,12 @@
         "polkitd",
         "xwayland"
       ]
-    }
+    },
+    "icon": "electron/averon.png"
   },
   "author": {
-    "name": "ApplecY Project",
+    "name": "Averon Project",
     "email": "fffermse@users.noreply.github.com"
   },
-  "desktopName": "ApplecY"
+  "desktopName": "Averon"
 }

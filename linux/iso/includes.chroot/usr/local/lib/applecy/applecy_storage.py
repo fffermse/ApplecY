@@ -5,7 +5,7 @@ from applecy_state import load, save
 from gi.repository import GLib
 
 STATE = "data-drive.json"
-FOLDER = "ApplecY Files"
+FOLDER = "Averon Files"
 
 
 def selected_mount():
@@ -17,7 +17,10 @@ def selected_mount():
 def data_folder(mount):
     if not mount.is_mount() or mount == Path("/"):
         raise OSError("drive is not mounted")
+    legacy = mount / "ApplecY Files"
     folder = mount / FOLDER
+    if legacy.is_dir() and not folder.exists():
+        folder = legacy
     if folder.resolve().parent != mount.resolve() or folder.is_symlink():
         raise OSError("invalid data folder")
     return folder

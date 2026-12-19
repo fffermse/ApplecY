@@ -547,7 +547,7 @@ class Status:
         self.usb.set_tooltip_text("\n".join(drives.values()) or tr("USB-накопители", "USB drives"))
         if self.usb_paths is not None:
             for path in drives.keys() - self.usb_paths:
-                self.run("notify-send", "--app-name=ApplecY", tr("Подключён USB-накопитель", "USB drive connected"), drives[path])
+                self.run("notify-send", "--app-name=Averon", tr("Подключён USB-накопитель", "USB drive connected"), drives[path])
         self.usb_paths = set(drives)
 
 

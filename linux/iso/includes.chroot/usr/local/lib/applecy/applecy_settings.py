@@ -1,4 +1,4 @@
-"""ApplecY's computer settings and supported desktop system services."""
+"""Averon's computer settings and supported desktop system services."""
 import getpass
 import json
 import os
@@ -40,7 +40,7 @@ class ComputerSettings(Gtk.Application):
         banner.add(image("mark", 54))
         title = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         title.add(self.heading(tr("Параметры компьютера", "Computer Settings")))
-        title.add(label("ApplecY · " + socket.gethostname(), subtitle=True))
+        title.add(label("Averon · " + socket.gethostname(), subtitle=True))
         banner.pack_start(title, True, True, 0)
         content.pack_start(banner, False, False, 0)
 
@@ -220,7 +220,7 @@ class ComputerSettings(Gtk.Application):
         page.add(label(tr("Сведения о компьютере", "About this computer"), subtitle=True))
         memory = Path("/proc/meminfo").read_text().splitlines()[0].split()[1]
         disk = shutil.disk_usage(Path.home())
-        page.add(label(f"ApplecY  ·  {socket.gethostname()}"))
+        page.add(label(f"Averon  ·  {socket.gethostname()}"))
         page.add(label(tr(f"Оперативная память · {int(memory) / 2**20:.1f} ГБ",
                           f"RAM · {int(memory) / 2**20:.1f} GiB")))
         page.add(label(tr(f"Свободно на томе профиля · {disk.free / 2**30:.1f} ГБ",
@@ -281,7 +281,7 @@ class ComputerSettings(Gtk.Application):
                 unavailable.show()
 
         self.command(("powerprofilesctl", "list"), listed, announce=False, failure=unavailable.show)
-        page.add(label(tr("Время бездействия в сеансе ApplecY", "Idle time in an ApplecY session"), subtitle=True))
+        page.add(label(tr("Время бездействия в сеансе Averon", "Idle time in an Averon session"), subtitle=True))
         for key, title, choices in (
             ("display_idle", tr("Выключать экран через", "Turn the display off after"), (60, 180, 300, 600, 900, 1800)),
             ("sleep_idle", tr("Переходить в сон через", "Suspend after"), (300, 600, 900, 1800, 3600)),
@@ -376,7 +376,7 @@ class ComputerSettings(Gtk.Application):
             picker.destroy()
 
         page.add(button(tr("Выбрать обои", "Choose wallpaper"), choose_wallpaper))
-        page.add(button(tr("Вернуть обои ApplecY", "Restore ApplecY wallpaper"), lambda *_: select(self.wallpaper)))
+        page.add(button(tr("Вернуть обои Averon", "Restore Averon wallpaper"), lambda *_: select(self.wallpaper)))
         page.add(self.switch("animations", tr("Анимации интерфейса", "Interface animations")))
         page.add(self.switch("startup", tr("Звук запуска и приветственная музыка", "Startup sounds and welcome music")))
         page.add(self.switch("ambient", tr("Тихая фоновая музыка", "Quiet ambient music")))
@@ -396,7 +396,7 @@ class ComputerSettings(Gtk.Application):
         for person in sorted(people, key=lambda entry: entry.pw_name):
             page.add(label(f"{person.pw_gecos.split(',')[0] or person.pw_name}  ·  {person.pw_name}"))
         page.add(button(tr("Выйти из сеанса", "Sign out"), lambda *_: self.confirm(
-            tr("Выйти из сеанса ApplecY?", "Sign out of ApplecY?"), tr("Сохраните открытые документы.", "Save any open documents."),
+            tr("Выйти из сеанса Averon?", "Sign out of Averon?"), tr("Сохраните открытые документы.", "Save any open documents."),
             tr("Выйти", "Sign out"), lambda: self.launch(("labwc", "--exit")))))
 
     def change_name(self, _button):
@@ -487,9 +487,9 @@ class ComputerSettings(Gtk.Application):
             state = locate()
         except (OSError, ValueError):
             state = None
-        page.add(label(tr("При сбросе ApplecY загрузится с заводскими настройками. Прежние файлы, аккаунты и приложения "
+        page.add(label(tr("При сбросе Averon загрузится с заводскими настройками. Прежние файлы, аккаунты и приложения "
                           "останутся в отдельной области на постоянном разделе флешки и будут занимать место.",
-                          "A reset starts ApplecY with factory defaults. Previous files, accounts and apps remain in a separate "
+                          "A reset starts Averon with factory defaults. Previous files, accounts and apps remain in a separate "
                           "area on the USB persistence partition and still use space."), subtitle=True))
         if state is None:
             page.add(label(tr("Для сброса нужен активный постоянный раздел Live USB со стандартной конфигурацией.",
@@ -502,7 +502,7 @@ class ComputerSettings(Gtk.Application):
                 tr("Перезагрузиться", "Restart"), lambda: self.launch((LIB + "applecy-power", "reboot")))))
         else:
             page.add(button(tr("Сброс до заводских настроек", "Reset to factory defaults"), lambda *_: self.confirm(
-                tr("Запланировать сброс ApplecY?", "Schedule an ApplecY reset?"),
+                tr("Запланировать сброс Averon?", "Schedule an Averon reset?"),
                 tr("При следующей загрузке откроется мастер первоначальной настройки. Подтвердите действие паролем администратора.",
                    "The first-run wizard will open after the next boot. Confirm this action with an administrator password."),
                 tr("Запланировать сброс", "Schedule reset"), lambda: self.recovery_action("reset"))))

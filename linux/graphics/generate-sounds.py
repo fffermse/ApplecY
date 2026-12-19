@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthesize the original ApplecY startup chime and ambient bed as WAV."""
+"""Synthesize the original Averon startup chime and ambient bed as WAV."""
 import argparse
 from array import array
 import math

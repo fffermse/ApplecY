@@ -1,20 +1,20 @@
 #!/usr/bin/python3
-"""Fade the active Wayland session into ApplecY's power screen before shutdown."""
-from math import sin, tau
+"""Fade the active Wayland session into Averon's power screen before shutdown."""
+import cairo
+from averon_motion import Scene, ease
 import sys
-from pathlib import Path
+
 from time import monotonic
 
 import gi
 gi.require_version("Gtk", "3.0")
 gi.require_version("Gdk", "3.0")
-gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("GtkLayerShell", "0.1")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell
+from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell
 
-from applecy_ui import tr
+from applecy_ui import tr, animations_enabled
 
-THEME = Path("/usr/share/plymouth/themes/applecy")
+
 
 
 class Farewell(Gtk.Application):
@@ -24,6 +24,7 @@ class Farewell(Gtk.Application):
         self.screens = []
         self.pending = False
         self.start = None
+        self.motion = animations_enabled()
 
     def do_activate(self):
         if self.pending:
@@ -40,24 +41,19 @@ class Farewell(Gtk.Application):
         for index in range(display.get_n_monitors()):
             self.present_monitor(display.get_monitor(index))
         self.start = monotonic()
-        GLib.timeout_add(32, self.animate)
-        GLib.timeout_add(1800, self.power)
+        if self.motion:
+            GLib.timeout_add(33, self.animate)
+        GLib.timeout_add(1830 if self.motion else 500, self.power)
         return GLib.SOURCE_REMOVE
 
     def present_monitor(self, monitor):
-        snapshot = None
-        try:
-            model = monitor.get_geometry()
-            geometry = f"{model.x},{model.y} {model.width}x{model.height}"
-            task = Gio.Subprocess.new(("/usr/bin/grim", "-s", "1", "-g", geometry, "-"),
-                Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
-            _ok, data, _stderr = task.communicate(None)
-            if task.get_successful():
-                snapshot = GdkPixbuf.Pixbuf.new_from_stream(Gio.MemoryInputStream.new_from_bytes(data))
-        except GLib.Error:
-            pass
+        # Alpha blends over the actual session. No synchronous screenshot, no saved pixels.
         canvas = Gtk.DrawingArea()
         screen = Gtk.ApplicationWindow(application=self)
+        screen.set_app_paintable(True)
+        visual = screen.get_screen().get_rgba_visual()
+        if visual:
+            screen.set_visual(visual)
         screen.add(canvas)
         GtkLayerShell.init_for_window(screen)
         GtkLayerShell.set_layer(screen, GtkLayerShell.Layer.OVERLAY)
@@ -66,47 +62,25 @@ class Farewell(Gtk.Application):
         GtkLayerShell.set_keyboard_mode(screen, GtkLayerShell.KeyboardMode.EXCLUSIVE)
         for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM, GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT):
             GtkLayerShell.set_anchor(screen, edge, True)
-        canvas.connect("draw", self.draw, snapshot)
+        canvas.connect("draw", self.draw, Scene(self.mode), bool(visual))
         self.screens.append((screen, canvas))
         screen.show_all()
 
-    def draw(self, area, context, snapshot):
-        width, height = area.get_allocated_width(), area.get_allocated_height()
+    def draw(self, area, context, scene, translucent):
+        w, h = area.get_allocated_width(), area.get_allocated_height()
         elapsed = monotonic() - self.start if self.start else 0
-        fade = max(0, min(1, (elapsed - .26) / .70)) if snapshot else 1
-        fade *= fade * (3 - 2 * fade)
-        if snapshot and fade < 1:
-            context.save()
-            context.scale(width / snapshot.get_width(), height / snapshot.get_height())
-            Gdk.cairo_set_source_pixbuf(context, snapshot, 0, 0)
-            context.paint()
-            context.restore()
-        if fade == 0:
-            return False
-        context.push_group()
-        context.set_source_rgb(.020, .075, .145)
+        fade = ease(elapsed/.59) if self.motion and translucent else 1
+        context.set_operator(cairo.OPERATOR_SOURCE)
+        context.set_source_rgba(0,0,0,0)
         context.paint()
-        scale = min(width / self.art.get_width(), height / self.art.get_height())
-        context.save()
-        context.translate(width / 2, height / 2)
-        context.scale(scale, scale)
-        Gdk.cairo_set_source_pixbuf(context, self.art, -self.art.get_width() / 2, -self.art.get_height() / 2)
-        context.paint()
-        for index in range(8):
-            phase = (elapsed / 3 + index / 8) % 1
-            x = (-1 if index % 2 else 1) * (113 + index % 4 * 42 + sin(phase * tau + index) * 23)
-            y = 158 - phase * 316
-            size = 20 + index % 4 * 9
-            context.save()
-            context.translate(x, y)
-            context.scale(size / self.bubble.get_width(), size / self.bubble.get_height())
-            Gdk.cairo_set_source_pixbuf(context, self.bubble, 0, 0)
-            context.paint_with_alpha(.62 * sin(phase * tau / 2))
-            context.restore()
-        context.restore()
-        context.pop_group_to_source()
-        context.paint_with_alpha(fade)
-        return False
+        context.set_operator(cairo.OPERATOR_OVER)
+        if fade < 1:
+            context.push_group()
+        scene.draw(context,w,h,elapsed if self.motion else 0)
+        if fade < 1:
+            context.pop_group_to_source()
+            context.paint_with_alpha(fade)
+        return True
 
     def animate(self):
         for _screen, canvas in self.screens:
@@ -128,7 +102,7 @@ class Farewell(Gtk.Application):
             self.failure()
 
     def failure(self):
-        Gio.Subprocess.new(("notify-send", "--app-name=ApplecY",
+        Gio.Subprocess.new(("notify-send", "--app-name=Averon",
                             tr("Не удалось выполнить действие", "Could not complete the power action")),
                            Gio.SubprocessFlags.NONE)
         self.quit()
@@ -137,7 +111,4 @@ class Farewell(Gtk.Application):
 if len(sys.argv) != 2 or sys.argv[1] not in ("poweroff", "reboot"):
     sys.exit(2)
 app = Farewell(sys.argv[1])
-art_name = "restart.png" if app.mode == "reboot" else "farewell.png"
-app.art = GdkPixbuf.Pixbuf.new_from_file(str(THEME / art_name))
-app.bubble = GdkPixbuf.Pixbuf.new_from_file(str(THEME / "glass-bubble.png"))
 sys.exit(app.run(sys.argv[:1]))

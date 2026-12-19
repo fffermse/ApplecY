@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""ApplecY's animated, draggable desktop companion."""
+"""Averon's animated, draggable desktop companion."""
 from datetime import datetime
 from array import array
 import random
@@ -377,18 +377,18 @@ class Bubble:
         error = False
         topic = question.replace("ё", "е").strip(" ?!.").removeprefix("пузырек, ")
         if topic in {"кто ты", "ты кто", "как тебя зовут", "расскажи о себе", "где ты живешь", "who are you"}:
-            response = tr("Я Пузырёк, местный житель Эплси. Плаваю между окнами и отвечаю прямо на этом компьютере, даже без интернета. А если зазеваюсь и усну, коснись меня мышкой.",
-                          "I'm Bubble, the resident of your ApplecY desktop. I float between windows and think locally, even offline. Tap me if I drift off.")
+            response = tr("Я Пузырёк, местный житель Аверона. Плаваю между окнами и отвечаю прямо на этом компьютере, даже без интернета. А если зазеваюсь и усну, коснись меня мышкой.",
+                          "I'm Bubble, the resident of your Averon desktop. I float between windows and think locally, even offline. Tap me if I drift off.")
         elif topic in {"что ты умеешь", "что умеешь", "помощь", "help", "what can you do"}:
             response = tr("Я могу подсказать время, проверить сеть и открыть приложения. Скажи, например, открой архиватор. Или просто задай вопрос, я весь внимание.",
                           "I can tell the time, check your connection and launch apps. Try open archive manager, or just ask a question.")
         elif topic in {"как дела", "как ты", "как твои дела"}:
             response = random.choice(("Держусь на плаву. Только что чуть не лопнул от любопытства. Что сегодня будем изучать?",
-                                      "Тихонько качаюсь над окнами Эплси. Знаешь, отсюда твой рабочий стол похож на целый океан. А как ты?"))
+                                      "Тихонько качаюсь над окнами Аверона. Знаешь, отсюда твой рабочий стол похож на целый океан. А как ты?"))
         elif topic.startswith(("как распаковать", "как создать архив", "как открыть архив")):
             response = "В Путеводителе выдели файлы и нажми правую кнопку мыши. Выбери создать архив или распаковать. Чтобы изменить содержимое архива, дважды щёлкни по нему."
         elif topic in {"привет", "здравствуй", "здравствуйте", "hello", "hi", "hey"}:
-            response = tr("Привет! Я Пузырёк, живу здесь, в Эплси. Расскажи, как проходит твой день?",
+            response = tr("Привет! Я Пузырёк, живу здесь, в Авероне. Расскажи, как проходит твой день?",
                           "Hi! I’m Bubble. How’s your day going?")
         elif question.strip(" ?!.") in {"время", "сколько времени", "который час", "time", "what time is it"}:
             now = datetime.now()

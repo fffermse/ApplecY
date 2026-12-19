@@ -1,4 +1,4 @@
-name: Build ApplecY OS Live ISO
+name: Build Averon Live ISO
 
 on:
   push:
@@ -34,7 +34,7 @@ jobs:
       - name: Install Node dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Build ApplecY Debian package
+      - name: Build Averon Debian package
         run: npx electron-builder --linux deb --publish never
 
       # live-build must be Debian 13's (20250505+), not Ubuntu 24.04's 3.0~a57 from 2012:
@@ -64,10 +64,10 @@ jobs:
               bash ./linux/build-live-iso.sh
             '
 
-      - name: Upload ApplecY OS ISO
+      - name: Upload Averon ISO
         uses: actions/upload-artifact@v4
         with:
-          name: ApplecY-OS-Live-ISO
+          name: Averon-Live-ISO
           path: |
             release/*.iso
             release/SHA256SUMS

@@ -13,8 +13,8 @@ def clean(text):
 def prompt(question, history):
     russian = bool(re.search("[а-яё]", question, re.IGNORECASE))
     instruction = (
-        "Ты Пузырёк из ApplecY. Поддержи разговор по-русски. Учитывай прошлые реплики. Ответь в 2–4 предложениях."
-        if russian else "You are Bubble in ApplecY. Answer accurately in 2–4 spoken sentences."
+        "Ты Пузырёк из Averon. Поддержи разговор по-русски. Учитывай прошлые реплики. Ответь в 2–4 предложениях."
+        if russian else "You are Bubble in Averon. Answer accurately in 2–4 spoken sentences."
     )
     messages = [("system", instruction)]
     # Keep the latest exchange intact for short follow-ups. Limit older

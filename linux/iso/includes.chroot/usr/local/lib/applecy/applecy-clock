@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""ApplecY's taskbar clock and calendar."""
+"""Averon's taskbar clock and calendar."""
 import json
 import locale
 import os

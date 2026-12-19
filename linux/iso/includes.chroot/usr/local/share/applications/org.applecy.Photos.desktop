@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=ApplecY Photos
-Name[ru]=Фото ApplecY
+Name=Averon Photos
+Name[ru]=Фото Averon
 Exec=/usr/local/lib/applecy/applecy-viewer photo %U
 Icon=/usr/share/applecy/icons/photos.png
 Categories=Graphics;Viewer;

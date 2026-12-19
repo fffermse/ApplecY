@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Render ApplecY's original glass icons. Requires python3-cairo."""
+"""Render Averon's original glass icons. Requires python3-cairo."""
 from pathlib import Path
 from math import pi
 
@@ -397,7 +397,6 @@ def power(ctx):
 
 # Hand-drawn system glyphs only. The application PNG masters are separate assets.
 for name, draw in {
-    "mark": logo,
     "window": window,
     "temperature": temperature,
     "bluetooth": bluetooth,

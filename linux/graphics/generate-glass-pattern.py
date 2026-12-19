@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Paint the translucent wave ornament shared by ApplecY's panels."""
+"""Paint the translucent wave ornament shared by Averon's panels."""
 from math import tau
 from pathlib import Path
 

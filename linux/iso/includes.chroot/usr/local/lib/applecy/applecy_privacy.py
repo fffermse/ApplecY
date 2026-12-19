@@ -3,9 +3,9 @@ from applecy_ui import Gtk, label
 
 
 SECTIONS = (
-    (("Область действия", "Документ описывает мастер настройки и рабочий стол ApplecY в этой версии образа.",
+    (("Область действия", "Документ описывает мастер настройки и рабочий стол Averon в этой версии образа.",
       "Мастер создаёт локальную учётную запись. Для неё не нужны почта, телефон или соединение с интернетом."),
-     ("Scope", "This notice covers setup and the ApplecY desktop in this image.",
+     ("Scope", "This notice covers setup and the Averon desktop in this image.",
       "Setup creates a local account. No email, phone number or internet connection is required.")),
     (("Имя и профиль", "Имя отображается при входе. Логин используется для прав доступа и имени домашней папки.",
       "Имена пользователей могут видеть другие пользователи компьютера. Можно указать псевдоним."),
@@ -44,9 +44,9 @@ SECTIONS = (
      ("Bubble", "Text input, answer generation and speech synthesis run locally. Bubble uses typed input.",
       "While running, Bubble keeps up to eight exchanges and a supplied name. The model and voice use temporary files. Turning Bubble off ends the chat.")),
     (("Приложения сторонних разработчиков", "При запуске Discord, ChatGPT и других сетевых приложений данные могут передаваться их поставщикам.",
-      "Правила аккаунтов, журналов и сроков хранения определяют соответствующие сервисы. Не отправляйте им пароль ApplecY."),
+      "Правила аккаунтов, журналов и сроков хранения определяют соответствующие сервисы. Не отправляйте им пароль Averon."),
      ("Third-party applications", "Launching Discord, ChatGPT or other connected apps may send data to their providers.",
-      "Each provider controls its accounts, logs and retention periods. Do not send them your ApplecY password.")),
+      "Each provider controls its accounts, logs and retention periods. Do not send them your Averon password.")),
     (("Уведомления и буфер обмена", "Текст уведомлений может отображаться на экране и в истории уведомлений. Учитывайте это при демонстрации экрана.",
       "Приложения могут получать скопированные данные при вставке. После копирования секрета замените его другим текстом."),
      ("Notifications and clipboard", "Messages may appear on screen and in notification history. Consider this when sharing your screen.",
@@ -56,9 +56,9 @@ SECTIONS = (
      ("Diagnostics", "Local service logs may contain event times, device names, file paths and error details.",
       "Setup does not send a registration report to the developer. Remove personal data before sharing screenshots or logs.")),
     (("Исправление и удаление", "Параметры профиля можно менять на устройстве. Для удаления файлов очистите также Корзину и проверьте резервные копии.",
-      "Сброс ApplecY переключает область хранения. Старые данные могут остаться на носителе. Сброс не обеспечивает безопасного стирания."),
+      "Сброс Averon переключает область хранения. Старые данные могут остаться на носителе. Сброс не обеспечивает безопасного стирания."),
      ("Changes and deletion", "Change profile settings on the device. When removing files, also empty Trash and check backups.",
-      "ApplecY reset switches the storage area. Old data can remain on the drive. Reset does not securely erase it.")),
+      "Averon reset switches the storage area. Old data can remain on the drive. Reset does not securely erase it.")),
     (("Вопросы и изменения", "Эту версию можно перечитать в параметрах системы. После обновления образа проверьте документ ещё раз.",
       "Технические вопросы можно направить через github.com/fffermse/ApplecY/issues при наличии доступа. Не публикуйте личные сведения. По данным сторонних сервисов обращайтесь к их поставщикам."),
      ("Questions and revisions", "Review this notice again in Computer Settings. Check for changes after updating the image.",
@@ -74,7 +74,7 @@ def show(parent, translate):
     box = dialog.get_content_area()
     box.set_spacing(10)
     box.set_border_width(15)
-    title = label(translate("Политика конфиденциальности", "Privacy policy") + "  ·  ApplecY  1.0")
+    title = label(translate("Политика конфиденциальности", "Privacy policy") + "  ·  Averon  1.0")
     title.get_style_context().add_class("aero-banner")
     box.add(title)
     search = Gtk.SearchEntry(placeholder_text=translate("Поиск по 15 разделам", "Search 15 sections"))

@@ -1,4 +1,4 @@
-"""Shared components for the ApplecY desktop tools."""
+"""Shared components for the Averon desktop tools."""
 import os
 from functools import lru_cache
 from pathlib import Path

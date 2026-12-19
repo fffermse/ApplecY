@@ -100,7 +100,7 @@ class Wizard:
         self.language = default_locale
         self.data = {
             "language": default_locale, "timezone": "Europe/Moscow" if default_locale.startswith("ru") else "Etc/UTC",
-            "computer": "applecy", "updates": self.persistent, "license_accepted": False,
+            "computer": "averon", "updates": self.persistent, "license_accepted": False,
             "account": "personal", "name": "", "username": "", "password": "", "repeat": "",
         }
 
@@ -151,8 +151,8 @@ class Wizard:
     def audio_error(self, source):
         if source != AMBIENT:
             self.audio.choose(AMBIENT)
-            self.track_status.set_text(self.tr("Трек не открылся. Включена музыка ApplecY.",
-                                               "The track could not be played. ApplecY music is playing."))
+            self.track_status.set_text(self.tr("Трек не открылся. Включена музыка Averon.",
+                                               "The track could not be played. Averon music is playing."))
         else:
             self.track_status.set_text(self.tr("Воспроизведение сейчас недоступно.", "Audio playback is currently unavailable."))
 
@@ -192,7 +192,7 @@ class Wizard:
 
     def display_track(self):
         path = self.audio.path
-        self.track_status.set_text(self.tr("Фон ApplecY", "ApplecY soundtrack") if path == AMBIENT else path.name)
+        self.track_status.set_text(self.tr("Фон Averon", "Averon soundtrack") if path == AMBIENT else path.name)
 
     def pick_after_close(self, popup):
         popup.popdown()
@@ -278,7 +278,7 @@ class Wizard:
         icon = GdkPixbuf.Pixbuf.new_from_file_at_scale(MARK, 47, 47, True)
         header.add(Gtk.Image.new_from_pixbuf(icon))
         identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1, valign=Gtk.Align.CENTER)
-        identity.add(self.text(self.tr("Настройка ApplecY", "Set up ApplecY"), "wizard-title"))
+        identity.add(self.text(self.tr("Настройка Averon", "Set up Averon"), "wizard-title"))
         meter = Gtk.ProgressBar()
         meter.set_fraction((self.index + 1) / len(STEPS))
         meter.get_accessible().set_name(self.tr(f"Шаг {self.index + 1} из {len(STEPS)}",
@@ -289,7 +289,7 @@ class Wizard:
         self.effects.set_valign(Gtk.Align.CENTER)
         header.pack_start(self.effects, False, False, 0)
         layout.pack_start(header, False, False, 0)
-        self.window.set_title("ApplecY Setup")
+        self.window.set_title("Averon Setup")
 
         central = Gtk.Box(spacing=11)
         layout.pack_start(central, True, True, 0)
@@ -353,7 +353,7 @@ class Wizard:
     def welcome(self):
         greeting = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=9)
         greeting.get_style_context().add_class("wizard-welcome")
-        greeting.add(self.text(self.tr("Добро пожаловать в ApplecY", "Welcome to ApplecY"), "page-title"))
+        greeting.add(self.text(self.tr("Добро пожаловать в Averon", "Welcome to Averon"), "page-title"))
         greeting.add(self.text(self.tr(
             "Настройте язык, время и подключение, затем выберите, как войти в систему.",
             "Set your language, time and connection, then choose how to sign in."
@@ -388,15 +388,15 @@ class Wizard:
     def license_page(self):
         self.heading("Соглашение и лицензии", "Agreement and licenses")
         text = self.tr(
-            "ApplecY OS включает компоненты с открытым исходным кодом. Каждый компонент распространяется "
+            "Averon включает компоненты с открытым исходным кодом. Каждый компонент распространяется "
             "на условиях собственной лицензии. Тексты лицензий пакетов входят в образ и доступны "
             "в /usr/share/doc/<пакет>/copyright. Общие тексты лицензий находятся в /usr/share/common-licenses.\n\n"
-            "Оформление и интерфейс ApplecY созданы для проекта ApplecY. Дополнительные сведения "
+            "Оформление и интерфейс Averon созданы для проекта Averon. Дополнительные сведения "
             "о компонентах приведены в NOTICE.md проекта.",
-            "ApplecY OS includes open source components. Each component is distributed under its own license. "
+            "Averon includes open source components. Each component is distributed under its own license. "
             "Package license and copyright notices are included in the image under /usr/share/doc/<package>/copyright. "
             "Common license texts are available in /usr/share/common-licenses.\n\n"
-            "The ApplecY artwork and interface were created for the ApplecY Project. See the project's NOTICE.md "
+            "The Averon artwork and interface were created for the Averon Project. See the project's NOTICE.md "
             "for additional component information."
         )
         details = self.text(text, "license-text")
@@ -451,8 +451,8 @@ class Wizard:
     def protection_page(self):
         self.heading("Защита компьютера", "Protect your computer")
         text = self.tr(
-            "ApplecY может автоматически устанавливать доступные обновления безопасности.",
-            "ApplecY can automatically install available security updates."
+            "Averon может автоматически устанавливать доступные обновления безопасности.",
+            "Averon can automatically install available security updates."
         )
         self.body.add(self.text(text))
         updates = Gtk.CheckButton(label=self.tr("Автоматические обновления безопасности",

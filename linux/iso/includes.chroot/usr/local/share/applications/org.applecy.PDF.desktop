@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=ApplecY PDF Reader
-Name[ru]=Документы PDF ApplecY
+Name=Averon PDF Reader
+Name[ru]=Документы PDF Averon
 Exec=/usr/local/lib/applecy/applecy-viewer pdf %U
 Icon=/usr/share/applecy/icons/pdf.png
 Categories=Office;Viewer;

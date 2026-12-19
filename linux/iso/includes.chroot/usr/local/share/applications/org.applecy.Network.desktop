@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=ApplecY Network
-Name[ru]=Сеть ApplecY
+Name=Averon Network
+Name[ru]=Сеть Averon
 Exec=/usr/local/lib/applecy/applecy-network
 Icon=/usr/share/applecy/icons/network.png
 Categories=Settings;DesktopSettings;

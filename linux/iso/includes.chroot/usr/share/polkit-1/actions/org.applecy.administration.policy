@@ -1,10 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
 <policyconfig>
-  <vendor>ApplecY</vendor>
+  <vendor>Averon</vendor>
   <action id="org.applecy.administration">
-    <description>Manage ApplecY accounts and recovery</description>
-    <description xml:lang="ru">Управление аккаунтами и восстановлением ApplecY</description>
+    <description>Manage Averon accounts and recovery</description>
+    <description xml:lang="ru">Управление аккаунтами и восстановлением Averon</description>
     <message>Administrator authentication is required to change this system setting</message>
     <message xml:lang="ru">Для изменения этого параметра нужен пароль администратора</message>
     <defaults>

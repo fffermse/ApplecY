@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Velora, the ApplecY web browser."""
+"""Velora, the Averon web browser."""
 from functools import lru_cache
 import ipaddress
 import json

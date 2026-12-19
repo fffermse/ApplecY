@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""ApplecY's original, offline puzzle games."""
+"""Averon's original, offline puzzle games."""
 from collections import deque
 import random
 import sys

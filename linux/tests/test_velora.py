@@ -1,4 +1,4 @@
-"""Run in the GTK test session with ApplecY assets installed."""
+"""Run in the GTK test session with Averon assets installed."""
 from pathlib import Path
 import runpy
 import sys

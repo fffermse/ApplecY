@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Storage and media overview for the ApplecY desktop."""
+"""Storage and media overview for the Averon desktop."""
 import json
 import re
 import socket
@@ -163,7 +163,7 @@ class Workstation:
                                 lambda *_: self.reset_data_drive()))
             self.storage.add(controls)
         self.heading(self.storage, tr("Диски и устройства", "Drives and devices"))
-        self.drive_card(tr("ApplecY · временное хранилище", "ApplecY · temporary storage")
+        self.drive_card(tr("Averon · временное хранилище", "Averon · temporary storage")
                         if Path("/run/live/medium").is_mount() else tr("Системный диск", "System drive"),
                         Gio.File.new_for_path("/"))
         volumes = {volume.get_identifier("unix-device"): volume for volume in self.monitor.get_volumes()}
@@ -328,7 +328,7 @@ class Workstation:
             page.pack_start(row, False, False, 0)
         self.action(page, tr("Настройки экрана", "Display settings"), "displays",
                     lambda _button: self.launch(["wdisplays"]))
-        self.action(page, tr("Настройки ApplecY", "ApplecY Settings"), "settings",
+        self.action(page, tr("Настройки Averon", "Averon Settings"), "settings",
                     lambda _button: self.launch([TOOLS + "control", "settings"]))
 
     def mount_volume(self, volume):

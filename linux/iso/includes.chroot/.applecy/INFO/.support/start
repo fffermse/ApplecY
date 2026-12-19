@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""Open a user-initiated ChatGPT or Codex session from ApplecY INFO."""
+"""Open a user-initiated ChatGPT or Codex session from Averon INFO."""
 from pathlib import Path
 import sys
 
@@ -17,7 +17,8 @@ class Info(Gtk.Application):
     def __init__(self):
         super().__init__(application_id="org.applecy.Info")
         self.view = None
-        self.workspace = Path.home() / "ApplecY Workspace"
+        legacy = Path.home() / "ApplecY Workspace"
+        self.workspace = legacy if legacy.is_dir() else Path.home() / "Averon Workspace"
 
     def do_activate(self):
         if self.view:
@@ -38,8 +39,8 @@ class Info(Gtk.Application):
         title = label(tr("Codex на этом компьютере", "Codex on this computer"))
         title.get_style_context().add_class("applecy-heading")
         content.add(title)
-        content.add(label(tr("Отдельный сеанс для работы с файлами и командами ApplecY. Нужен интернет.",
-                             "A separate session for working with ApplecY files and commands. Internet access is required."),
+        content.add(label(tr("Отдельный сеанс для работы с файлами и командами Averon. Нужен интернет.",
+                             "A separate session for working with Averon files and commands. Internet access is required."),
                           subtitle=True))
         tools = Gtk.Box(spacing=8)
         tools.add(button(tr("Выбрать папку…", "Choose folder…"), self.choose))
@@ -84,7 +85,7 @@ class Info(Gtk.Application):
         if not BINARY.is_file():
             self.status.set_text(tr("Codex отсутствует в этом образе.", "Codex is missing from this image."))
             return
-        self.launch((TERMINAL, "--hold", "--title=ApplecY INFO · Codex", str(BINARY), *args))
+        self.launch((TERMINAL, "--hold", "--title=Averon INFO · Codex", str(BINARY), *args))
 
     def login(self, _button):
         self.terminal(("login", "--device-auth"))

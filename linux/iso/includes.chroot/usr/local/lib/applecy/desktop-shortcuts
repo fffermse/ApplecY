@@ -249,7 +249,7 @@ class Desktop:
             except GLib.Error:
                 opened = False
             if not opened:
-                self.run(("notify-send", "--app-name=ApplecY", tr("Ярлык недоступен", "Shortcut unavailable"), self.pins[key]["name"]))
+                self.run(("notify-send", "--app-name=Averon", tr("Ярлык недоступен", "Shortcut unavailable"), self.pins[key]["name"]))
         else:
             self.run(self.shortcuts[key][2])
 

@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""ApplecY's dedicated interface for restoring and removing discarded files."""
+"""Averon's dedicated interface for restoring and removing discarded files."""
 from pathlib import Path
 import sys
 

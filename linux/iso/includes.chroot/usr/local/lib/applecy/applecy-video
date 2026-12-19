@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""ApplecY's local video player."""
+"""Averon's local video player."""
 import sys
 from pathlib import Path
 

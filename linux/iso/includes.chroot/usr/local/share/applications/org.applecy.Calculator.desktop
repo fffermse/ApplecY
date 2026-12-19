@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
-Name=ApplecY Calculator
-Name[ru]=Калькулятор ApplecY
+Name=Averon Calculator
+Name[ru]=Калькулятор Averon
 Exec=/usr/local/lib/applecy/applecy-calculator
 Icon=/usr/share/applecy/icons/calculator.png
 Categories=Utility;Calculator;

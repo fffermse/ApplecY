@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Emit only ApplecY's built-in Alt+Shift shortcut on the local keyboard seat."""
+"""Emit only Averon's built-in Alt+Shift shortcut on the local keyboard seat."""
 import fcntl
 import os
 import sys
@@ -16,7 +16,7 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             # Advertise a keyboard to libinput. Only the two shortcut keys are emitted.
             capabilities = {ecodes.EV_KEY: list(range(ecodes.KEY_ESC, ecodes.KEY_CAPSLOCK + 1))}
-            with UInput(capabilities, name="ApplecY Layout Switch") as device:
+            with UInput(capabilities, name="Averon Layout Switch") as device:
                 time.sleep(.28)
                 for key, value in ((ecodes.KEY_LEFTALT, 1), (ecodes.KEY_LEFTSHIFT, 1),
                                    (ecodes.KEY_LEFTSHIFT, 0), (ecodes.KEY_LEFTALT, 0)):

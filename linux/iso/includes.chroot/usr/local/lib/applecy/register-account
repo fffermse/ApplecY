@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Bootstrap one personal account from the ApplecY Live setup session."""
+"""Bootstrap one personal account from the Averon Live setup session."""
 import fcntl
 import json
 import os

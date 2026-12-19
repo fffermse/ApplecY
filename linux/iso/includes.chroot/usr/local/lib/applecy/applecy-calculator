@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-"""ApplecY's decimal calculator."""
+"""Averon's decimal calculator."""
 import ast
 import operator
 import re

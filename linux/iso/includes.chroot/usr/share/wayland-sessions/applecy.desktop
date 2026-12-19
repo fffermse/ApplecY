@@ -1,6 +1,6 @@
 [Desktop Entry]
-Name=ApplecY
-Comment=ApplecY Linux Desktop Environment
+Name=Averon
+Comment=Averon Desktop
 Exec=/usr/local/lib/applecy/applecy-session
 Type=Application
-DesktopNames=ApplecY
+DesktopNames=Averon

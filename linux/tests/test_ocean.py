@@ -1,4 +1,4 @@
-"""Desktop smoke tests. Run in an ApplecY graphical test session."""
+"""Desktop smoke tests. Run in an Averon graphical test session."""
 from pathlib import Path
 import runpy
 import sys

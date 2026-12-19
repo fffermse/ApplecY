@@ -28,7 +28,7 @@ def activate(app):
     if app.get_active_window():
         app.get_active_window().present()
         return
-    view, page = window("ApplecY Office", "office", 590, 330, app)
+    view, page = window("Averon Office", "office", 590, 330, app)
     for name, title, formats, mode in (
         ("Writer", tr("Документы", "Documents"), "ODT   ·   DOCX", "--writer"),
         ("Calc", tr("Таблицы", "Spreadsheets"), "ODS   ·   XLSX", "--calc"),

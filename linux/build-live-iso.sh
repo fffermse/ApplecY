@@ -36,7 +36,7 @@ done
 shopt -s nullglob
 DEB_PACKAGES=(release/*.deb)
 if [[ "${#DEB_PACKAGES[@]}" -eq 0 ]]; then
-  echo "No ApplecY .deb package found in release/. Run npm run dist:linux first." >&2
+  echo "No Averon .deb package found in release/. Run npm run dist:linux first." >&2
   exit 1
 fi
 
@@ -45,7 +45,7 @@ mkdir -p config/package-lists config/includes.chroot
 mkdir -p config/includes.chroot/usr/local/share/applecy
 mkdir -p config/hooks/normal
 
-# Install ApplecY from a local .deb after the Debian chroot has its signed
+# Install Averon from a local .deb after the Debian chroot has its signed
 # repositories configured. Avoid packages.chroot because it triggers local
 # repository signing before gpg is available in the minimal bootstrap.
 cp "${DEB_PACKAGES[0]}" config/includes.chroot/usr/local/share/applecy/applecy-desktop.deb
@@ -119,7 +119,7 @@ manifest=$(mktemp)
 trap 'rm -f "$manifest"' EXIT
 for initrd in /boot/initrd.img-*; do
   lsinitramfs "$initrd" > "$manifest"
-  for asset in applecy.plymouth applecy.script splash.png wordmark.png farewell.png restart.png glass-bubble.png; do
+  for asset in applecy.plymouth applecy.script splash.png wordmark.png farewell.png restart.png glass-bubble.png apex.png flare.png goodbye.png reboot.png dot.png $(seq -f "shine-%g.png" 0 41); do
     grep -Fx "usr/share/plymouth/themes/applecy/$asset" "$manifest"
   done
   grep -Fx 'etc/plymouth/plymouthd.conf' "$manifest"
@@ -163,7 +163,7 @@ chown -R 0:0 config/includes.chroot
 chmod 0755 config/includes.chroot/etc/applecy/labwc/autostart
 chmod 0755 config/includes.chroot/usr/local/lib/applecy/applecy-session
 
-LIVE_BOOT_ARGS="boot=live components persistence noeject live-config.noroot live-config.noautologin username=applecy user-fullname=ApplecY hostname=applecy locales=ru_RU.UTF-8 keyboard-layouts=us,ru"
+LIVE_BOOT_ARGS="boot=live components persistence noeject live-config.noroot live-config.noautologin username=applecy user-fullname=Averon hostname=averon locales=ru_RU.UTF-8 keyboard-layouts=us,ru"
 
 lb config \
   --mode debian \
@@ -181,9 +181,9 @@ lb config \
   --bootloaders "syslinux,grub-efi" \
   --checksums sha256 \
   --apt-recommends true \
-  --iso-application "ApplecY OS" \
-  --iso-publisher "ApplecY Project" \
-  --iso-volume "APPLECY_OS" \
+  --iso-application "Averon" \
+  --iso-publisher "H-main" \
+  --iso-volume "AVERON" \
   --bootappend-live "$LIVE_BOOT_ARGS quiet splash plymouth.use-simpledrm=1 loglevel=0 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0" \
   --bootappend-live-failsafe "$LIVE_BOOT_ARGS nosplash nomodeset noapic nolapic"
 

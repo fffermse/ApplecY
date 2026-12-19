@@ -1,4 +1,4 @@
-name: Build ApplecY for Linux
+name: Build Averon for Linux
 
 on:
   push:
@@ -36,7 +36,7 @@ jobs:
       - name: Upload Linux packages
         uses: actions/upload-artifact@v4
         with:
-          name: ApplecY-Linux-Packages
+          name: Averon-Linux-Packages
           path: |
             release/*.deb
             release/*.AppImage
