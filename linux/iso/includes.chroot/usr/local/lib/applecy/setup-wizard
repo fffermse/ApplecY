@@ -85,6 +85,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
 
 from applecy_network import NetworkPane
+from applecy_privacy import show as show_privacy
 from applecy_setup_scene import AMBIENT, Lagoon, SetupAudio
 from applecy_ui import animations_enabled
 
@@ -399,9 +400,12 @@ class Wizard:
             "for additional component information."
         )
         details = self.text(text, "license-text")
+        self.body.add(self.button(self.tr("Политика конфиденциальности · 15 разделов",
+                                          "Privacy policy · 15 sections"),
+                                  lambda *_: show_privacy(self.window, self.tr)))
         self.body.add(details)
         accept = Gtk.CheckButton(label=self.tr(
-            "Я ознакомился с условиями и принимаю их", "I have read and accept the terms"
+            "Я принимаю условия лицензий", "I accept the license terms"
         ), active=self.data["license_accepted"])
         def changed(widget):
             self.audio.pulse()
@@ -462,6 +466,8 @@ class Wizard:
 
     def account_page(self):
         self.heading("Выберите способ входа", "Choose how to sign in")
+        self.body.add(self.text(self.tr("Аккаунт хранится на этом устройстве. Электронная почта не нужна.",
+                                       "Your account stays on this device. No email required.")))
         modes = {
             "personal": self.tr("Создать личную учётную запись", "Create a personal account"),
             "demo": self.tr("Продолжить в пробном режиме", "Continue in demo mode"),
@@ -554,6 +560,8 @@ class Wizard:
                 self.message.set_text(self.tr("Не удалось сохранить настройки сеанса.",
                                               "Could not save your session settings."))
                 return
+            from applecy_state import load, save
+            save("preferences.json", {**load("preferences.json", {}), "animations": self.motion})
             self.done = True
             self.window.destroy()
             return

@@ -4,7 +4,7 @@ import sys
 import threading
 import time
 
-from applecy_audio import DEFAULT, ERRORS, apply_volume, read_volume, recover_audio
+from applecy_audio import DEFAULT, MAXIMUM, ERRORS, apply_volume, read_volume, recover_audio
 
 if sys.argv[1:] == ["--initialize"]:
     for _ in range(24):
@@ -43,9 +43,9 @@ class Sound(Gtk.Application):
         self.meter.get_style_context().add_class("applecy-volume-meter")
         banner.add(self.meter)
         content.add(banner)
-        self.slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, DEFAULT, 1)
+        self.slider = Gtk.Scale.new_with_range(Gtk.Orientation.HORIZONTAL, 0, MAXIMUM, 1)
         self.slider.set_draw_value(False)
-        for level in (0, 100, DEFAULT):
+        for level in (0, DEFAULT, MAXIMUM):
             self.slider.add_mark(level, Gtk.PositionType.BOTTOM, str(level) + "%")
         self.slider.set_sensitive(False)
         self.slider.set_value(DEFAULT)

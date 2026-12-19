@@ -10,7 +10,8 @@ import time
 from applecy_state import load, save
 from gi.repository import GLib
 
-DEFAULT = 150
+DEFAULT = 100
+MAXIMUM = 150
 STATE = "audio.json"
 
 
@@ -33,7 +34,7 @@ def read_volume(sink=None):
     muted = pactl("get-sink-mute", sink) == "Mute: yes"
     if not levels:
         raise RuntimeError("no volume")
-    return 0 if muted else min(DEFAULT, max(map(int, levels)))
+    return 0 if muted else min(MAXIMUM, max(map(int, levels)))
 
 
 def sink_running(sink):
@@ -78,7 +79,7 @@ def apply_volume(level=None):
         fcntl.flock(lock, fcntl.LOCK_EX)
         stored = load(STATE, {}).get("volume")
         if level is None:
-            level = stored if type(stored) is int and 0 <= stored <= DEFAULT else DEFAULT
+            level = stored if type(stored) is int and 0 <= stored <= MAXIMUM else DEFAULT
         sink = output()
         change_output_volume(sink, level)
         if level != stored:
@@ -116,7 +117,7 @@ def monitor_level():
         if sink["name"] == name and name != "auto_null":
             levels = [channel["value"] for channel in sink["volume"].values()]
             if levels:
-                return 0 if sink["mute"] else min(DEFAULT, round(100 * max(levels) / 65536))
+                return 0 if sink["mute"] else min(MAXIMUM, round(100 * max(levels) / 65536))
     raise RuntimeError("no real output")
 
 

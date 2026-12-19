@@ -121,15 +121,18 @@ class BrowserWindow:
         self.context.connect("download-started", self.download_started)
         self.window.connect("destroy", self.cleanup)
         self.downloads = {}
+        self.recent = {}
         self.closed_tabs = []
+        self.fullscreen = False
         self.saved_tabs = [uri for uri in load("egle-tabs.json", [])[:20]
                            if isinstance(uri, str) and is_web(uri)]
         self.persist_source = 0
         self.finding = None
         self.bookmarks = self.read_bookmarks()
-        self.software_video = load("egle-video.json", False)
+        self.software_video = load("egle-video.json", not any(Path("/dev/dri").glob("renderD*")))
 
         toolbar = Gtk.Box(spacing=6, margin_start=8, margin_end=8, margin_top=8, margin_bottom=7)
+        self.toolbar = toolbar
         toolbar.get_style_context().add_class("egle-glass-toolbar")
         self.content.pack_start(toolbar, False, False, 0)
         self.back = self.tool(toolbar, "‹", tr("Назад", "Back"), lambda _b: self.current().go_back())
@@ -144,7 +147,7 @@ class BrowserWindow:
         toolbar.pack_start(self.entry, True, True, 0)
         self.tool(toolbar, "⌂", tr("Начальная страница", "Home"), lambda _b: self.home(self.current()))
         self.star = self.tool(toolbar, "☆", tr("В закладки", "Bookmark this page"), self.toggle_bookmark)
-        self.tool(toolbar, "☰", tr("Список закладок", "Bookmarks"), self.show_bookmarks)
+        self.tool(toolbar, "☰", tr("Закладки и настройки видео", "Bookmarks and video settings"), self.show_bookmarks)
         self.tool(toolbar, "⌕", tr("Поиск по странице", "Find in page"), lambda *_: self.open_find())
         self.download_button = self.tool(toolbar, "↓", tr("Загрузки", "Downloads"), self.show_downloads)
         self.download_panel = Gtk.Popover.new(self.download_button)
@@ -186,6 +189,10 @@ class BrowserWindow:
         add.show()
         actions = Gtk.Box(spacing=3, margin_end=6)
         actions.add(add)
+        self.overview = button("⌄", self.show_pages)
+        self.overview.set_tooltip_text(tr("Вкладки и история сеанса · Ctrl+H", "Tabs and session history · Ctrl+H"))
+        actions.add(self.overview)
+        self.overview.show()
         self.restore = button(tr("Вернуть вкладки", "Restore tabs"), self.restore_tabs)
         self.restore.set_no_show_all(True)
         self.restore.set_visible(bool(self.saved_tabs))
@@ -284,6 +291,8 @@ class BrowserWindow:
         web.connect("close", self.close_tab)
         web.connect("decide-policy", self.policy)
         web.connect("load-changed", self.load_changed)
+        web.connect("enter-fullscreen", lambda *_: self.set_fullscreen(True))
+        web.connect("leave-fullscreen", lambda *_: self.set_fullscreen(False))
         web.connect("load-failed", self.load_failed)
         web.connect("load-failed-with-tls-errors", self.tls_failed)
         web.connect("permission-request", self.permission)
@@ -431,6 +440,12 @@ class BrowserWindow:
             web.reload()
 
     def load_changed(self, web, event):
+        if event == WebKit2.LoadEvent.FINISHED and is_web(web.get_uri()):
+            uri = web.get_uri()
+            self.recent.pop(uri, None)
+            self.recent[uri] = web.get_title() or uri
+            if len(self.recent) > 80:
+                self.recent.pop(next(iter(self.recent)))
         if event == WebKit2.LoadEvent.COMMITTED:
             if web == self.current():
                 self.notice("")
@@ -548,8 +563,20 @@ class BrowserWindow:
             status, progress, cancel = row
             status.set_text(tr("Файл сохранён", "File saved"))
             progress.set_fraction(1)
-            cancel.destroy()
             destination = Gio.File.new_for_uri(download.get_destination())
+            actions = cancel.get_parent()
+            cancel.destroy()
+            def reveal(*_):
+                target = destination if destination.query_exists(None) else destination.get_parent()
+                try:
+                    Gio.Subprocess.new(("/usr/local/lib/applecy/applecy-files", target.get_path()),
+                                       Gio.SubprocessFlags.NONE)
+                    self.download_panel.popdown()
+                except GLib.Error:
+                    self.notice(tr("Не удалось открыть папку.", "Could not open folder."))
+            show = button(tr("Показать", "Show"), reveal)
+            actions.add(show)
+            show.show()
             name = destination.get_basename()
             self.notice(tr(f"Файл сохранён: {name}", f"File saved: {name}"))
             try:
@@ -612,6 +639,67 @@ class BrowserWindow:
             self.software_video = enabled
             for web in self.tabs.get_children():
                 self.apply_video_mode(web)
+
+    def set_fullscreen(self, active):
+        self.fullscreen = active
+        self.toolbar.set_visible(not active)
+        self.tabs.set_show_tabs(not active)
+        if active:
+            self.close_find()
+            self.window.fullscreen()
+        else:
+            self.window.unfullscreen()
+        return False
+
+    def show_pages(self, *_):
+        popup = Gtk.Popover.new(self.overview)
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, margin=12)
+        popup.add(panel)
+        search = Gtk.SearchEntry(placeholder_text=tr("Найти вкладку или страницу", "Find tab or page"))
+        panel.add(search)
+        scroll = Gtk.ScrolledWindow(min_content_width=340, min_content_height=220,
+                                    hscrollbar_policy=Gtk.PolicyType.NEVER)
+        panel.pack_start(scroll, True, True, 0)
+        rows = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        scroll.add(rows)
+        def select(_, web, uri):
+            popup.popdown()
+            if web and self.tabs.page_num(web) >= 0:
+                self.tabs.set_current_page(self.tabs.page_num(web))
+            elif is_web(uri):
+                self.new_tab(uri)
+        def render(*_):
+            for child in rows.get_children():
+                child.destroy()
+            term = search.get_text().casefold().strip()
+            opened = [(w, w.get_uri() or "", w.get_title() or "Egle") for w in self.tabs.get_children()]
+            visited = [(None, u, t) for u, t in reversed(self.recent.items())]
+            for title, items in ((tr("Открытые вкладки", "Open tabs"), opened),
+                                 (tr("История сеанса", "Session history"), visited)):
+                rows.add(label(title, subtitle=True))
+                for web, uri, text in items:
+                    if term not in (text + " " + uri).casefold():
+                        continue
+                    line = Gtk.Box(spacing=4)
+                    link = Gtk.Button()
+                    link.add(Gtk.Label(label=text, xalign=0, max_width_chars=32, ellipsize=Pango.EllipsizeMode.END))
+                    link.set_tooltip_text(uri)
+                    link.connect("clicked", select, web, uri)
+                    line.pack_start(link, True, True, 0)
+                    if web:
+                        mute = Gtk.ToggleButton(label=tr("Без звука", "Mute"), active=web.get_is_muted())
+                        mute.connect("toggled", lambda item, w=web: w.set_is_muted(item.get_active()))
+                        line.add(mute)
+                    rows.add(line)
+            rows.show_all()
+        search.connect("search-changed", render)
+        panel.add(button(tr("Очистить историю сеанса", "Clear session history"),
+                         lambda *_: (self.recent.clear(), render())))
+        render()
+        popup.connect("closed", lambda w: w.destroy())
+        popup.show_all()
+        popup.popup()
+        search.grab_focus()
 
     def show_bookmarks(self, anchor):
         popover = Gtk.Popover.new(anchor)
@@ -676,11 +764,24 @@ class BrowserWindow:
 
     def keyboard(self, _window, event):
         key = Gdk.keyval_to_lower(event.keyval)
+        if key == Gdk.KEY_F11:
+            self.set_fullscreen(not self.fullscreen)
+            return True
+        if key == Gdk.KEY_Escape and self.fullscreen:
+            self.set_fullscreen(False)
+            return False
+        if event.state & Gdk.ModifierType.MOD1_MASK and key in (Gdk.KEY_Left, Gdk.KEY_Right):
+            (self.current().go_back if key == Gdk.KEY_Left else self.current().go_forward)()
+            return True
         if key == Gdk.KEY_Escape and self.find_reveal.get_reveal_child():
             self.close_find()
             return True
         if event.state & Gdk.ModifierType.CONTROL_MASK:
-            if key == Gdk.KEY_f:
+            if key == Gdk.KEY_h:
+                self.show_pages()
+            elif Gdk.KEY_1 <= key <= Gdk.KEY_9:
+                self.tabs.set_current_page(-1 if key == Gdk.KEY_9 else key - Gdk.KEY_1)
+            elif key == Gdk.KEY_f:
                 self.open_find()
             elif key == Gdk.KEY_t and event.state & Gdk.ModifierType.SHIFT_MASK:
                 if self.closed_tabs:

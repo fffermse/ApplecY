@@ -1,5 +1,6 @@
 """Shared components for the ApplecY desktop tools."""
 import os
+from functools import lru_cache
 from pathlib import Path
 
 import gi
@@ -16,9 +17,13 @@ def tr(ru, en):
     return ru if LANGUAGE.startswith("ru") else en
 
 
+@lru_cache(maxsize=80)
+def icon_pixels(name, size):
+    return GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ICONS / f"{name}.png"), size, size, True)
+
+
 def image(name, size):
-    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(ICONS / f"{name}.png"), size, size, True)
-    return Gtk.Image.new_from_pixbuf(pixbuf)
+    return Gtk.Image.new_from_pixbuf(icon_pixels(name, size))
 
 
 def label(text="", subtitle=False):

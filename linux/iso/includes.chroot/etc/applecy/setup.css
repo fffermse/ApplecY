@@ -1,7 +1,7 @@
 #applecy-setup {
   background: #23446d;
   color: #173d51;
-  font: 14px "Noto Sans";
+  font: 14px "Segoe UI", "Noto Sans", sans-serif;
 }
 
 #applecy-setup .wizard-header,
@@ -18,7 +18,7 @@
 }
 #applecy-setup .wizard-title {
   color: #173f56;
-  font: 800 24px "Noto Sans";
+  font: 600 24px "Segoe UI", "Noto Sans", sans-serif;
   letter-spacing: -.3px;
   margin-bottom: 4px;
 }
@@ -86,7 +86,7 @@
 }
 #applecy-setup .page-title {
   color: #204860;
-  font: 800 28px "Noto Sans";
+  font: 600 27px "Segoe UI", "Noto Sans", sans-serif;
   letter-spacing: -.35px;
   margin-bottom: 4px;
 }

@@ -32,7 +32,8 @@ SYSTEM_FOLDERS = {
 
 
 class Files:
-    def __init__(self, initial, application):
+    def __init__(self, initial, application, reveal=None):
+        self.reveal = reveal
         self.home = Gio.File.new_for_path(GLib.get_home_dir())
         self.root = Gio.File.new_for_path("/")
         self.location = initial
@@ -40,6 +41,7 @@ class Files:
         self.forward_stack = []
         self.monitor = None
         self.refresh_id = 0
+        self.filter_text = ""
         self.sort_mode = "name"
         self.descending = False
         self.show_hidden = False
@@ -58,6 +60,8 @@ class Files:
         self.back = button(tr("‹ Назад", "‹ Back"), self.previous)
         self.forward = button("›", self.next_folder)
         self.forward.set_tooltip_text(tr("Вперёд", "Forward"))
+        self.unpack_button = button(tr("Распаковать", "Extract"), lambda *_: self.unpack(self.list.get_selected_rows()[0]))
+        self.unpack_button.set_no_show_all(True)
         self.reload = button("↻", self.refresh)
         self.reload.set_tooltip_text(tr("Обновить (F5)", "Refresh (F5)"))
         self.up = button(tr("↑ Вверх", "↑ Up"), self.parent)
@@ -77,6 +81,7 @@ class Files:
         crumbs_scroll.add(self.crumbs)
         toolbar.pack_start(crumbs_scroll, True, True, 0)
         toolbar.pack_start(button(tr("Путь", "Path"), lambda *_: self.show_address()), False, False, 0)
+        toolbar.pack_start(self.unpack_button, False, False, 0)
         toolbar.pack_start(self.hidden, False, False, 0)
         self.content.pack_start(toolbar, False, False, 0)
         self.content.pack_start(self.address, False, False, 0)
@@ -294,6 +299,133 @@ class Files:
         except GLib.Error:
             self.note(tr("Не удалось открыть архиватор.", "Could not open Archive Manager."))
 
+    def unpack(self, row, choose=False, parent=None, password=None):
+        if not row.file.get_path() or (row.name.lower().endswith((".gz", ".xz", ".bz2", ".zst"))
+                                       and not row.name.lower().endswith((".tar.gz", ".tar.xz", ".tar.bz2", ".tar.zst"))):
+            self.archive([row], "--extract")
+            return
+        try:
+            from applecy_archives import extract, ExtractionError
+        except (ImportError, OSError):
+            self.archive([row], "--extract")
+            return
+        source = Path(row.file.get_path())
+        parent = parent or source.parent
+        if choose:
+            picker = Gtk.FileChooserNative.new("Extract", self.window, Gtk.FileChooserAction.SELECT_FOLDER,
+                                                tr("Выбрать", "Choose"), tr("Отмена", "Cancel"))
+            picker.set_local_only(True)
+            picker.set_current_folder(str(parent))
+            accepted = picker.run() == Gtk.ResponseType.ACCEPT
+            selected = picker.get_filename()
+            picker.destroy()
+            if not accepted or not selected:
+                return
+            parent = Path(selected)
+        cancel = threading.Event()
+        dialog = Gtk.Dialog(title="Extract", transient_for=self.window, modal=True, destroy_with_parent=True)
+        dialog.add_button(tr("Отмена", "Cancel"), Gtk.ResponseType.CANCEL)
+        box = dialog.get_content_area()
+        box.set_border_width(16)
+        progress = Gtk.Spinner()
+        progress.start()
+        box.add(progress)
+        box.add(label(tr("Распаковка в отдельную папку", "Extracting to a new folder")))
+        box.add(label(source.name, subtitle=True))
+        dialog.connect("response", lambda *_: cancel.set())
+        dialog.connect("destroy", lambda *_: cancel.set())
+        dialog.show_all()
+        self.application.hold()
+
+        def run():
+            result, code = None, None
+            try:
+                result = extract(source, parent, cancel, password)
+            except ExtractionError as error:
+                code = str(error)
+            except Exception:
+                code = "io"
+            GLib.idle_add(done, result, code)
+
+        def done(result, code):
+            self.application.release()
+            dialog.destroy()
+            if self.closed or code == "cancelled":
+                return False
+            if result:
+                self.browse(Gio.File.new_for_path(str(result)))
+                return False
+            messages = {
+                "download": ("Вместо архива загружена веб-страница или пустой файл. Скачайте файл заново.", "Empty file or web page. Download the archive again."),
+                "space": ("Мало свободного места. Выберите другой диск.", "Not enough space. Choose another drive."),
+                "password": ("Нужен пароль или формат шифрования не поддерживается.", "Password required or unsupported encryption."),
+                "missing": ("Файл перемещён или удалён.", "File moved or deleted."),
+                "unsafe": ("В архиве есть ссылки или небезопасные пути. Извлечение остановлено.", "Links or unsafe archive paths detected. Extraction stopped."),
+                "damaged": ("Архив повреждён, не поддерживается или скачан не полностью. Для многотомного архива нужны все части.", "Damaged, incomplete or unsupported archive. Check all volumes."),
+                "empty": ("Архив пуст.", "The archive is empty."),
+                "limit": ("В архиве слишком много файлов.", "Too many entries."),
+                "duplicate": ("В архиве совпадают имена файлов.", "Duplicate archive paths."),
+                "readonly": ("Нет прав на запись. Выберите другую папку.", "Cannot write here. Choose another folder."),
+            }
+            notice = Gtk.MessageDialog(transient_for=self.window, modal=True, message_type=Gtk.MessageType.WARNING,
+                                       text=tr("Не удалось распаковать архив", "Could not extract archive"))
+            notice.format_secondary_text(tr(*messages.get(code, ("Проверьте доступ к файлу и папке.", "Check file and folder permissions."))))
+            notice.add_button(tr("Закрыть", "Close"), Gtk.ResponseType.CLOSE)
+            if code in ("space", "readonly", "io"):
+                notice.add_button(tr("Другая папка…", "Another folder…"), 1)
+            if code in ("password", "damaged", "duplicate"):
+                notice.add_button(tr("Открыть в архиваторе", "Open Archive Manager"), 2)
+            if code == "password":
+                entry = Gtk.Entry(visibility=False, placeholder_text=tr("Пароль", "Password"))
+                notice.get_content_area().add(entry)
+                entry.show()
+                notice.add_button(tr("Повторить", "Retry"), 3)
+            action = notice.run()
+            secret = entry.get_text() if action == 3 else None
+            notice.destroy()
+            if action == 1:
+                self.unpack(row, True)
+            elif action == 2:
+                self.archive([row])
+            elif action == 3 and secret:
+                self.unpack(row, parent=parent, password=secret)
+            return False
+
+        threading.Thread(target=run, daemon=True).start()
+
+    def details(self, row):
+        dialog = Gtk.Dialog(title="File Details", transient_for=self.window, modal=True,
+                            destroy_with_parent=True, use_header_bar=True)
+        dialog.set_default_size(448, -1)
+        body = dialog.get_content_area()
+        body.set_spacing(12)
+        body.set_border_width(18)
+        strip = Gtk.Box(spacing=12)
+        strip.get_style_context().add_class("aero-banner")
+        strip.add(image("files" if row.is_directory else "window", 40))
+        title = Gtk.Label(label=row.name, xalign=0, wrap=True, selectable=True, max_width_chars=40)
+        title.set_line_wrap_mode(Pango.WrapMode.CHAR)
+        strip.pack_start(title, True, True, 0)
+        body.add(strip)
+        for text in (row.file.get_parse_name(),
+                     tr("Папка", "Folder") if row.is_directory else GLib.format_size(row.columns["size"]),
+                     GLib.DateTime.new_from_unix_local(row.columns["date"]).format("%d.%m.%Y  %H:%M")
+                     if row.columns["date"] else ""):
+            if text:
+                field = Gtk.Label(label=text, xalign=0, wrap=True, selectable=True, max_width_chars=46)
+                field.set_line_wrap_mode(Pango.WrapMode.CHAR)
+                body.add(field)
+        dialog.add_button(tr("Закрыть", "Close"), Gtk.ResponseType.CLOSE)
+        dialog.add_button(tr("Скопировать путь", "Copy path"), 1)
+        dialog.add_button(tr("Открыть", "Open"), 2)
+        dialog.show_all()
+        result = dialog.run()
+        dialog.destroy()
+        if result == 1:
+            Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(row.file.get_parse_name(), -1)
+        elif result == 2:
+            self.open_row(self.list, row)
+
     def file_menu(self, listing, event):
         if event.button != 3:
             return False
@@ -307,7 +439,11 @@ class Files:
             selected = listing.get_selected_rows()
             self.add_menu_item(menu, tr("Создать архив…", "Create archive…"),
                                lambda *_: self.archive(selected, "--add"))
-            if selected and all(self.archive_file(item) for item in selected):
+            if len(selected) == 1 and self.archive_file(row):
+                self.add_menu_item(menu, tr("Распаковать в отдельную папку", "Extract to new folder"),
+                                   lambda *_: self.unpack(row))
+                self.add_menu_item(menu, tr("Распаковать в…", "Extract to…"), lambda *_: self.unpack(row, True))
+            elif selected and all(self.archive_file(item) for item in selected):
                 self.add_menu_item(menu, tr("Распаковать в…", "Extract to…"),
                                    lambda *_: self.archive(selected, "--extract"))
                 self.add_menu_item(menu, tr("Распаковать здесь", "Extract here"),
@@ -321,6 +457,7 @@ class Files:
             self.add_menu_item(menu, tr("Переименовать", "Rename"), self.rename).set_sensitive(
                 len(listing.get_selected_rows()) == 1)
             self.add_menu_item(menu, tr("В корзину", "Move to Trash"), self.trash)
+            self.add_menu_item(menu, tr("Свойства", "Properties"), lambda *_: self.details(row))
         else:
             self.add_menu_item(menu, tr("Закрепить эту папку", "Pin this folder"),
                                lambda *_: self.pin_target(self.location, True, self.folder_title(self.location)))
@@ -460,7 +597,7 @@ class Files:
                 if cancel.is_cancelled():
                     return
                 if values:
-                    entries.extend(info for info in values if not info.get_name().startswith(".applecy-copy-")
+                    entries.extend(info for info in values if not info.get_name().startswith((".applecy-copy-", ".applecy-extract-"))
                                    and (self.show_hidden or not is_hidden(info)))
                     iterator.next_files_async(64, GLib.PRIORITY_DEFAULT, cancel, batch)
                 else:
@@ -492,6 +629,9 @@ class Files:
 
     def populate(self, folder, entries, selected):
         self.location_ready = False
+        if self.reveal:
+            selected.add(self.reveal.get_uri())
+            self.reveal = None
         for child in self.list.get_children():
             child.destroy()
         for info in entries:
@@ -506,7 +646,9 @@ class Files:
                            "date": modified.to_unix() if modified else 0}
             line = Gtk.Box(spacing=11)
             line.get_style_context().add_class("applecy-action-row")
-            if row.file.equal(INFO_ENTRY) or row.is_directory:
+            if self.archive_file(row):
+                icon = Gtk.Image.new_from_icon_name("package-x-generic", Gtk.IconSize.DND)
+            elif row.file.equal(INFO_ENTRY) or row.is_directory:
                 icon = image("mark" if row.file.equal(INFO_ENTRY) else "files", 34)
             else:
                 icon = Gtk.Image.new_from_gicon(info.get_icon() or Gio.ThemedIcon.new("text-x-generic"),
@@ -514,6 +656,7 @@ class Files:
             icon.set_pixel_size(34)
             line.pack_start(icon, False, False, 0)
             title = Gtk.Label(label=row.name, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+            title.set_tooltip_text(row.name)
             line.pack_start(title, True, True, 0)
             if heading:
                 line.pack_end(label("/" + info.get_name(), subtitle=True), False, False, 0)
@@ -528,6 +671,8 @@ class Files:
             if row.file.get_uri() in selected and self.matches(row):
                 self.list.select_row(row)
         self.list.show_all()
+        if selected and self.list.get_selected_rows():
+            self.list.get_selected_rows()[0].grab_focus()
         self.loader.stop()
         self.location_ready = True
         self.update_paste()
@@ -535,9 +680,10 @@ class Files:
         self.results.set_visible_child_name("files" if entries else "empty")
 
     def matches(self, row):
-        return self.filter.get_text().strip().casefold().replace("ё", "е") in row.terms
+        return self.filter_text in row.terms
 
     def filter_changed(self, *_):
+        self.filter_text = self.filter.get_text().strip().casefold().replace("ё", "е")
         self.list.invalidate_filter()
         for row in self.list.get_selected_rows():
             if not self.matches(row):
@@ -545,7 +691,9 @@ class Files:
         self.selection_changed(self.list)
 
     def selection_changed(self, listing):
-        selected = len(listing.get_selected_rows())
+        rows = listing.get_selected_rows()
+        selected = len(rows)
+        self.unpack_button.set_visible(selected == 1 and self.archive_file(rows[0]))
         self.copy_action.set_sensitive(selected > 0)
         self.cut_action.set_sensitive(selected > 0)
         self.rename_action.set_sensitive(selected == 1)
@@ -553,12 +701,15 @@ class Files:
         if selected:
             self.note(tr(f"Выбрано: {selected}", f"Selected: {selected}"))
         elif self.location_ready:
-            count = sum(row.get_child_visible() for row in listing.get_children())
+            count = sum(self.matches(row) for row in listing.get_children())
             self.note(tr(f"Объектов: {count}", f"Items: {count}"))
 
     def shortcuts(self, _widget, event):
         key = Gdk.keyval_to_lower(event.keyval)
         if event.state & Gdk.ModifierType.MOD1_MASK:
+            if key in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and len(self.list.get_selected_rows()) == 1:
+                self.details(self.list.get_selected_rows()[0])
+                return True
             if key == Gdk.KEY_Left:
                 self.previous(None)
                 return True
@@ -574,6 +725,8 @@ class Files:
                 self.show_address()
             elif key == Gdk.KEY_f:
                 self.filter.grab_focus()
+            elif not editing and key == Gdk.KEY_h:
+                self.hidden.set_active(not self.hidden.get_active())
             elif not editing and key == Gdk.KEY_c:
                 self.copy(None)
             elif not editing and key == Gdk.KEY_x:
@@ -589,6 +742,9 @@ class Files:
             return True
         if key == Gdk.KEY_F5:
             self.refresh()
+            return True
+        if not editing and key == Gdk.KEY_BackSpace:
+            self.parent(None)
             return True
         if not editing and key in (Gdk.KEY_F2, Gdk.KEY_Delete):
             (self.rename if key == Gdk.KEY_F2 else self.trash)(None)
@@ -807,6 +963,9 @@ def open_locations(application, locations, _count, _hint):
     for location in locations:
         if location.get_uri() == "trash:///":
             Gio.Subprocess.new(("/usr/local/lib/applecy/applecy-trash",), Gio.SubprocessFlags.NONE)
+        elif (location.is_native() and location.get_parent()
+              and location.query_file_type(Gio.FileQueryInfoFlags.NONE, None) == Gio.FileType.REGULAR):
+            Files(location.get_parent(), application, reveal=location)
         else:
             Files(location, application)
 

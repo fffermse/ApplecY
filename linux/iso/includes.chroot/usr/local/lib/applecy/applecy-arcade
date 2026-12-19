@@ -5,7 +5,7 @@ import random
 import sys
 
 from applecy_ui import Gtk, button, image, label, tr, window
-from gi.repository import Gdk
+from gi.repository import Gdk, Gio, GLib
 
 DIRECTIONS = ((0, -1), (1, 0), (0, 1), (-1, 0))
 PIPES = ("·", "╵", "╶", "└", "╷", "│", "┌", "├", "╴", "┘", "─", "┴", "┐", "┤", "┬", "┼")
@@ -177,7 +177,30 @@ class Arcade(Gtk.Application):
             if game is Pearls:
                 view.connect("key-press-event", self.play_pearls, games, page, instance)
             games.append_page(page, label(title))
+        library = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
+        games.prepend_page(library, label(tr("Коллекция", "Library")))
+        notice = label("", subtitle=True)
+        def launch(_, name):
+            try:
+                Gio.Subprocess.new(("/usr/games/" + name,), Gio.SubprocessFlags.NONE)
+            except GLib.Error:
+                notice.set_text(tr("Не удалось запустить игру.", "Game could not start."))
+        for game, title, caption in (
+                ("freedoom1", "Freedoom · Phase 1", tr("Научно-фантастический шутер", "Sci-fi shooter")),
+                ("freedoom2", "Freedoom · Phase 2", tr("Вторая кампания", "Second campaign")),
+                ("lbreakouthd", "LBreakoutHD", tr("Разбей все блоки", "Break the bricks")),
+                ("neverball", "Neverball", tr("Проведи шар через лабиринт", "Roll through the maze"))):
+            line = Gtk.Box(spacing=10)
+            line.get_style_context().add_class("aero-banner")
+            words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            words.add(label(title))
+            words.add(label(caption, subtitle=True))
+            line.pack_start(words, True, True, 0)
+            line.add(button(tr("Играть", "Play"), lambda widget, key=game: launch(widget, key), primary=True))
+            library.add(line)
+        library.add(notice)
         view.show_all()
+        games.set_current_page(0)
         view.present()
 
     @staticmethod

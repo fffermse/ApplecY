@@ -14,6 +14,10 @@ To keep the account, home folder and settings across boots, use a Live USB with 
 - **Super+D** opens the application launcher. Close it with Escape, by clicking away or by clicking ApplecY again. **Alt+Shift** and **Super+Space** switch between English and Russian. Click the tray triangle to see the available system indicators and drag them onto the taskbar.
 - **Egle** opens web links and is pinned to the taskbar. It uses WebKitGTK and keeps bookmarks in the user profile. The launcher also includes ApplecY Calculator, Photos, a PDF reader and Folio.
 - Right-click selected files or folders in **Pathfinder** to create an archive. Double-click a ZIP or 7z file to edit it in File Roller. RAR support is for extraction.
+- Select a local archive in Pathfinder and choose **Extract**. A new numbered folder protects previous extractions. Use **Alt+Enter** for file details, **Ctrl+H** for hidden files and **Backspace** to go up a folder.
+- In Egle, use **Ctrl+H** to search open tabs and pages visited in the current session, mute a tab or clear the in-memory history. **F11** toggles fullscreen.
+- Open **Computer Settings → Personalization** for eleven wallpaper choices, fitting modes and timed rotation. The volume starts at 100% in new profiles and can reach 150%.
+- **Lagoon Arcade** includes the free Freedoom campaigns powered by DSDA-Doom, LBreakoutHD and Neverball. Original commercial Doom data is not included.
 - **Discord** uses a shared copy of the Linux client in the Live image. Login, service access and future updates still require a network connection.
 - **Bubble** speaks answers locally. Click its icon under the tray triangle and choose **Close** to disable it. You can enable it again in Computer Settings.
 - **Workstation** groups personal folders, mounted drives, music, pictures, Wi-Fi and network shares. From File sharing, connect to SMB, SFTP or WebDAV and copy files between the share and local folders in Pathfinder.
@@ -43,7 +47,7 @@ The hybrid amd64 ISO and checksum are written to `release/`. The GitHub Actions 
 Install the native desktop dependencies on a system with a display manager that lists Wayland sessions.
 
 ```bash
-sudo apt install file-roller 7zip zip unzip unrar-free xz-utils labwc xwayland dbus-user-session libglib2.0-bin waybar wofi swaybg \
+sudo apt install python3-libarchive-c unar libarchive-tools librsvg2-common mpv freedoom dsda-doom neverball lbreakouthd file-roller 7zip zip unzip unrar-free xz-utils labwc xwayland dbus-user-session libglib2.0-bin waybar wofi swaybg \
   python3-gi python3-pywayland python3-cffi-backend gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 gir1.2-nm-1.0 \
   python3-gi-cairo gir1.2-webkit2-4.1 gir1.2-poppler-0.18 webp-pixbuf-loader \
   glib-networking bubblewrap xdg-dbus-proxy xdg-utils shared-mime-info desktop-file-utils gstreamer1.0-plugins-good gstreamer1.0-libav \

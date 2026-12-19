@@ -61,6 +61,14 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y /usr/local/share/applecy/applecy-desktop.deb
 apt-get install -y --no-install-recommends /usr/local/share/applecy/discord.deb
+LC_ALL=C.UTF-8 PYTHONPATH=/usr/local/lib/applecy python3 -B /usr/local/share/applecy/test_archives.py
+rm -f /usr/local/share/applecy/test_archives.py
+test -x /usr/local/lib/applecy/applecy-welcome
+test -r /usr/share/backgrounds/applecy/azure-leap.png
+test -r /usr/share/backgrounds/applecy/moonwater.png
+for app in /usr/bin/mpv /usr/games/freedoom1 /usr/games/freedoom2 /usr/games/dsda-doom /usr/games/lbreakouthd /usr/games/neverball; do
+  test -x "$app"
+done
 test -x /usr/bin/file-roller
 test -r /usr/share/applications/org.gnome.FileRoller.desktop
 test -x /usr/bin/discord
@@ -111,6 +119,7 @@ chmod 0755 config/hooks/normal/9999-install-applecy.hook.chroot
 
 cp linux/iso/package-lists/applecy.list.chroot config/package-lists/
 cp -a linux/iso/includes.chroot/. config/includes.chroot/
+install -m 0644 linux/tests/test_archives.py config/includes.chroot/usr/local/share/applecy/
 install -m 0644 linux/iso/bundle-discord.sh config/includes.chroot/usr/local/share/applecy/
 # Bundle the official standalone amd64 Codex CLI, pinned to its upstream artifact digest.
 (

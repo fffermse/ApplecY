@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 import json
+from applecy_wallpapers import GALLERY
 import os
 from pathlib import Path
 import fcntl
@@ -20,7 +21,7 @@ LIB = "/usr/local/lib/applecy/"
 
 
 def load():
-    defaults = {"wallpaper": DEFAULT_WALLPAPER, "startup": True, "ambient": False,
+    defaults = {"placement": "fill", "rotation": "0", "wallpaper": DEFAULT_WALLPAPER, "startup": True, "ambient": False,
                 "mascot": False, "animations": True, "display_idle": 0, "sleep_idle": 0, "quiet": False}
     try:
         values = json.loads(PREFERENCES.read_text())
@@ -68,6 +69,7 @@ def optional(args):
 def session_media():
     compositor = int(os.environ.get("LABWC_PID", "0"))
     settings = load()
+    rotation_key, since = None, 0
     current_wallpaper = None
     wallpaper = None
     ambient = None
@@ -83,6 +85,7 @@ def session_media():
     signal.signal(signal.SIGINT, exit_session)
 
     def update():
+        nonlocal rotation_key, since
         nonlocal current_wallpaper, wallpaper, ambient, startup, mascot, idle, idle_settings, quiet, ticks, mascot_retry
         if compositor and not Path(f"/proc/{compositor}").exists():
             loop.quit()
@@ -91,12 +94,21 @@ def session_media():
         path = values["wallpaper"]
         if not Path(path).is_file():
             path = DEFAULT_WALLPAPER
-        if current_wallpaper != path:
+        interval = values["rotation"]
+        if rotation_key != (path, interval):
+            rotation_key, since = (path, interval), time.monotonic()
+        if interval in ("300", "1800", "3600"):
+            choices = [path] + [str(item) for item, *_ in GALLERY if str(item) != path and item.is_file()]
+            path = choices[int((time.monotonic() - since) // int(interval)) % len(choices)]
+        mode = values["placement"]
+        if mode not in ("fit", "fill", "center", "tile"):
+            mode = "fill"
+        if current_wallpaper != (path, mode):
             stop(wallpaper)
             wallpaper = subprocess.Popen(
-                ["/usr/bin/swaybg", "-i", path, "-m", "fill", "-c", "#60b8df"]
+                ["/usr/bin/swaybg", "-i", path, "-m", mode, "-c", "#60b8df"]
             )
-            current_wallpaper = path
+            current_wallpaper = path, mode
         if ticks == 3 and settings["startup"]:
             startup = play("startup.ogg", 0.56)
         if values["ambient"]:

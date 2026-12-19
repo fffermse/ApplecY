@@ -116,3 +116,16 @@ zip
 unzip
 unrar-free
 xz-utils
+python3-libarchive-c
+unar
+libarchive-tools
+i965-va-driver
+intel-media-va-driver
+mesa-va-drivers
+gstreamer1.0-vaapi
+mpv
+freedoom
+dsda-doom
+lbreakouthd
+neverball
+librsvg2-common

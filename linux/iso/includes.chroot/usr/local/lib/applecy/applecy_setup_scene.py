@@ -13,7 +13,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GdkPixbuf, GLib, Gst, Gtk
 
 ASSETS = Path("/usr/share/applecy")
-LANDSCAPE = "/usr/share/backgrounds/applecy/aero-lagoon.jpg"
+LANDSCAPE = "/usr/share/backgrounds/applecy/azure-leap.png"
 AMBIENT = ASSETS / "sounds/ambient.ogg"
 POP = ASSETS / "sounds/setup-bubble.wav"
 
@@ -31,7 +31,7 @@ class Lagoon(Gtk.DrawingArea):
             self.landscape = GdkPixbuf.Pixbuf.new_from_file(LANDSCAPE)
         except GLib.Error:
             self.landscape = None
-        self.scaled = None
+        self.backdrop = None
         self.bounds = (0, 0)
         self.timer = 0
         self.frame = monotonic()
@@ -47,32 +47,47 @@ class Lagoon(Gtk.DrawingArea):
         self.queue_draw()
 
     def tick(self):
+        if not self.get_mapped():
+            return GLib.SOURCE_CONTINUE
         self.frame = monotonic()
-        self.queue_draw()
+        width, height = self.bounds
+        scale = min(1.25, height / 680)
+        for x, y, radius in self.BUBBLES:
+            pad = int(radius * scale + 24)
+            self.queue_draw_area(int(width * x) - pad, int(height * y) - pad, pad * 2, pad * 2)
         return GLib.SOURCE_CONTINUE
 
     def paint(self, _widget, canvas):
         width, height = self.get_allocated_width(), self.get_allocated_height()
-        if self.landscape and self.bounds != (width, height):
+        if self.bounds != (width, height):
             self.bounds = width, height
-            original_w, original_h = self.landscape.get_width(), self.landscape.get_height()
-            scale = max(width / original_w, height / original_h)
-            self.scaled = self.landscape.scale_simple(max(1, round(original_w * scale)),
-                                                      max(1, round(original_h * scale)), GdkPixbuf.InterpType.BILINEAR)
-        if self.scaled:
-            Gdk.cairo_set_source_pixbuf(canvas, self.scaled,
-                                       (width - self.scaled.get_width()) / 2, (height - self.scaled.get_height()) / 2)
-            canvas.paint()
-        wash = cairo.LinearGradient(0, 0, width * .72, height)
-        wash.add_color_stop_rgba(0, .11, .13, .36, .86)
-        wash.add_color_stop_rgba(.46, .06, .37, .49, .52)
-        wash.add_color_stop_rgba(1, .09, .09, .30, .84)
-        canvas.set_source(wash)
+            self.backdrop = cairo.ImageSurface(cairo.FORMAT_RGB24, width, height)
+            self.paint_backdrop(cairo.Context(self.backdrop))
+        canvas.set_source_surface(self.backdrop)
         canvas.paint()
         scale = min(1.25, height / 680)
-        for side, x, y, size in ((1, .13, .66, 1.10), (-1, .87, .30, .91), (-1, .91, .42, .58)):
-            sway = sin(self.frame / 3 + x * 7)
-            self.dolphin(canvas, width * x, height * y + 9 * sway, scale * size, side, sway)
+        for index, (x, y, radius) in enumerate(self.BUBBLES):
+            phase = self.frame / (2.9 + index * .26) + index
+            self.bubble(canvas, width * x + 7 * sin(phase + index),
+                        height * y + 15 * sin(phase), radius * scale)
+        return False
+
+    def paint_backdrop(self, canvas):
+        width, height = self.get_allocated_width(), self.get_allocated_height()
+        if self.landscape:
+            original_w, original_h = self.landscape.get_width(), self.landscape.get_height()
+            scale = max(width / original_w, height / original_h)
+            scaled = self.landscape.scale_simple(max(1, round(original_w * scale)),
+                                                      max(1, round(original_h * scale)), GdkPixbuf.InterpType.BILINEAR)
+            Gdk.cairo_set_source_pixbuf(canvas, scaled,
+                                       (width - scaled.get_width()) / 2, (height - scaled.get_height()) / 2)
+            canvas.paint()
+        wash = cairo.LinearGradient(0, 0, width * .72, height)
+        wash.add_color_stop_rgba(0, .11, .13, .36, .31)
+        wash.add_color_stop_rgba(.46, .06, .37, .49, .20)
+        wash.add_color_stop_rgba(1, .09, .09, .30, .32)
+        canvas.set_source(wash)
+        canvas.paint()
         for ray in range(5):
             gleam = cairo.LinearGradient(0, 0, 0, height * .74)
             gleam.add_color_stop_rgba(0, .73, .94, 1, .18)
@@ -84,45 +99,6 @@ class Lagoon(Gtk.DrawingArea):
             canvas.close_path()
             canvas.set_source(gleam)
             canvas.fill()
-        for index, (x, y, radius) in enumerate(self.BUBBLES):
-            phase = self.frame / (2.9 + index * .26) + index
-            self.bubble(canvas, width * x + 7 * sin(phase + index),
-                        height * y + 15 * sin(phase), radius * scale)
-        return False
-
-    @staticmethod
-    def dolphin(canvas, x, y, scale, side, sway):
-        canvas.save()
-        canvas.translate(x, y)
-        canvas.rotate(-.16 * side + sway * .07)
-        canvas.scale(side * scale, scale)
-        canvas.move_to(79, -8)
-        canvas.curve_to(65, -12, 68, -29, 42, -29)
-        canvas.curve_to(26, -30, 18, -38, 6, -49)
-        canvas.curve_to(7, -39, 5, -31, -2, -27)
-        canvas.curve_to(-26, -20, -44, -7, -66, 2)
-        canvas.curve_to(-79, 10, -93, -3, -107, 9)
-        canvas.curve_to(-93, 10, -88, 23, -83, 25)
-        canvas.curve_to(-74, 23, -75, 12, -62, 11)
-        canvas.curve_to(-37, 9, -23, 12, -3, 10)
-        canvas.curve_to(5, 28, 22, 23, 28, 34)
-        canvas.curve_to(28, 23, 22, 13, 19, 10)
-        canvas.curve_to(45, 7, 47, -1, 65, -1)
-        canvas.curve_to(77, 1, 89, -4, 79, -8)
-        canvas.close_path()
-        glaze = cairo.LinearGradient(12, -49, 12, 30)
-        glaze.add_color_stop_rgba(0, .83, .98, 1, .69)
-        glaze.add_color_stop_rgba(.45, .34, .84, .89, .41)
-        glaze.add_color_stop_rgba(1, .15, .55, .80, .16)
-        canvas.set_source(glaze)
-        canvas.fill_preserve()
-        canvas.set_line_width(1.2)
-        canvas.set_source_rgba(.73, .96, 1, .53)
-        canvas.stroke()
-        canvas.arc(55, -15, 2.4, 0, tau)
-        canvas.set_source_rgba(.12, .29, .49, .76)
-        canvas.fill()
-        canvas.restore()
 
     @staticmethod
     def bubble(canvas, x, y, radius):

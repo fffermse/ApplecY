@@ -12,6 +12,8 @@ from applecy_ui import GdkPixbuf, Gtk, ask_text, button, image, label, tr, windo
 from gi.repository import Gio, GLib
 
 from applecy_recovery import locate
+from applecy_wallpapers import GALLERY
+from applecy_privacy import show as show_privacy
 
 LIB = "/usr/local/lib/applecy/"
 ADMIN = "/usr/bin/pkexec"
@@ -48,8 +50,33 @@ class ComputerSettings(Gtk.Application):
         self.sidebar.get_style_context().add_class("computer-settings-sidebar")
         side_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_width=162)
         side_scroll.add(self.sidebar)
-        pane.pack_start(side_scroll, False, False, 0)
-        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=130)
+        rail = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        search = Gtk.SearchEntry(placeholder_text=tr("Найти настройку", "Find setting"), width_chars=17)
+        rail.add(search)
+        rail.pack_start(side_scroll, True, True, 0)
+        pane.pack_start(rail, False, False, 0)
+        keywords = {
+            "system": "монитор экран память разрешение уведомления политика конфиденциальность privacy display",
+            "power": "батарея сон питание battery sleep",
+            "appearance": "пузырек маскот обои фон оформление анимации музыка wallpaper bubble theme",
+            "devices": "интернет звук громкость bluetooth wi-fi volume sound",
+            "accounts": "пароль пользователь password",
+            "recovery": "сброс reset",
+        }
+        def filter_pages(entry):
+            term = entry.get_text().casefold().replace("ё", "е").strip()
+            first = None
+            for item in self.sidebar.get_children():
+                tags = item.caption + " " + item.page + " " + keywords.get(item.page, "")
+                visible = term in tags.casefold().replace("ё", "е")
+                item.set_visible(visible)
+                if visible and not first:
+                    first = item
+            if term and first:
+                self.sidebar.select_row(first)
+            self.note("" if first else tr("Ничего не найдено", "No matches"))
+        search.connect("search-changed", filter_pages)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.NONE)
         self.stack.set_hhomogeneous(False)
         self.stack.set_vhomogeneous(False)
         pane.pack_start(self.stack, True, True, 0)
@@ -198,6 +225,8 @@ class ComputerSettings(Gtk.Application):
                           f"RAM · {int(memory) / 2**20:.1f} GiB")))
         page.add(label(tr(f"Свободно на томе профиля · {disk.free / 2**30:.1f} ГБ",
                           f"Profile volume free space · {disk.free / 2**30:.1f} GiB")))
+        page.add(button(tr("Политика конфиденциальности", "Privacy policy"),
+                        lambda *_: show_privacy(self.view, tr)))
         self.link(page, tr("Открыть Вычислитель", "Open Workstation"), (LIB + "applecy-computer",))
         self.link(page, tr("Разрешение и дисплеи", "Resolution and displays"), ("wdisplays",))
         page.pack_start(self.switch("quiet", tr("Не беспокоить", "Do not disturb")), False, False, 0)
@@ -280,6 +309,48 @@ class ComputerSettings(Gtk.Application):
         bubble.pack_start(description, True, True, 0)
         page.pack_start(bubble, False, False, 0)
 
+        values = self.load()
+        gallery = Gtk.FlowBox(min_children_per_line=2, max_children_per_line=3,
+                              selection_mode=Gtk.SelectionMode.NONE, row_spacing=4, column_spacing=4)
+        page.add(self.heading(tr("Фон рабочего стола", "Desktop background")))
+        page.add(gallery)
+        options = {}
+        def select(path):
+            if self.change("wallpaper", path):
+                for key, tile in options.items():
+                    style = tile.get_style_context()
+                    (style.add_class if key == path else style.remove_class)("suggested-action")
+        for path, ru, en in GALLERY:
+            try:
+                pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), 146, 82, True)
+            except GLib.Error:
+                continue
+            tile = Gtk.Button()
+            card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+            card.add(Gtk.Image.new_from_pixbuf(pix))
+            card.add(Gtk.Label(label=tr(ru, en)))
+            tile.add(card)
+            tile.connect("clicked", lambda _, value=str(path): select(value))
+            options[str(path)] = tile
+            if str(path) == values["wallpaper"]:
+                tile.get_style_context().add_class("suggested-action")
+            gallery.add(tile)
+        for key, caption, items in (
+                ("placement", tr("Положение", "Fit"), (("fill", "Заполнить", "Fill"),
+                  ("fit", "Вписать", "Fit"), ("center", "По центру", "Center"), ("tile", "Плитка", "Tile"))),
+                ("rotation", tr("Менять обои", "Rotate wallpapers"), (("0", "Вручную", "Manually"),
+                  ("300", "Каждые 5 минут", "Every 5 minutes"), ("1800", "Каждые 30 минут", "Every 30 minutes"),
+                  ("3600", "Каждый час", "Every hour")))):
+            row = Gtk.Box(spacing=8)
+            row.pack_start(label(caption), True, True, 0)
+            chooser = Gtk.ComboBoxText()
+            for code, ru, en in items:
+                chooser.append(code, tr(ru, en))
+            chooser.set_active_id(values[key])
+            chooser.connect("changed", lambda item, field=key: self.change(field, item.get_active_id()))
+            row.add(chooser)
+            page.add(row)
+
         def choose_wallpaper(_button):
             picker = Gtk.FileChooserNative.new("Choose a Picture", self.view, Gtk.FileChooserAction.OPEN,
                                                tr("Выбрать", "Choose"), tr("Отмена", "Cancel"))
@@ -294,11 +365,11 @@ class ComputerSettings(Gtk.Application):
                 except (TypeError, GLib.Error):
                     self.note(tr("Не удалось открыть изображение.", "Could not open the image."))
                 else:
-                    self.change("wallpaper", path)
+                    select(path)
             picker.destroy()
 
         page.add(button(tr("Выбрать обои", "Choose wallpaper"), choose_wallpaper))
-        page.add(button(tr("Вернуть обои ApplecY", "Restore ApplecY wallpaper"), lambda *_: self.change("wallpaper", self.wallpaper)))
+        page.add(button(tr("Вернуть обои ApplecY", "Restore ApplecY wallpaper"), lambda *_: select(self.wallpaper)))
         page.add(self.switch("animations", tr("Анимации интерфейса", "Interface animations")))
         page.add(self.switch("startup", tr("Звук запуска и приветственная музыка", "Startup sounds and welcome music")))
         page.add(self.switch("ambient", tr("Тихая фоновая музыка", "Quiet ambient music")))
