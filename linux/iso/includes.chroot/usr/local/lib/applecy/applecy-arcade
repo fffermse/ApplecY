@@ -182,10 +182,12 @@ class Arcade(Gtk.Application):
         notice = label("", subtitle=True)
         def launch(_, name):
             try:
-                Gio.Subprocess.new(("/usr/games/" + name,), Gio.SubprocessFlags.NONE)
+                path = "/usr/local/lib/applecy/" if name == "applecy-surf" else "/usr/games/"
+                Gio.Subprocess.new((path + name,), Gio.SubprocessFlags.NONE)
             except GLib.Error:
                 notice.set_text(tr("Не удалось запустить игру.", "Game could not start."))
         for game, title, caption in (
+                ("applecy-surf", "Bubble Surf  ·  H-main", tr("На волне с Пузырьком", "Ride the waves with Bubble")),
                 ("freedoom1", "Freedoom · Phase 1", tr("Научно-фантастический шутер", "Sci-fi shooter")),
                 ("freedoom2", "Freedoom · Phase 2", tr("Вторая кампания", "Second campaign")),
                 ("lbreakouthd", "LBreakoutHD", tr("Разбей все блоки", "Break the bricks")),

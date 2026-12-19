@@ -13,9 +13,16 @@ LIB = "/usr/local/lib/applecy/"
 LINKS = "desktop-links.json"
 
 
+def desktop_dir():
+    path = Path(GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP) or Path.home() / "Desktop")
+    # xdg-user-dirs can map a disabled directory to HOME.
+    return Path.home() / "Desktop" if path == Path.home() else path
+
+
 def places():
     home = Path(GLib.get_home_dir())
     rows = [(tr("Мои файлы", "Home"), "home", home)]
+    rows.append((tr("Рабочий стол", "Desktop"), "computer", desktop_dir()))
     mount = selected_mount()
     try:
         if mount:

@@ -21,6 +21,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell
 
 from applecy_mascot_chat import Dialogue, ENGINE, MODEL, answer, command, prompt
 from applecy_ui import animations_enabled, button, image, tr
+from applecy_theme import watch
 from applecy_state import load, save
 
 LIB = "/usr/local/lib/applecy/"
@@ -107,6 +108,9 @@ class Bubble:
             except GLib.Error:
                 self.frames[name] = idle
         self.character = Gtk.Image.new_from_pixbuf(self.frames["idle"])
+        self.day_frames = self.frames
+        self.night_frames = {}
+        watch(self.palette)
         self.canvas = Gtk.EventBox(visible_window=False)
         self.canvas.add(self.character)
         self.view.add(self.canvas)
@@ -161,6 +165,23 @@ class Bubble:
             self.moved = False
         else:
             self.open_companion()
+
+    def palette(self, values):
+        if values.get("night"):
+            if not self.night_frames:
+                # Preserve the highlights, eyelids and alpha of every speech sprite.
+                for name, pix in self.day_frames.items():
+                    data = bytearray(pix.get_pixels())
+                    for channel, factor in enumerate((.42, .61, .94)):
+                        lut = bytes(min(255, int(v*factor + max(0, v-210)*.88)) for v in range(256))
+                        data[channel::4] = data[channel::4].translate(lut)
+                    self.night_frames[name] = GdkPixbuf.Pixbuf.new_from_bytes(
+                        GLib.Bytes.new(bytes(data)), pix.get_colorspace(), True, 8,
+                        pix.get_width(), pix.get_height(), pix.get_rowstride())
+            self.frames = self.night_frames
+        else:
+            self.frames = self.day_frames
+        self.character.set_from_pixbuf(self.frames[self.frame])
 
     def show_frame(self, name):
         if self.frame != name:

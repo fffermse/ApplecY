@@ -58,7 +58,7 @@ class ComputerSettings(Gtk.Application):
         keywords = {
             "system": "монитор экран память разрешение уведомления политика конфиденциальность privacy display",
             "power": "батарея сон питание battery sleep",
-            "appearance": "пузырек маскот обои фон оформление анимации музыка wallpaper bubble theme",
+            "appearance": "ночь тёмная темная тема ярлыки сетка night dark grid пузырек маскот обои фон оформление анимации музыка wallpaper bubble theme",
             "devices": "интернет звук громкость bluetooth wi-fi volume sound",
             "accounts": "пароль пользователь password",
             "recovery": "сброс reset",
@@ -76,7 +76,7 @@ class ComputerSettings(Gtk.Application):
                 self.sidebar.select_row(first)
             self.note("" if first else tr("Ничего не найдено", "No matches"))
         search.connect("search-changed", filter_pages)
-        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.NONE)
+        self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=145)
         self.stack.set_hhomogeneous(False)
         self.stack.set_vhomogeneous(False)
         pane.pack_start(self.stack, True, True, 0)
@@ -299,6 +299,11 @@ class ComputerSettings(Gtk.Application):
         self.link(page, tr("Перейти в сон сейчас", "Suspend now"), ("systemctl", "suspend"))
 
     def appearance(self, page):
+        page.add(self.heading(tr("Рабочий стол", "Desktop")))
+        page.add(self.switch("night", tr("Ночь · интерфейс, фон и Пузырёк", "Night · interface, wallpaper and Bubble")))
+        page.add(self.switch("hide_icons", tr("Скрыть ярлыки", "Hide desktop icons")))
+        page.add(self.switch("grid", tr("Привязывать к сетке", "Snap to grid")))
+        page.add(self.switch("compact", tr("Маленькие значки", "Small icons")))
         bubble = Gtk.Box(spacing=14)
         bubble.get_style_context().add_class("computer-settings-bubble")
         bubble.add(image("bubble", 106))
@@ -306,13 +311,14 @@ class ComputerSettings(Gtk.Application):
         description.add(self.heading(tr("Пузырёк", "Bubble")))
         description.add(label(tr("Парит над панелью рабочего стола.", "Floats above the desktop taskbar."), subtitle=True))
         description.add(self.switch("mascot", tr("Включить маскота", "Enable the mascot")))
+        self.link(description, "Bubble Surf  ·  H-main", (LIB + "applecy-surf",))
         bubble.pack_start(description, True, True, 0)
         page.pack_start(bubble, False, False, 0)
 
         values = self.load()
         gallery = Gtk.FlowBox(min_children_per_line=2, max_children_per_line=3,
                               selection_mode=Gtk.SelectionMode.NONE, row_spacing=4, column_spacing=4)
-        page.add(self.heading(tr("Фон рабочего стола", "Desktop background")))
+        page.add(self.heading(tr("Дневной фон", "Daytime wallpaper")))
         page.add(gallery)
         options = {}
         def select(path):

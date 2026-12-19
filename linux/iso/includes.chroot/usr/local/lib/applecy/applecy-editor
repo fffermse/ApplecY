@@ -81,6 +81,11 @@ class Editor:
             toolbar.add(control)
         self.content.pack_start(toolbar, False, False, 0)
 
+        self.search = Gtk.SearchEntry(placeholder_text=tr("Найти в документе", "Find in document"))
+        self.search.set_no_show_all(True)
+        self.search.connect("activate", self.find_next)
+        self.search.connect("stop-search", self.hide_search)
+        self.content.pack_start(self.search, False, False, 0)
         scroll = Gtk.ScrolledWindow(margin_start=20, margin_end=20, margin_top=12, margin_bottom=10)
         scroll.get_style_context().add_class("folio-paper")
         scroll.add(self.text)
@@ -109,6 +114,7 @@ class Editor:
                 (tr("Сохранить как…", "Save As…"), lambda _b: self.save(as_new=True)),
             )),
             (tr("Правка", "Edit"), (
+                (tr("Найти…   Ctrl+F", "Find…   Ctrl+F"), self.show_search),
                 (tr("Вырезать", "Cut"), lambda _b: self.text.emit("cut-clipboard")),
                 (tr("Копировать", "Copy"), lambda _b: self.text.emit("copy-clipboard")),
                 (tr("Вставить", "Paste"), lambda _b: self.text.emit("paste-clipboard")),
@@ -130,10 +136,36 @@ class Editor:
             menu.append(group)
         return menu
 
+    def show_search(self, _widget):
+        self.search.show()
+        self.search.grab_focus()
+        self.search.select_region(0, -1)
+
+    def hide_search(self, _widget):
+        self.search.hide()
+        self.text.grab_focus()
+
+    def find_next(self, entry):
+        phrase = entry.get_text()
+        if not phrase:
+            return
+        start = self.buffer.get_iter_at_mark(self.buffer.get_insert())
+        flags = Gtk.TextSearchFlags.CASE_INSENSITIVE
+        match = start.forward_search(phrase, flags, None)
+        if not match:
+            match = self.buffer.get_start_iter().forward_search(phrase, flags, None)
+        if match:
+            a, b = match
+            self.buffer.select_range(b, a)
+            self.text.scroll_to_mark(self.buffer.get_insert(), .12, False, 0, 0)
+        else:
+            entry.error_bell()
+
     def keyboard(self, _window, event):
         if not event.state & Gdk.ModifierType.CONTROL_MASK:
             return False
         handler = {
+            Gdk.KEY_f: self.show_search, Gdk.KEY_Cyrillic_a: self.show_search,
             Gdk.KEY_n: self.new_document, Gdk.KEY_o: self.choose_source,
             Gdk.KEY_s: lambda _b: self.save(as_new=bool(event.state & Gdk.ModifierType.SHIFT_MASK)),
             Gdk.KEY_b: lambda _b: self.toggle_style("bold"),

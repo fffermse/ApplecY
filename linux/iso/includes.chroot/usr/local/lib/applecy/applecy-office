@@ -1,0 +1,56 @@
+#!/usr/bin/python3
+from applecy_ui import Gtk, button, label, tr, window
+from gi.repository import Gio, GLib
+from applecy_state import load
+
+def start(_button, *args):
+    try:
+        launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.NONE)
+        if load("preferences.json", {}).get("night"):
+            launcher.setenv("GTK_THEME", "Adwaita:dark", True)
+        launcher.spawnv(("/usr/bin/libreoffice", *args))
+    except GLib.Error as error:
+        status.set_text(error.message)
+
+
+def choose(_button):
+    dialog = Gtk.FileChooserDialog(title=tr("Открыть файл", "Open file"), transient_for=view,
+                                   action=Gtk.FileChooserAction.OPEN)
+    dialog.add_buttons(tr("Отмена", "Cancel"), Gtk.ResponseType.CANCEL,
+                       tr("Открыть", "Open"), Gtk.ResponseType.OK)
+    if dialog.run() == Gtk.ResponseType.OK:
+        start(None, dialog.get_uri())
+    dialog.destroy()
+
+
+def activate(app):
+    global status, view
+    if app.get_active_window():
+        app.get_active_window().present()
+        return
+    view, page = window("ApplecY Office", "editor", 590, 330, app)
+    for name, title, formats, mode in (
+        ("Writer", tr("Документы", "Documents"), "ODT   ·   DOCX", "--writer"),
+        ("Calc", tr("Таблицы", "Spreadsheets"), "ODS   ·   XLSX", "--calc"),
+        ("Impress", tr("Презентации", "Presentations"), "ODP   ·   PPTX", "--impress")):
+        row = Gtk.Box(spacing=16)
+        row.get_style_context().add_class("aero-banner")
+        symbol = Gtk.Image.new_from_icon_name("libreoffice-" + name.lower(), Gtk.IconSize.DIALOG)
+        row.add(symbol)
+        words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+        head = label(title)
+        head.get_style_context().add_class("applecy-heading")
+        words.add(head)
+        words.add(label(name + "    " + formats, True))
+        row.pack_start(words, True, True, 0)
+        row.add(button(tr("Создать", "New"), lambda w, flag=mode: start(w, flag), True))
+        page.add(row)
+    page.add(button(tr("Открыть файл…", "Open file…"), choose))
+    status = label("LibreOffice", True)
+    page.add(status)
+    view.show_all()
+
+
+app = Gtk.Application(application_id="org.applecy.Office")
+app.connect("activate", activate)
+app.run()

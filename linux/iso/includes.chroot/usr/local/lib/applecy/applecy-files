@@ -5,6 +5,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from applecy_ui import button, image, label, tr, window, ask_text
+from applecy_office import editor
 from applecy_documents import create, templates
 from applecy_places import links, pin, places
 
@@ -491,9 +492,9 @@ class Files:
         if target is not None:
             self.browse(self.location, remember=False)
             try:
-                Gio.Subprocess.new(("/usr/local/lib/applecy/applecy-editor", target.get_uri()), Gio.SubprocessFlags.NONE)
+                Gio.Subprocess.new(editor(target.get_uri()), Gio.SubprocessFlags.NONE)
             except GLib.Error:
-                self.note(tr("Файл создан. Не удалось открыть Folio.", "File created. Could not open Folio."))
+                self.note(tr("Файл создан. Не удалось открыть редактор.", "File created. Could not open the editor."))
 
     def mount_volume(self, volume):
         def mounted(target, result):

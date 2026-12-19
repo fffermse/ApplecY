@@ -24,7 +24,6 @@ mako -c /etc/applecy/mako.conf &
 /usr/local/lib/applecy/preferences --session &
 /usr/local/lib/applecy/preferences --welcome-music &
 /usr/local/lib/applecy/desktop-shortcuts &
-waybar -c /etc/applecy/waybar/config.json -s /etc/applecy/waybar/style.css &
 # Keep the overlay tray out of the first-login transition.
 wait "$welcome_pid"
 /usr/local/lib/applecy/applecy-status &

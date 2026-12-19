@@ -2,8 +2,10 @@
 from pathlib import Path
 
 from applecy_ui import Gtk, ask_text, image, tr
-from applecy_places import links, open_link, pin
+from applecy_places import desktop_dir, links, open_link
+from applecy_office import editor
 from applecy_documents import create, show_create_error, templates
+from applecy_theme import watch
 from applecy_state import load, save
 import gi
 gi.require_version("Gdk", "3.0")
@@ -18,6 +20,7 @@ BUILTIN_APPS = {
     "org.applecy.Files.desktop": "files",
     "org.applecy.Workstation.desktop": "computer",
     "applecy-preferences.desktop": "settings",
+    "org.applecy.Office.desktop": "office",
     "discord.desktop": "discord",
 }
 
@@ -31,6 +34,7 @@ class Desktop:
             "computer": (tr("Вычислитель", "Workstation"), "computer", (LIB + "applecy-computer",)),
             "settings": (tr("Настройки", "Settings"), "settings", (LIB + "control", "settings")),
             "trash": (tr("Корзина", "Trash"), "trash", (LIB + "applecy-trash",)),
+            "office": ("Office", "editor", (LIB + "applecy-office",)),
             "discord": ("Discord", "network", ("/usr/bin/discord",)),
         }
         self.links_snapshot = None
@@ -66,12 +70,52 @@ class Desktop:
         self.area.connect("size-allocate", self.resized)
         self.window.connect("destroy", Gtk.main_quit)
         self.window.connect("key-press-event", self.keys)
+        self.display = (False, False, False)
+        self.desktop_folder = desktop_dir()
+        self.folder_items = {}
+        self.folder_dirty = True
+        self.monitor = None
         self.sync_links()
+        watch(self.display_changed)
         GLib.timeout_add_seconds(1, self.sync_links)
         self.window.show_all()
 
+    def display_changed(self, values):
+        display = tuple(values.get(key) is True for key in ("hide_icons", "grid", "compact"))
+        if self.display != display:
+            self.display = display
+            self.refresh()
+
+    def directory_changed(self, *_):
+        self.folder_dirty = True
+
     def sync_links(self):
         current = links()
+        if self.folder_dirty:
+            self.folder_dirty = False
+            self.folder_items.clear()
+            try:
+                self.desktop_folder.mkdir(parents=True, exist_ok=True)
+                if self.monitor is None:
+                    folder = Gio.File.new_for_path(str(self.desktop_folder))
+                    self.monitor = folder.monitor_directory(Gio.FileMonitorFlags.NONE, None)
+                    self.monitor.connect("changed", self.directory_changed)
+                for item in self.desktop_folder.iterdir():
+                    if item.name.startswith(".") or item.is_symlink() or item.suffix == ".desktop":
+                        continue
+                    if not (item.is_file() or item.is_dir()):
+                        continue
+                    uri = Gio.File.new_for_path(str(item)).get_uri()
+                    self.folder_items["desktop:" + uri] = {
+                        "name": GLib.filename_display_name(item.name),
+                        "kind": "folder" if item.is_dir() else "file", "target": uri}
+                    if len(self.folder_items) == 64:
+                        break
+            except (GLib.Error, OSError):
+                self.folder_dirty = True
+        pinned = {entry["target"] for entry in current.values()}
+        current.update((key, entry) for key, entry in sorted(self.folder_items.items())
+                       if entry["target"] not in pinned)
         if current != self.links_snapshot:
             new = [key for key, entry in current.items()
                    if self.links_snapshot is not None and self.links_snapshot.get(key) != entry]
@@ -100,6 +144,10 @@ class Desktop:
         for widget in self.area.get_children():
             widget.destroy()
         self.icons.clear()
+        if self.display[0]:
+            self.selected = None
+            return
+        pixels = 32 if self.display[2] else 44
         for key, (title, icon, _command) in self.shortcuts.items():
             if key != "trash" and self.preferences(key).get("hidden") is True:
                 continue
@@ -120,11 +168,15 @@ class Desktop:
             if key == "discord":
                 app_id = "discord.desktop"
             app = Gio.DesktopAppInfo.new(app_id) if app_id else None
-            if app is not None and app.get_icon():
+            if entry.get("kind") == "file":
+                mime, _ = Gio.content_type_guess(entry["name"], None)
+                graphic = Gtk.Image.new_from_gicon(Gio.content_type_get_icon(mime), Gtk.IconSize.DIALOG)
+                graphic.set_pixel_size(pixels)
+            elif app is not None and app.get_icon():
                 graphic = Gtk.Image.new_from_gicon(app.get_icon(), Gtk.IconSize.DIALOG)
-                graphic.set_pixel_size(44)
+                graphic.set_pixel_size(pixels)
             else:
-                graphic = image(icon, 44)
+                graphic = image(icon, pixels)
             contents.add(graphic)
             caption = Gtk.Label(label=title, margin=2, max_width_chars=14, ellipsize=Pango.EllipsizeMode.END)
             tile.set_tooltip_text(title)
@@ -137,9 +189,9 @@ class Desktop:
             slot = list(self.shortcuts).index(key)
             self.area.put(tile, 12, min(430, 14 + slot * 84))
             self.icons[key] = tile
+        self.area.show_all()
         self.layout()
         self.choose(self.selected if self.selected in self.icons else None)
-        self.area.show_all()
 
     def resized(self, _widget, size):
         dimensions = size.width, size.height
@@ -170,8 +222,16 @@ class Desktop:
                 y = min(max(0, y), max(0, allocation.height - 134))
             else:
                 x, y = slots[0]
+            if self.display[1] and "x" in position:
+                x, y = min((s for s in slots if available(*s)),
+                           key=lambda s: (s[0]-x)**2 + (s[1]-y)**2, default=(x, y))
             if not available(x, y):
-                x, y = next((point for point in slots if available(*point)), (x, y))
+                slot = next((point for point in slots if available(*point)), None)
+                if slot is None:
+                    self.icons[key].hide()
+                    continue
+                x, y = slot
+            self.icons[key].show()
             occupied.append((x, y))
             self.area.move(self.icons[key], x, y)
 
@@ -193,9 +253,8 @@ class Desktop:
         else:
             self.run(self.shortcuts[key][2])
 
-    def create_item(self, make_folder=False):
-        directory = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DESKTOP)
-        folder = Path(directory) if directory else Path.home() / "Desktop"
+    def create_item(self, make_folder=False, template=None):
+        folder = self.desktop_folder
         try:
             folder.mkdir(parents=True, exist_ok=True)
             parent = Gio.File.new_for_path(str(folder))
@@ -210,12 +269,11 @@ class Desktop:
                 file = parent.get_child(name)
                 file.make_directory(None)
             else:
-                file = create(self.window, parent, templates()[0])
+                file = create(self.window, parent, template or templates()[0])
             if file:
-                if not pin(file.get_basename(), "folder" if make_folder else "file", file.get_uri()):
-                    self.run((LIB + "applecy-files", parent.get_uri()))
+                self.folder_dirty = True
                 if not make_folder:
-                    self.run((LIB + "applecy-editor", file.get_uri()))
+                    self.run(editor(file.get_uri()))
         except (ValueError, OSError, GLib.Error) as error:
             show_create_error(self.window, str(error))
 
@@ -261,7 +319,7 @@ class Desktop:
         if not origin:
             return
         target = round(x + dx), round(y + dy)
-        if key != "trash":
+        if key != "trash" and "trash" in self.icons:
             waste = self.icons["trash"]
             hits = tile.translate_coordinates(waste, *target)
             if hits and 0 <= hits[0] < waste.get_allocated_width() and 0 <= hits[1] < waste.get_allocated_height():
@@ -305,7 +363,7 @@ class Desktop:
                                 lambda: self.run((LIB + "applecy-applications",))))
                 actions.append((tr("Восстановить ярлыки", "Restore shortcuts"), self.restore))
             else:
-                actions.append((tr("Убрать ярлык в корзину", "Move shortcut to Trash"), lambda: self.remove(key)))
+                actions.append((tr("Скрыть ярлык", "Hide shortcut"), lambda: self.remove(key)))
             self.show_menu(event, actions)
             return True
         return False
@@ -319,9 +377,10 @@ class Desktop:
             self.show_menu(event, [
                 (tr("Поиск и приложения", "Search and apps"), lambda: self.run((LIB + "control", "applications"))),
                 (tr("Новая папка", "New folder"), lambda: self.create_item(make_folder=True)),
-                (tr("Новый документ Folio", "New Folio document"), self.create_item),
+                *((t[0], lambda t=t: self.create_item(template=t)) for t in templates()[:4]),
                 (tr("Снимок области   Win+Shift+S", "Capture region   Win+Shift+S"),
                  lambda: self.run((LIB + "applecy-screenshot", "--area"))),
+                (tr("Папка рабочего стола", "Desktop folder"), lambda: self.run((LIB + "applecy-files", str(self.desktop_folder)))),
                 (tr("Файлы", "Files"), lambda: self.open("files")),
                 (tr("Вычислитель", "Workstation"), lambda: self.open("computer")),
                 (tr("Параметры компьютера", "Computer Settings"), lambda: self.open("settings")),

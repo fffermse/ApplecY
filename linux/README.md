@@ -74,3 +74,13 @@ The Live image is built from Debian 13 (Trixie) packages with Debian Live toolin
 ## Boot options
 
 ApplecY boots automatically with its splash screen. To show the recovery menu, press Esc when the bootloader starts. The safe graphics entry displays diagnostic messages and starts with basic graphics settings.
+
+### Night, Office and Bubble Surf
+
+- **Super+I → Personalization → Night** changes ApplecY windows, the taskbar, the wallpaper and Bubble. Switch it off to resume the daytime gallery. The same page controls icon size, visibility and alignment. Third-party apps may use their own colors.
+- The desktop shows shortcuts and up to 64 visible regular files and folders from the desktop directory, subject to screen space. Open **Desktop** in Pathfinder for the full listing. Hiding an icon leaves its file intact.
+- Use **Super+Left/Right** to tile windows, **Super+Up** to toggle maximize and **Super+Down** to minimize.
+- **ApplecY Office** launches LibreOffice Writer, Calc and Impress. Right-click the desktop or use **Create** in Pathfinder to make ODT, ODS or widescreen ODP documents. LibreOffice also supports DOCX, XLSX and PPTX. In Folio press **Ctrl+F**, type a phrase and press Enter to cycle through results.
+- Open **Bubble Surf** from Lagoon Arcade or Personalization. Press Space or click to start and jump. Pearls are worth five points and clearing a reef earns one. Press P to pause and Escape to quit. The high score belongs to the local profile.
+
+[Moonlit desktop](docs/night.png) · [Bubble Surf by H-main](docs/bubble-surf.png)

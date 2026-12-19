@@ -1,5 +1,6 @@
 """Create empty documents without overwriting an existing file."""
 import json
+from applecy_office import blank
 
 from applecy_ui import Gtk, ask_text, tr
 from gi.repository import Gio, GLib
@@ -9,6 +10,9 @@ def templates():
     return (
         (tr("Документ Folio", "Folio document"), tr("Документ", "Document"), ".folio",
          json.dumps({"format": "ApplecY Folio 1", "text": "", "spans": []}).encode("utf-8")),
+        (tr("Документ Writer", "Writer document"), tr("Документ", "Document"), ".odt", blank("text")),
+        (tr("Таблица Calc", "Calc spreadsheet"), tr("Таблица", "Spreadsheet"), ".ods", blank("spreadsheet")),
+        (tr("Презентация Impress", "Impress presentation"), tr("Презентация", "Presentation"), ".odp", blank("presentation")),
         (tr("Текстовый документ", "Text document"), tr("Заметка", "Note"), ".txt", b""),
         ("Markdown", tr("Заметка", "Note"), ".md", b""),
     )

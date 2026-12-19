@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=ApplecY Office
+Comment=Writer, Calc, Impress
+Comment[ru]=Документы, таблицы и презентации
+Exec=/usr/local/lib/applecy/applecy-office
+Icon=/usr/share/applecy/icons/editor.png
+Categories=Office;
+Terminal=false

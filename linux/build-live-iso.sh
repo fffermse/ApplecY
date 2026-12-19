@@ -64,6 +64,14 @@ apt-get install -y --no-install-recommends /usr/local/share/applecy/discord.deb
 LC_ALL=C.UTF-8 PYTHONPATH=/usr/local/lib/applecy python3 -B /usr/local/share/applecy/test_archives.py
 rm -f /usr/local/share/applecy/test_archives.py
 test -x /usr/local/lib/applecy/applecy-welcome
+test -x /usr/local/lib/applecy/applecy-office
+test -x /usr/local/lib/applecy/applecy-surf
+test -r /etc/applecy/night.css
+test -r /etc/applecy/waybar/night.css
+test -x /usr/bin/libreoffice
+for module in writer calc impress; do
+  test -r "/usr/share/applications/libreoffice-${module}.desktop"
+done
 test -r /usr/share/backgrounds/applecy/azure-leap.png
 test -r /usr/share/backgrounds/applecy/moonwater.png
 for app in /usr/bin/mpv /usr/games/freedoom1 /usr/games/freedoom2 /usr/games/dsda-doom /usr/games/lbreakouthd /usr/games/neverball; do
