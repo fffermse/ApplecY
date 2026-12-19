@@ -1,0 +1,13 @@
+Bubble Surf • Лето на стороне Б
+H-main — сценарий, иллюстрации и дизайн. Фоны и портреты созданы с помощью генеративной модели.
+Переработанный голос Пузырька — локальный синтез Piper, ru_RU-denis-medium.
+Музыка и звуки под CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/
+• Bossa Antigua — Kevin MacLeod (incompetech.com), перекодировано в Ogg Vorbis
+  https://incompetech.com/music/royalty-free/mp3-royaltyfree/Bossa%20Antigua.mp3
+• Waves — Chance de la Soul, перекодировано в Ogg Vorbis
+  https://opengameart.org/content/waves
+• Breeze — Sharm, без изменений
+  https://opengameart.org/content/breeze
+• Dream Culture, Floating Cities, Dreams Become Real — Kevin MacLeod, см. ../music/CREDITS.txt
+Прибой — Beach Ocean Waves, jasinski, CC0. Четыре фрагмента соединены и перекодированы.
+https://opengameart.org/content/beach-ocean-waves

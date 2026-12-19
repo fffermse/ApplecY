@@ -66,6 +66,10 @@ rm -f /usr/local/share/applecy/test_archives.py
 test -x /usr/local/lib/applecy/applecy-welcome
 test -x /usr/local/lib/applecy/applecy-office
 test -x /usr/local/lib/applecy/applecy-surf
+test -x /usr/local/lib/applecy/averon-tasks
+test -r /usr/share/applecy/bay/side-b.ogg
+test -r /usr/share/applecy/bay/masks.png
+python3 -B -c "import gi; gi.require_version('Gst','1.0'); from gi.repository import Gst; Gst.init(None); assert Gst.ElementFactory.find('playbin')"
 test -r /etc/applecy/night.css
 test -r /etc/applecy/waybar/night.css
 test -x /usr/bin/libreoffice

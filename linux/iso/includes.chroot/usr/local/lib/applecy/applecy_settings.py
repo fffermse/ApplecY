@@ -56,7 +56,7 @@ class ComputerSettings(Gtk.Application):
         rail.pack_start(side_scroll, True, True, 0)
         pane.pack_start(rail, False, False, 0)
         keywords = {
-            "system": "монитор экран память разрешение уведомления политика конфиденциальность privacy display",
+            "system": "диспетчер задач процессы cpu ram task manager монитор экран память разрешение уведомления политика конфиденциальность privacy display",
             "power": "батарея сон питание battery sleep",
             "appearance": "полосы монитор crt scanlines ночь тёмная темная тема ярлыки сетка night dark grid пузырек маскот обои фон оформление анимации музыка wallpaper bubble theme",
             "devices": "интернет звук громкость bluetooth wi-fi volume sound",
@@ -228,6 +228,7 @@ class ComputerSettings(Gtk.Application):
         page.add(button(tr("Политика конфиденциальности", "Privacy policy"),
                         lambda *_: show_privacy(self.view, tr)))
         self.link(page, tr("Открыть Вычислитель", "Open Workstation"), (LIB + "applecy-computer",))
+        self.link(page, tr("Диспетчер задач", "Task Manager"), (LIB + "averon-tasks",))
         self.link(page, tr("Разрешение и дисплеи", "Resolution and displays"), ("wdisplays",))
         page.pack_start(self.switch("quiet", tr("Не беспокоить", "Do not disturb")), False, False, 0)
 
@@ -312,7 +313,7 @@ class ComputerSettings(Gtk.Application):
         description.add(self.heading(tr("Пузырёк", "Bubble")))
         description.add(label(tr("Парит над панелью рабочего стола.", "Floats above the desktop taskbar."), subtitle=True))
         description.add(self.switch("mascot", tr("Включить маскота", "Enable the mascot")))
-        self.link(description, "Bubble Surf  ·  H-main", (LIB + "applecy-surf",))
+        self.link(description, "Bubble Surf  ·  H-main  ·  16+", (LIB + "applecy-surf",))
         bubble.pack_start(description, True, True, 0)
         page.pack_start(bubble, False, False, 0)
 

@@ -51,7 +51,7 @@ class Shell(unittest.TestCase):
         root = LIB.parents[2]
         names = set()
         for desktop in (LIB.parents[1] / "share/applications").glob("*.desktop"):
-            if not desktop.name.startswith(("org.applecy.", "applecy-preferences")):
+            if not desktop.name.startswith(("org.applecy.", "org.averon.", "applecy-preferences")):
                 continue
             icon = re.search(r"^Icon=(.*)", desktop.read_text(), re.M).group(1)
             self.assertNotIn(icon,names)

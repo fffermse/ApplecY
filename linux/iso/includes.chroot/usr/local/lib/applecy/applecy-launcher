@@ -17,8 +17,9 @@ FEATURED = (
     "org.applecy.Office.desktop", "org.applecy.Applications.desktop", "org.applecy.Arcade.desktop",
 )
 ALIASES = {
+    "org.averon.Tasks.desktop": "диспетчер задач нагрузка память процессор cpu ram task manager",
     "org.applecy.Office.desktop": "word excel powerpoint ворд эксель презентации таблицы офис writer calc impress",
-    "org.applecy.Surf.desktop": "пузырёк пузырек сёрф игра h-main surf",
+    "org.applecy.Surf.desktop": "пузырёк пузырек сёрф игра h-main surf лето бухта",
     "org.gnome.FileRoller.desktop": "архиватор архив распаковать сжать archive zip rar 7z",
     "discord.desktop": "дискорд чат звонки chat calls",
     "org.applecy.Files.desktop": "проводник файлы папки explorer files folders",

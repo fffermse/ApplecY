@@ -56,7 +56,7 @@ Install the native desktop dependencies on a system with a display manager that 
 sudo apt install python3-libarchive-c unar libarchive-tools librsvg2-common mpv freedoom dsda-doom neverball lbreakouthd file-roller 7zip zip unzip unrar-free xz-utils labwc xwayland dbus-user-session libglib2.0-bin waybar wofi swaybg \
   python3-gi python3-pywayland python3-cffi-backend gir1.2-gtk-3.0 gir1.2-gtklayershell-0.1 gir1.2-nm-1.0 \
   python3-gi-cairo gir1.2-webkit2-4.1 gir1.2-poppler-0.18 webp-pixbuf-loader \
-  glib-networking bubblewrap xdg-dbus-proxy xdg-utils shared-mime-info desktop-file-utils gstreamer1.0-plugins-good gstreamer1.0-libav \
+  glib-networking bubblewrap xdg-dbus-proxy xdg-utils shared-mime-info desktop-file-utils gir1.2-gstreamer-1.0 gstreamer1.0-pulseaudio gstreamer1.0-plugins-good gstreamer1.0-libav \
   mako-notifier lxpolkit network-manager blueman wdisplays \
   foot pulseaudio-utils pipewire-audio pipewire-bin wireplumber libnotify-bin \
   udisks2 gvfs gvfs-backends openssh-client avahi-daemon adwaita-icon-theme fonts-noto-core fonts-dejavu-core fonts-font-awesome
@@ -87,6 +87,26 @@ Averon boots automatically with its splash screen. To show the recovery menu, pr
 - The desktop shows shortcuts and up to 64 visible regular files and folders from the desktop directory, subject to screen space. Open **Desktop** in Pathfinder for the full listing. Hiding an icon leaves its file intact.
 - Use **Super+Left/Right** to tile windows, **Super+Up** to toggle maximize and **Super+Down** to minimize.
 - **Averon Office** launches LibreOffice Writer, Calc and Impress. Right-click the desktop or use **Create** in Pathfinder to make ODT, ODS or widescreen ODP documents. LibreOffice also supports DOCX, XLSX and PPTX. In Folio press **Ctrl+F**, type a phrase and press Enter to cycle through results.
-- Open **Bubble Surf** from Lagoon Arcade or Personalization. Press Space or click to start and jump. Pearls are worth five points and clearing a reef earns one. Press P to pause and Escape to quit. The high score belongs to the local profile.
+- Open **Bubble Surf** from Lagoon Arcade or Personalization. Choose **Аркада** for the classic surf game. Press Space or click to start and jump. Pearls are worth five points and clearing a reef earns one. Press P to pause and Escape to quit. The high score belongs to the local profile.
 
 [Moonlit desktop](docs/night.png) · [Bubble Surf by H-main](docs/bubble-surf.png)
+
+### Averon Task Manager
+
+**Ctrl+Shift+Esc** opens Task Manager. The same tool is available through Settings → System. Search by name or PID, sort the columns, or pause sampling to inspect the list. CPU percentages use the entire machine as 100%. The memory column shows resident memory, which can include shared pages. The green trace shows processor load, the blue trace shows RAM use. End task sends SIGTERM after confirmation to eligible processes owned by the current user. The process may handle or ignore that request.
+
+**Super+Ctrl+Left/Right** switches workspaces. Hold **Shift** as well to take the focused window with you.
+
+[Task Manager](docs/tasks.png)
+
+### Bubble Surf · Лето на стороне Б
+
+[Титульный экран](docs/side-b.png) · [Маяк](docs/lighthouse.png) · [Музыка и лицензии](iso/includes.chroot/usr/share/applecy/bay/CREDITS.txt)
+
+Русскоязычная сюжетная игра H-main, 16+. Содержит тревожные образы, искажённые лица, внезапные звуки. Кнопка «Эффекты» на главном экране переключает игру в мягкий режим. Он пропускает резкие вставки, заменяет страшные портреты и отключает финальный голос. Клавиша M отключает весь звук.
+
+- Выбери «Начать лето». В каждой из 12 глав три смены. За 52 секунды набери минимум, указанный рядом со звездой. Если времени не хватило, можно доиграть без штрафа. Борись за три звезды, набрав втрое больше минимума.
+- Enter или пробел раскрывает фразу и продолжает диалог. Играй мышью или следуй подсказкам внизу экрана. Выбор на открытке делается клавишами 1 и 2. В маяке используй стрелки. F11 переключает полный экран. Esc ставит игру на паузу.
+- После завершённой смены прогресс сохраняется в профиле. «Заново» требует подтверждения. Для сохранения между загрузками Live нужен постоянный профиль.
+- В альбоме можно добровольно выбрать собственный снимок для одного эпизода. Игра хранит уменьшенную копию в памяти до выхода, сброса или удаления из альбома. Игра не использует камеру и не отправляет снимок в сеть.
+- Сбои и перезапуск разыгрываются исключительно внутри окна. Программа не меняет файлы помощника и не перезагружает компьютер.

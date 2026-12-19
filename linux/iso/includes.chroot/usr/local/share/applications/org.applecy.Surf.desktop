@@ -1,8 +1,9 @@
 [Desktop Entry]
 Type=Application
-Name=Bubble Surf
+Name=Bubble Surf · Side B (16+)
+Name[ru]=Bubble Surf · Лето на стороне Б (16+)
 Comment=H-main • Ride the waves with Bubble
-Comment[ru]=H-main • На волне с Пузырьком
+Comment[ru]=H-main • Летняя история и аркада с Пузырьком · 16+
 Exec=/usr/local/lib/applecy/applecy-surf
 Icon=/usr/share/applecy/icons/surf.png
 Categories=Game;ArcadeGame;

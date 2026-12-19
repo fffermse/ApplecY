@@ -299,5 +299,6 @@ class Surf:
 
 
 if __name__ == "__main__":
-    game = Surf()
+    from averon_bay import Bay
+    game = Bay(Surf, title)
     Gtk.main()
