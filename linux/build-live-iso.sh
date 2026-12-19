@@ -49,12 +49,23 @@ mkdir -p config/hooks/normal
 # repositories configured. Avoid packages.chroot because it triggers local
 # repository signing before gpg is available in the minimal bootstrap.
 cp "${DEB_PACKAGES[0]}" config/includes.chroot/usr/local/share/applecy/applecy-desktop.deb
+discord=config/includes.chroot/usr/local/share/applecy/discord.deb
+curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
+  --retry 3 --connect-timeout 15 --max-time 180 --output "$discord" \
+  https://stable.dl2.discordapp.net/distro/app/stable/linux/x64/1.0.176/Discord.deb
+printf '%s  %s\n' 732a5141ef8f2f05aeff5e9809c4ddfd6b4ca9b137bcb92369ac86247e6fce42 "$discord" | sha256sum --check
 cat > config/hooks/normal/9999-install-applecy.hook.chroot <<'HOOK'
 #!/bin/sh
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y /usr/local/share/applecy/applecy-desktop.deb
+apt-get install -y --no-install-recommends /usr/local/share/applecy/discord.deb
+test -x /usr/bin/discord
+test -x /usr/share/discord/updater_bootstrap
+test -r /usr/share/pixmaps/discord.png
+test -r /usr/share/applications/discord.desktop
+rm -f /usr/local/share/applecy/discord.deb
 test -r /.applecy/INFO/ChatGPT
 test -x /.applecy/INFO/.support/start
 test -x /.applecy/INFO/.support/codex

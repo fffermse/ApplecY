@@ -87,7 +87,6 @@ class Files:
         self.location_title.get_style_context().add_class("applecy-heading")
         header.pack_start(self.location_title, True, True, 0)
         self.filter = Gtk.SearchEntry(placeholder_text=tr("Поиск в папке", "Search this folder"))
-        self.filter.connect("search-changed", lambda *_: self.list.invalidate_filter())
         header.pack_start(self.filter, False, False, 0)
         self.content.pack_start(header, False, False, 0)
 
@@ -105,7 +104,8 @@ class Files:
         self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.MULTIPLE, activate_on_single_click=False)
         self.list.connect("row-activated", self.open_row)
         self.list.connect("selected-rows-changed", self.selection_changed)
-        self.list.set_filter_func(lambda row: self.filter.get_text().strip().casefold() in row.terms)
+        self.list.set_filter_func(self.matches)
+        self.filter.connect("changed", self.filter_changed)
         no_matches = label(tr("Совпадений нет", "No matches"), subtitle=True)
         no_matches.set_margin_top(22)
         no_matches.show()
@@ -392,19 +392,16 @@ class Files:
             self.loader.start()
             self.results.set_visible_child_name("loading")
 
-        def opened(folder, result):
-            try:
-                items = folder.enumerate_children_finish(result)
-            except GLib.Error:
-                if not cancel.is_cancelled():
-                    self.loader.stop()
-                    self.location_ready = bool(self.location_title.get_text())
-                    old_page = "empty" if self.location_ready and not self.list.get_children() else "files"
-                    self.results.set_visible_child_name(old_page)
-                    self.note(tr("Не удалось открыть эту папку.", "Could not open this folder."))
-                return
+        def failed(message):
             if cancel.is_cancelled():
                 return
+            self.loader.stop()
+            self.location_ready = bool(self.location_title.get_text())
+            self.update_paste()
+            self.results.set_visible_child_name("files" if self.list.get_children() else "empty")
+            self.note(message)
+
+        def commit_location(folder):
             if stepping_back and self.back_stack and self.back_stack[-1].equal(folder):
                 self.back_stack.pop()
                 self.forward_stack.append(self.location)
@@ -418,22 +415,27 @@ class Files:
             current_name = folder.get_parse_name()
             self.address.set_text(current_name)
             self.address.hide()
-            if not refresh:
-                self.filter.set_text("")
-                self.update_location(folder)
+            self.filter.set_text("")
+            self.update_location(folder)
             self.back.set_sensitive(bool(self.back_stack))
             self.forward.set_sensitive(bool(self.forward_stack))
             self.up.set_sensitive(folder.get_parent() is not None)
+
+        def opened(folder, result):
+            try:
+                items = folder.enumerate_children_finish(result)
+            except GLib.Error:
+                failed(tr("Не удалось открыть эту папку.", "Could not open this folder."))
+                return
+            if cancel.is_cancelled():
+                return
             entries = []
 
             def batch(iterator, ready):
                 try:
                     values = iterator.next_files_finish(ready)
                 except GLib.Error:
-                    if not cancel.is_cancelled():
-                        self.loader.stop()
-                        self.results.set_visible_child_name("files")
-                        self.note(tr("Не удалось прочитать содержимое.", "Could not read the contents."))
+                    failed(tr("Не удалось прочитать содержимое.", "Could not read the contents."))
                     return
                 if cancel.is_cancelled():
                     return
@@ -443,6 +445,8 @@ class Files:
                     iterator.next_files_async(64, GLib.PRIORITY_DEFAULT, cancel, batch)
                 else:
                     iterator.close_async(GLib.PRIORITY_DEFAULT, None)
+                    if not refresh:
+                        commit_location(folder)
                     self.populate(folder, entries, selected)
                     if offset:
                         GLib.idle_add(lambda: self.scroll.get_vadjustment().set_value(offset) or GLib.SOURCE_REMOVE)
@@ -467,6 +471,7 @@ class Files:
         self.list.invalidate_sort()
 
     def populate(self, folder, entries, selected):
+        self.location_ready = False
         for child in self.list.get_children():
             child.destroy()
         for info in entries:
@@ -474,7 +479,7 @@ class Files:
             row.file = folder.get_child(info.get_name())
             heading = SYSTEM_FOLDERS.get(info.get_name()) if folder.equal(self.root) else None
             row.name = tr(*heading) if heading else info.get_display_name()
-            row.terms = f"{row.name} {info.get_name()}".casefold()
+            row.terms = f"{row.name} {info.get_name()}".casefold().replace("ё", "е")
             row.is_directory = info.get_file_type() == Gio.FileType.DIRECTORY
             modified = info.get_modification_date_time()
             row.columns = {"name": row.name.casefold(), "size": info.get_size(),
@@ -500,7 +505,7 @@ class Files:
             line.add(size)
             row.add(line)
             self.list.add(row)
-            if row.file.get_uri() in selected:
+            if row.file.get_uri() in selected and self.matches(row):
                 self.list.select_row(row)
         self.list.show_all()
         self.loader.stop()
@@ -508,8 +513,16 @@ class Files:
         self.update_paste()
         self.selection_changed(self.list)
         self.results.set_visible_child_name("files" if entries else "empty")
-        self.note(tr(f"Объектов: {len(entries)}", f"Items: {len(entries)}")
-                  if entries else tr("Папка пуста.", "This folder is empty."))
+
+    def matches(self, row):
+        return self.filter.get_text().strip().casefold().replace("ё", "е") in row.terms
+
+    def filter_changed(self, *_):
+        self.list.invalidate_filter()
+        for row in self.list.get_selected_rows():
+            if not self.matches(row):
+                self.list.unselect_row(row)
+        self.selection_changed(self.list)
 
     def selection_changed(self, listing):
         selected = len(listing.get_selected_rows())
@@ -519,6 +532,9 @@ class Files:
         self.trash_action.set_sensitive(selected > 0)
         if selected:
             self.note(tr(f"Выбрано: {selected}", f"Selected: {selected}"))
+        elif self.location_ready:
+            count = sum(row.get_child_visible() for row in listing.get_children())
+            self.note(tr(f"Объектов: {count}", f"Items: {count}"))
 
     def shortcuts(self, _widget, event):
         key = Gdk.keyval_to_lower(event.keyval)

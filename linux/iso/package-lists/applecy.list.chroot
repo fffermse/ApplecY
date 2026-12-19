@@ -31,6 +31,9 @@ git
 ripgrep
 xdg-dbus-proxy
 xdg-utils
+xdg-desktop-portal
+xdg-desktop-portal-gtk
+xdg-desktop-portal-wlr
 shared-mime-info
 desktop-file-utils
 gstreamer1.0-plugins-good

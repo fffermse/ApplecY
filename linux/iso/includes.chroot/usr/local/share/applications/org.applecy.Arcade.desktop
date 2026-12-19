@@ -2,6 +2,8 @@
 Type=Application
 Name=Lagoon Arcade
 Name[ru]=Лагуна игр
+GenericName=Offline puzzles
+GenericName[ru]=Головоломки без интернета
 Comment=Play Tide Circuit and Pearl Current offline
 Comment[ru]=Водный контур и Жемчужное течение
 Exec=/usr/local/lib/applecy/applecy-arcade

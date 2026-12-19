@@ -12,11 +12,25 @@ gi.require_version("GtkLayerShell", "0.1")
 gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, Gio, GLib, GtkLayerShell, Pango
 
+FEATURED = (
+    "org.applecy.Files.desktop", "org.applecy.Egle.desktop", "discord.desktop",
+    "org.applecy.Notes.desktop", "org.applecy.Applications.desktop", "org.applecy.Arcade.desktop",
+)
+ALIASES = {
+    "discord.desktop": "дискорд чат звонки chat calls",
+    "org.applecy.Files.desktop": "проводник файлы папки explorer files folders",
+    "org.applecy.Workstation.desktop": "мой компьютер диски computer drives",
+    "org.applecy.Egle.desktop": "браузер интернет browser web",
+    "org.applecy.Notes.desktop": "текстовый редактор документы editor documents",
+    "org.applecy.Applications.desktop": "установить удалить программы магазин install software store",
+    "org.applecy.Arcade.desktop": "игры games",
+}
+
 
 def local_matches(query, cancelled):
     """Search visible names in the user's home, with bounded work and no symlink traversal."""
     home = Path(GLib.get_home_dir())
-    words = query.casefold().split()
+    words = query.casefold().replace("ё", "е").split()
     if not words:
         return []
     matches, pending, visited = [], [home], 0
@@ -33,7 +47,8 @@ def local_matches(query, cancelled):
                     directory = entry.is_dir(follow_symlinks=False)
                     if directory and not os.path.ismount(entry.path):
                         pending.append(Path(entry.path))
-                    if all(word in entry.name.casefold() for word in words) and (directory or entry.is_file(follow_symlinks=False)):
+                    name = entry.name.casefold().replace("ё", "е")
+                    if all(word in name for word in words) and (directory or entry.is_file(follow_symlinks=False)):
                         matches.append((entry.name, Path(entry.path), directory))
                         if len(matches) == 30:
                             return matches
@@ -61,7 +76,7 @@ class Launcher:
         overlay.add(backdrop)
 
         card = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10)
-        card.set_size_request(540, 430)
+        card.set_size_request(554, 456)
         card.get_style_context().add_class("applecy-launcher-panel")
         blocker = Gtk.EventBox(visible_window=False)
         blocker.add(card)
@@ -73,11 +88,12 @@ class Launcher:
         overlay.add_overlay(self.reveal)
 
         heading = Gtk.Box(spacing=10)
-        heading.get_style_context().add_class("aero-banner")
+        heading.get_style_context().add_class("start-banner")
         heading.add(image("mark", 44))
-        title = label(tr("Пуск", "Start"))
+        title = label(GLib.get_user_name())
         title.get_style_context().add_class("applecy-heading")
         heading.pack_start(title, True, True, 0)
+        heading.add(label("ApplecY"))
         card.pack_start(heading, False, False, 0)
         self.search = Gtk.SearchEntry(placeholder_text=tr("Найти приложение, файл или папку", "Find an app, file or folder"))
         card.pack_start(self.search, False, False, 0)
@@ -87,22 +103,30 @@ class Launcher:
         self.items = Gtk.ListBox(activate_on_single_click=True)
         self.items.get_style_context().add_class("aero-results")
         self.items.connect("row-activated", lambda _list, row: self.launch(row))
-        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_width=280)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_width=280,
+                                   min_content_height=332)
         scroll.add(self.items)
+        self.scroll = scroll
         pane.pack_start(scroll, True, True, 0)
         side = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
-        side.set_size_request(160, -1)
+        side.set_size_request(174, -1)
         side.get_style_context().add_class("aero-shelf")
         pane.pack_start(side, False, False, 0)
         for name, icon, path in places()[:5]:
             self.quick(side, name, icon, (LIB + "applecy-files", str(path)))
-        self.quick(side, tr("Параметры компьютера", "Computer Settings"), "settings", (LIB + "preferences",))
+        side.add(Gtk.Separator())
+        self.quick(side, tr("Параметры", "Settings"), "settings", (LIB + "preferences",))
         self.quick(side, tr("Питание", "Power"), "power", (LIB + "control", "power"))
         self.status = label("", subtitle=True)
         card.pack_start(self.status, False, False, 0)
 
-        self.apps = sorted((entry for entry in Gio.AppInfo.get_all() if entry.should_show()),
-                           key=lambda entry: entry.get_display_name().casefold())
+        apps = sorted((entry for entry in Gio.AppInfo.get_all() if entry.should_show()),
+                      key=lambda entry: entry.get_display_name().casefold())
+        self.app_index = []
+        for app in apps:
+            title = app.get_display_name().casefold().replace("ё", "е")
+            fields = (title, app.get_name(), app.get_description() or "", ALIASES.get(app.get_id(), ""))
+            self.app_index.append((app, title, " ".join(fields).casefold().replace("ё", "е")))
         self.token = threading.Event()
         self.pending = 0
         self.closed = False
@@ -155,7 +179,7 @@ class Launcher:
             text.pack_start(field, False, False, 0)
         line.pack_start(text, True, True, 0)
         if entry:
-            favorite = button("＋", lambda *_: self.pin(entry))
+            favorite = button("+", lambda *_: self.pin(entry))
             hint = tr("Добавить ярлык на рабочий стол", "Add desktop shortcut")
             favorite.set_tooltip_text(hint)
             favorite.get_accessible().set_name(hint)
@@ -184,6 +208,9 @@ class Launcher:
         if event.keyval == Gdk.KEY_Escape:
             self.close()
             return True
+        if event.keyval == Gdk.KEY_Up and self.items.get_selected_row() == self.items.get_row_at_index(0):
+            self.search.grab_focus()
+            return True
         if event.keyval == Gdk.KEY_Down and self.search.has_focus():
             first = self.items.get_row_at_index(0)
             if first:
@@ -200,19 +227,28 @@ class Launcher:
             self.pending = 0
         for row in self.items.get_children():
             row.destroy()
-        query = field.get_text().strip().casefold()
-        self.items.set_activate_on_single_click(not query)
-        for app in self.apps:
-            words = " ".join((app.get_display_name(), app.get_name(), app.get_description() or "")).casefold()
-            if not all(word in words for word in query.split()):
-                continue
+        query = field.get_text().strip().casefold().replace("ё", "е")
+        terms = query.split()
+        self.items.set_activate_on_single_click(not terms)
+        matches = [item for item in self.app_index if all(word in item[2] for word in terms)]
+        if query:
+            matches.sort(key=lambda item: (item[1] != query, not item[1].startswith(query), query not in item[1]))
+        else:
+            ranking = {app_id: index for index, app_id in enumerate(FEATURED)}
+            matches.sort(key=lambda item: ranking.get(item[0].get_id(), len(ranking)))
+        for app, _title, _words in matches:
             icon = Gtk.Image.new_from_gicon(app.get_icon() or Gio.ThemedIcon.new("application-x-executable"), Gtk.IconSize.MENU)
             icon.set_pixel_size(28)
             title = app.get_display_name()
             entry = {"name": title, "kind": "app", "target": app.get_id()} if app.get_id() else None
-            self.row(title, tr("Приложение", "Application"), icon,
+            subtitle = app.get_generic_name() if isinstance(app, Gio.DesktopAppInfo) else None
+            if app.get_id() == "discord.desktop":
+                subtitle = tr("Сообщения и звонки", "Messages and calls")
+            subtitle = subtitle or tr("Приложение", "Application")
+            self.row(title, subtitle, icon,
                      lambda app=app: app.launch([], self.window.get_display().get_app_launch_context()), entry)
         self.items.show_all()
+        self.scroll.get_vadjustment().set_value(0)
         self.status.set_text(tr("Поиск по личным файлам…", "Searching personal files…") if query else "")
         if query:
             self.pending = GLib.timeout_add(270, self.start_search, query, self.token)
