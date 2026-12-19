@@ -19,7 +19,7 @@ gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("GtkLayerShell", "0.1")
 from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell
 
-from applecy_mascot_chat import ENGINE, MODEL, answer, command, prompt
+from applecy_mascot_chat import Dialogue, ENGINE, MODEL, answer, command, prompt
 from applecy_ui import animations_enabled, button, image, tr
 from applecy_state import load, save
 
@@ -43,7 +43,7 @@ class Bubble:
         self.sad = self.asleep = False
         self.sleep_timer = 0
         self.busy = False
-        self.history = []
+        self.dialogue = Dialogue()
         self.remaining = ""
         self.cache = None
         self.motion = animations_enabled()
@@ -338,6 +338,11 @@ class Bubble:
         question = requested.strip().casefold()
         if not question:
             return
+        local = self.dialogue.respond(requested)
+        if local:
+            self.dialogue.remember(requested, local)
+            self.reply(local)
+            return
         actions = (
             (("дискорд", "discord"), ("/usr/bin/discord",), tr("Открываю Дискорд.", "Opening Discord.")),
             (("архив", "archive"), ("/usr/bin/file-roller",), tr("Открываю архиватор.", "Opening Archive Manager.")),
@@ -387,6 +392,7 @@ class Bubble:
         if response is None:
             self.converse(requested.strip())
         else:
+            self.dialogue.remember(requested, response)
             self.reply(response, error=error)
 
     def reply(self, text, error=False):
@@ -406,11 +412,12 @@ class Bubble:
         if self.chat_task:
             return
         if not ENGINE.is_file() or not MODEL.is_file():
+            self.dialogue.remember(question, "")
             self.reply(tr("Локальная модель пока недоступна.", "The local model is currently unavailable."), error=True)
             return
         try:
             self.prompt_file = tempfile.TemporaryFile(mode="w+b")
-            self.prompt_file.write(prompt(question, self.history).encode())
+            self.prompt_file.write(prompt(question, self.dialogue.history).encode())
             self.prompt_file.seek(0)
             launcher = Gio.SubprocessLauncher(flags=Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
             launcher.take_stdin_fd(os.dup(self.prompt_file.fileno()))
@@ -428,6 +435,7 @@ class Bubble:
                 self.think_timer = GLib.timeout_add(540, self.think)
         except (OSError, GLib.Error):
             self.clear_prompt_file()
+            self.dialogue.remember(question, "")
             self.reply(tr("Не удалось запустить локальный разговор.", "Could not start the local conversation."), error=True)
 
     def read_reply(self, pipe, question):
@@ -478,8 +486,7 @@ class Bubble:
             text = answer(self.output.decode("utf-8", errors="replace")) if task.get_successful() else ""
         except GLib.Error:
             text = ""
-        if text:
-            self.history = [(question, text)]
+        self.dialogue.remember(question, text or self.spoken)
         if self.spoken:
             self.remaining = text.removeprefix(self.spoken).strip()
             if not self.voice_task and not self.audio_task:
