@@ -84,6 +84,7 @@ class Status:
     def __init__(self, app):
         self.pins = [key for key in dict.fromkeys(item for item in load(STATE, ["layout"]) if isinstance(item, str)) if key in KEYS]
         self.group = 0
+        self.bubble = load("preferences.json", {}).get("mascot") is True
         self.samples = deque(maxlen=32)
         self.names = {
             "temperature": tr("Температура процессора", "CPU temperature"),
@@ -104,6 +105,27 @@ class Status:
         GtkLayerShell.set_anchor(self.window, GtkLayerShell.Edge.BOTTOM, True)
         GtkLayerShell.set_margin(self.window, GtkLayerShell.Edge.RIGHT, 15)
         GtkLayerShell.set_margin(self.window, GtkLayerShell.Edge.BOTTOM, 12)
+
+        # A separate transparent surface behind the panel gets outside clicks
+        # on Wayland, where clients cannot listen to other windows' events.
+        self.outside = Gtk.Window()
+        self.outside.set_app_paintable(True)
+        self.outside.set_name("applecy-status")
+        if visual:
+            self.outside.set_visual(visual)
+        GtkLayerShell.init_for_window(self.outside)
+        GtkLayerShell.set_layer(self.outside, GtkLayerShell.Layer.TOP)
+        GtkLayerShell.set_keyboard_mode(self.outside, GtkLayerShell.KeyboardMode.EXCLUSIVE)
+        GtkLayerShell.set_exclusive_zone(self.outside, -1)
+        for edge in (GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT,
+                     GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM):
+            GtkLayerShell.set_anchor(self.outside, edge, True)
+        self.outside.add_events(Gdk.EventMask.BUTTON_PRESS_MASK | Gdk.EventMask.TOUCH_MASK)
+        self.outside.connect("button-press-event", self.dismiss)
+        self.outside.connect("touch-event", self.dismiss)
+        self.outside.connect("key-press-event", lambda _, event: event.keyval == Gdk.KEY_Escape and self.dismiss())
+        self.outside.connect("delete-event", self.dismiss)
+        self.window.connect("destroy", lambda *_: self.outside.destroy())
 
         layout = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.window.add(layout)
@@ -130,6 +152,7 @@ class Status:
         self.volume = self.icon_action("audio-volume-high-symbolic", tr("Громкость", "Volume"),
                                        lambda *_: self.run(LIB + "applecy-volume"))
         self.battery = self.icon_action("battery-good-symbolic", tr("Заряд", "Battery"))
+        self.battery.connect("clicked", self.dismiss)
         self.usb = self.icon_action("drive-harddisk-usb-symbolic", tr("USB-накопители", "USB drives"),
                                     lambda *_: self.run(LIB + "applecy-computer"))
         self.usb.set_no_show_all(True)
@@ -165,6 +188,12 @@ class Status:
         self.hidden = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
                               halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
         self.drawer.pack_start(self.hidden, True, True, 0)
+        self.close_tile = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4,
+                                  halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        self.close_tile.add(image("bubble", 38))
+        self.close_tile.add(self.action(tr("Закрыть", "Close"), tr("Выключить Пузырька", "Disable Bubble"),
+                                        self.close_bubble))
+        self.drawer.pack_start(self.close_tile, True, True, 0)
         layout.connect_after("size-allocate", self.shape_input)
         self.widgets = {}
         self.gestures = []
@@ -175,8 +204,19 @@ class Status:
         self.refresh()
         threading.Thread(target=self.monitor_layout, daemon=True).start()
 
-    @staticmethod
-    def run(*argv):
+    def dismiss(self, *_):
+        self.drawer.hide()
+        self.triangle.set_label("▴")
+        if self.message_revealer.get_reveal_child():
+            self.notifications.set_visible(False)
+            self.message_revealer.set_reveal_child(False)
+            self.message_revealer.hide()
+        self.outside.hide()
+        return True
+
+    def run(self, *argv):
+        if argv[0] not in ("notify-send", "makoctl"):
+            self.dismiss()
         try:
             Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE)
         except GLib.Error:
@@ -215,6 +255,7 @@ class Status:
             self.notifications.poll()
         self.notifications.set_visible(visible)
         self.message_revealer.set_reveal_child(visible)
+        self.outside.set_visible(visible)
 
     def messages_animation(self, revealer, _change):
         if not revealer.get_child_revealed() and not revealer.get_reveal_child():
@@ -225,7 +266,10 @@ class Status:
             self.notifications.set_visible(False)
             self.message_revealer.set_reveal_child(False)
             self.message_revealer.hide()
+        self.close_tile.hide()
+        self.hidden.show()
         self.drawer.set_visible(not self.drawer.get_visible())
+        self.outside.set_visible(self.drawer.get_visible())
         self.triangle.set_label("▾" if self.drawer.get_visible() else "▴")
 
     def align_drawer(self, strip, allocation):
@@ -249,14 +293,16 @@ class Status:
         self.window.input_shape_combine_region(region)
 
     def rebuild(self):
+        self.close_tile.hide()
         self.gestures.clear()
         for parent in (self.pinned, self.hidden):
             for widget in parent.get_children():
                 widget.destroy()
         self.widgets = {}
         unpinned = [key for key in KEYS if key not in self.pins]
+        tile_count = len(unpinned) + int(self.bubble)
         rows = []
-        for offset in range(0, len(unpinned), 2):
+        for offset in range(0, tile_count, 2):
             row = Gtk.Box(spacing=4, halign=Gtk.Align.CENTER)
             self.hidden.pack_start(row, False, False, 0)
             rows.append(row)
@@ -282,9 +328,27 @@ class Status:
             self.widgets[key] = widget
             target = self.pinned if pinned else rows[unpinned.index(key) // 2]
             target.pack_start(widget, False, False, 0)
+        if self.bubble:
+            tile = self.action("", tr("Пузырёк · Закрыть", "Bubble · Close"), self.bubble_menu)
+            tile.set_image(image("bubble", 36))
+            tile.set_always_show_image(True)
+            tile.get_style_context().add_class("status-tile")
+            rows[-1].pack_start(tile, False, False, 0)
         self.hidden.show_all()
         self.pinned.show_all()
         self.update_values()
+
+    def bubble_menu(self, tile):
+        self.hidden.hide()
+        self.close_tile.show_all()
+
+    def close_bubble(self, *_):
+        values = load("preferences.json", {})
+        values["mascot"] = False
+        if save("preferences.json", values):
+            self.dismiss()
+            self.bubble = False
+            self.rebuild()
 
     def menu_pin(self, _widget, event, key):
         if event.button != 3:
@@ -409,6 +473,10 @@ class Status:
         self.network.set_tooltip_text(text)
 
     def refresh(self):
+        enabled = load("preferences.json", {}).get("mascot") is True
+        if enabled != self.bubble:
+            self.bubble = enabled
+            self.rebuild()
         instant = datetime.now().astimezone()
         self.time_label.set_text(instant.strftime("%H:%M"))
         self.date_label.set_text(instant.strftime("%d.%m.%Y"))

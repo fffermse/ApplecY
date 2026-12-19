@@ -282,6 +282,18 @@ class Files:
         menu.append(item)
         return item
 
+    @staticmethod
+    def archive_file(row):
+        return not row.is_directory and row.name.casefold().endswith(
+            (".zip", ".7z", ".rar", ".tar", ".gz", ".xz", ".bz2", ".tgz", ".zst", ".tbz2", ".txz"))
+
+    def archive(self, rows, *options):
+        files = [item.file.get_path() or item.file.get_uri() for item in rows]
+        try:
+            Gio.Subprocess.new(("/usr/bin/file-roller", *options, *files), Gio.SubprocessFlags.NONE)
+        except GLib.Error:
+            self.note(tr("Не удалось открыть архиватор.", "Could not open Archive Manager."))
+
     def file_menu(self, listing, event):
         if event.button != 3:
             return False
@@ -292,6 +304,14 @@ class Files:
         menu = Gtk.Menu()
         if row:
             self.add_menu_item(menu, tr("Открыть", "Open"), lambda *_: self.open_row(listing, row))
+            selected = listing.get_selected_rows()
+            self.add_menu_item(menu, tr("Создать архив…", "Create archive…"),
+                               lambda *_: self.archive(selected, "--add"))
+            if selected and all(self.archive_file(item) for item in selected):
+                self.add_menu_item(menu, tr("Распаковать в…", "Extract to…"),
+                                   lambda *_: self.archive(selected, "--extract"))
+                self.add_menu_item(menu, tr("Распаковать здесь", "Extract here"),
+                                   lambda *_: self.archive(selected, "--extract-here"))
             self.add_menu_item(menu, tr("Добавить ярлык на рабочий стол", "Add desktop shortcut"),
                                lambda *_: self.pin_target(row.file, row.is_directory, row.name))
             self.add_menu_item(menu, tr("Вырезать", "Cut"), lambda *_: self.copy(None, cut=True))
@@ -644,6 +664,8 @@ class Files:
     def open_row(self, _list, row):
         if row.is_directory:
             self.browse(row.file)
+        elif self.archive_file(row):
+            self.archive([row])
         elif row.file.equal(INFO_ENTRY) and self.location.equal(INFO_ENTRY.get_parent()):
             try:
                 Gio.Subprocess.new((INFO_LAUNCHER,), Gio.SubprocessFlags.NONE)

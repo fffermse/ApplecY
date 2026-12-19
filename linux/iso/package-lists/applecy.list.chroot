@@ -13,6 +13,7 @@ labwc
 xserver-xorg
 xserver-xorg-video-all
 x11-xserver-utils
+x11-xkb-utils
 xwayland
 dbus-user-session
 libglib2.0-bin
@@ -106,3 +107,9 @@ openssh-client
 avahi-daemon
 isolinux
 syslinux-common
+file-roller
+7zip
+zip
+unzip
+unrar-free
+xz-utils

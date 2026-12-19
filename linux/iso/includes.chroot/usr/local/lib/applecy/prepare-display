@@ -1,2 +1,4 @@
 #!/bin/sh
 /usr/bin/xsetroot -solid '#051325' >/dev/null 2>&1 || true
+# Match the setup session so passwords can be typed in either layout.
+/usr/bin/setxkbmap -layout us,ru -option grp:alt_shift_toggle -option grp:win_space_toggle >/dev/null 2>&1 || true

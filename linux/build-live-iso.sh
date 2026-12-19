@@ -61,11 +61,15 @@ export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y /usr/local/share/applecy/applecy-desktop.deb
 apt-get install -y --no-install-recommends /usr/local/share/applecy/discord.deb
+test -x /usr/bin/file-roller
+test -r /usr/share/applications/org.gnome.FileRoller.desktop
 test -x /usr/bin/discord
 test -x /usr/share/discord/updater_bootstrap
 test -r /usr/share/pixmaps/discord.png
 test -r /usr/share/applications/discord.desktop
 rm -f /usr/local/share/applecy/discord.deb
+sh /usr/local/share/applecy/bundle-discord.sh
+rm -f /usr/local/share/applecy/bundle-discord.sh
 test -r /.applecy/INFO/ChatGPT
 test -x /.applecy/INFO/.support/start
 test -x /.applecy/INFO/.support/codex
@@ -107,6 +111,7 @@ chmod 0755 config/hooks/normal/9999-install-applecy.hook.chroot
 
 cp linux/iso/package-lists/applecy.list.chroot config/package-lists/
 cp -a linux/iso/includes.chroot/. config/includes.chroot/
+install -m 0644 linux/iso/bundle-discord.sh config/includes.chroot/usr/local/share/applecy/
 # Bundle the official standalone amd64 Codex CLI, pinned to its upstream artifact digest.
 (
   download=$(mktemp -d)

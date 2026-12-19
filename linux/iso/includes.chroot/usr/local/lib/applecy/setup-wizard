@@ -93,6 +93,7 @@ class Wizard:
     def __init__(self):
         self.index = 0
         self.done = False
+        self.account_created = False
         self.persistent = persistence()
         default_locale = "ru_RU.UTF-8" if HOME_LOCALE.startswith("ru") else "en_US.UTF-8"
         self.language = default_locale
@@ -233,7 +234,15 @@ class Wizard:
         entry = Gtk.Entry(max_length=limit, text=self.data[key], visibility=not secret)
         if secret:
             entry.set_input_purpose(Gtk.InputPurpose.PASSWORD)
+            entry.set_icon_from_icon_name(Gtk.EntryIconPosition.SECONDARY, "view-reveal-symbolic")
+            entry.set_icon_tooltip_text(Gtk.EntryIconPosition.SECONDARY,
+                                        self.tr("Показать или скрыть пароль", "Show or hide password"))
+            entry.connect("icon-press", lambda field, *_: field.set_visibility(not field.get_visibility()))
         entry.connect("changed", lambda item: self.data.__setitem__(key, item.get_text()))
+        if key in ("repeat", "computer"):
+            entry.connect("activate", lambda *_: self.forward.clicked())
+        else:
+            entry.connect("activate", lambda *_: entry.get_parent().get_parent().child_focus(Gtk.DirectionType.TAB_FORWARD))
         row = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         label = self.text(title, "field-title")
         label.set_mnemonic_widget(entry)
@@ -328,6 +337,8 @@ class Wizard:
         layout.show_all()
         self.pages.set_visible_child(layout)
         self.window.show_all()
+        if self.index == len(STEPS) - 1:
+            self.forward.grab_focus()
         if old is not None:
             def retire():
                 if old.get_parent() == self.pages and old != self.pages.get_visible_child():
@@ -491,6 +502,11 @@ class Wizard:
             self.show_page()
 
     def next(self, _button):
+        if _button != self.forward or not self.forward.get_sensitive():
+            return
+        if self.account_created:
+            self.open_login()
+            return
         if self.index == 1:
             self.language = self.data["language"]
         if self.index == 4:
@@ -508,6 +524,10 @@ class Wizard:
                     "Введите имя, логин латиницей и пароль от 8 символов.",
                     "Enter your name, a username in Latin letters and a password of at least 8 characters."
                 ))
+                return
+            if any(c in ":," or not c.isprintable() for c in name) or any(c in ":\n\r" for c in password):
+                self.message.set_text(self.tr("Уберите двоеточие из пароля и двоеточие или запятую из имени.",
+                                              "Remove colons from the password and colons or commas from the name."))
                 return
             if password != self.data["repeat"]:
                 self.message.set_text(self.tr("Пароли не совпадают.", "The passwords do not match."))
@@ -568,7 +588,7 @@ class Wizard:
             outcome = output.strip() if process.get_successful() else ""
         except GLib.Error:
             outcome = ""
-        if outcome not in ("success", "restart"):
+        if outcome not in ("success", "restart", "finished") and not LOGIN_CONFIG.exists():
             self.registration_failed(outcome)
             return
         self.data["password"] = self.data["repeat"] = ""
@@ -577,15 +597,33 @@ class Wizard:
         self.effects.set_sensitive(False)
         self.message.set_text(self.tr("Аккаунт создан. Открывается экран входа.",
                                       "Account created. Opening the sign-in screen."))
-        if outcome == "restart":
-            self.message.set_text(self.tr("Аккаунт создан. Откройте экран входа.",
-                                          "Account created. Open the sign-in screen."))
-            self.forward.set_label(self.tr("К экрану входа", "Open sign-in"))
-            self.forward.disconnect_by_func(self.next)
-            self.forward.connect("clicked", lambda _button: Gio.Subprocess.new(
-                ["dm-tool", "switch-to-greeter"], Gio.SubprocessFlags.NONE
-            ))
-            self.forward.set_sensitive(True)
+        self.account_created = True
+        self.forward.set_label(self.tr("К экрану входа", "Open sign-in"))
+        self.forward.set_sensitive(outcome != "success")
+        # Normally LightDM has already replaced this session when the timer fires.
+        GLib.timeout_add_seconds(8 if outcome == "success" else 1, self.open_login)
+
+    def open_login(self):
+        self.forward.set_sensitive(True)
+        try:
+            process = Gio.Subprocess.new(["labwc", "--exit"], Gio.SubprocessFlags.NONE)
+            process.wait_check_async(None, self.logout_finished)
+        except GLib.Error:
+            self.login_fallback()
+        return GLib.SOURCE_REMOVE
+
+    def logout_finished(self, process, request):
+        try:
+            process.wait_check_finish(request)
+        except GLib.Error:
+            self.login_fallback()
+
+    def login_fallback(self):
+        try:
+            Gio.Subprocess.new(["dm-tool", "switch-to-greeter"], Gio.SubprocessFlags.NONE)
+        except GLib.Error:
+            self.message.set_text(self.tr("Не удалось открыть вход. Повторите попытку.",
+                                          "Could not open sign-in. Please try again."))
 
 
 wizard = Wizard()
