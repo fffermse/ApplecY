@@ -108,7 +108,7 @@ class Surf:
         self.view = Gtk.Window(title="Bubble Surf  ·  H-main")
         self.view.set_default_size(864,486)
         self.view.set_size_request(480,270)
-        self.view.set_icon(icon_pixels("bubble",48))
+        self.view.set_icon(icon_pixels("surf",48))
         self.area = Gtk.DrawingArea()
         self.view.add(self.area)
         self.view.connect("destroy",lambda *_:Gtk.main_quit())

@@ -24,12 +24,12 @@
   },
   "custom/egle": {
     "format": " ",
-    "tooltip-format": "Egle",
+    "tooltip-format": "Velora",
     "on-click": "/usr/local/lib/applecy/applecy-egle"
   },
   "custom/files": {
     "format": " ",
-    "tooltip-format": "Super+E",
+    "tooltip-format": "Pathfinder · Super+E",
     "on-click": "/usr/local/lib/applecy/applecy-files"
   },
   "custom/editor": {

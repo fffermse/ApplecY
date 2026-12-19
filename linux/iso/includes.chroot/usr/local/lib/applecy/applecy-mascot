@@ -370,7 +370,7 @@ class Bubble:
             (("корзин", "trash"), ("applecy-trash",), tr("Открываю корзину.", "Opening Trash.")),
             (("настрой", "settings"), ("control", "settings"), tr("Открываю настройки.", "Opening settings.")),
             (("файл", "папк", "files", "folders"), ("applecy-files",), tr("Открываю Путеводитель.", "Opening Pathfinder.")),
-            (("браузер", "browser", "egle"), ("applecy-egle",), tr("Открываю браузер.", "Opening Egle.")),
+            (("браузер", "browser", "egle", "velora", "велора"), ("applecy-egle",), tr("Открываю браузер.", "Opening Velora.")),
             (("вычисл", "диск", "workstation", "drive"), ("applecy-computer",), tr("Открываю Вычислитель.", "Opening Workstation.")),
         )
         response = None
@@ -399,8 +399,8 @@ class Bubble:
             response = (tr("Подключение к интернету есть.", "You are connected to the internet.") if online
                       else tr("Полный доступ к интернету недоступен.", "Full internet access is unavailable."))
         elif question.startswith(("открой ", "открыть ", "open ")):
-            response = tr("Я могу открыть Корзину, настройки, файлы, Egle или Вычислитель.",
-                          "I can open Trash, Settings, Pathfinder, Egle, or Workstation.")
+            response = tr("Я могу открыть Корзину, настройки, файлы, Velora или Вычислитель.",
+                          "I can open Trash, Settings, Pathfinder, Velora, or Workstation.")
             for terms, argv, success in actions:
                 if any(term in question for term in terms):
                     try:

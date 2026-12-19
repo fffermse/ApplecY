@@ -5,6 +5,6 @@ Name[ru]=Центр приложений
 GenericName=Install and manage apps
 GenericName[ru]=Установка и удаление
 Exec=/usr/local/lib/applecy/applecy-applications
-Icon=/usr/share/applecy/icons/settings.png
+Icon=/usr/share/applecy/icons/apps.png
 Categories=Settings;PackageManager;
 Terminal=false

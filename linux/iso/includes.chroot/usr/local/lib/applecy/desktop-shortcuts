@@ -12,12 +12,12 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("GtkLayerShell", "0.1")
 gi.require_version("Pango", "1.0")
 from gi.repository import Gdk, Gio, GLib, GtkLayerShell, Pango
+from applecy_scanlines import Scanlines
 
 LIB = "/usr/local/lib/applecy/"
 STATE = "desktop-layout.json"
 BUILTIN_APPS = {
     "org.applecy.Egle.desktop": "egle",
-    "org.applecy.Files.desktop": "files",
     "org.applecy.Workstation.desktop": "computer",
     "applecy-preferences.desktop": "settings",
     "org.applecy.Office.desktop": "office",
@@ -27,14 +27,12 @@ BUILTIN_APPS = {
 
 class Desktop:
     def __init__(self):
-        home = str(Path.home())
         self.builtins = {
-            "egle": ("Egle", "egle", (LIB + "applecy-egle",)),
-            "files": (tr("Путеводитель", "Pathfinder"), "files", (LIB + "applecy-files", home)),
             "computer": (tr("Вычислитель", "Workstation"), "computer", (LIB + "applecy-computer",)),
+            "egle": ("Velora", "egle", (LIB + "applecy-egle",)),
             "settings": (tr("Настройки", "Settings"), "settings", (LIB + "control", "settings")),
             "trash": (tr("Корзина", "Trash"), "trash", (LIB + "applecy-trash",)),
-            "office": ("Office", "editor", (LIB + "applecy-office",)),
+            "office": ("Office", "office", (LIB + "applecy-office",)),
             "discord": ("Discord", "network", ("/usr/bin/discord",)),
         }
         self.links_snapshot = None
@@ -76,11 +74,13 @@ class Desktop:
         self.folder_dirty = True
         self.monitor = None
         self.sync_links()
+        self.scanlines = Scanlines()
         watch(self.display_changed)
         GLib.timeout_add_seconds(1, self.sync_links)
         self.window.show_all()
 
     def display_changed(self, values):
+        self.scanlines.set_enabled(values.get("scanlines") is not False)
         display = tuple(values.get(key) is True for key in ("hide_icons", "grid", "compact"))
         if self.display != display:
             self.display = display
@@ -381,7 +381,7 @@ class Desktop:
                 (tr("Снимок области   Win+Shift+S", "Capture region   Win+Shift+S"),
                  lambda: self.run((LIB + "applecy-screenshot", "--area"))),
                 (tr("Папка рабочего стола", "Desktop folder"), lambda: self.run((LIB + "applecy-files", str(self.desktop_folder)))),
-                (tr("Файлы", "Files"), lambda: self.open("files")),
+                (tr("Файлы", "Files"), lambda: self.run((LIB + "applecy-files",))),
                 (tr("Вычислитель", "Workstation"), lambda: self.open("computer")),
                 (tr("Параметры компьютера", "Computer Settings"), lambda: self.open("settings")),
                 (tr("Настройки экрана", "Display settings"), lambda: self.run(("wdisplays",))),

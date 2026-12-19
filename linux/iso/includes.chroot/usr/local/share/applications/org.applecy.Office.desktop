@@ -4,6 +4,6 @@ Name=ApplecY Office
 Comment=Writer, Calc, Impress
 Comment[ru]=Документы, таблицы и презентации
 Exec=/usr/local/lib/applecy/applecy-office
-Icon=/usr/share/applecy/icons/editor.png
+Icon=/usr/share/applecy/icons/office.png
 Categories=Office;
 Terminal=false

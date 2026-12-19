@@ -32,7 +32,7 @@ class Info(Gtk.Application):
         caption.get_style_context().add_class("applecy-heading")
         banner.pack_start(caption, True, True, 0)
         content.add(banner)
-        content.add(button(tr("Открыть ChatGPT в Egle", "Open ChatGPT in Egle"),
+        content.add(button(tr("Открыть ChatGPT в Velora", "Open ChatGPT in Velora"),
                            lambda *_: self.launch((EGLE, "https://chatgpt.com/"))))
         content.add(Gtk.Separator())
         title = label(tr("Codex на этом компьютере", "Codex on this computer"))

@@ -12,10 +12,14 @@ To keep the account, home folder and settings across boots, use a Live USB with 
 
 - Click a desktop shortcut once to select it, or double-click it to open it. **Enter** opens the selected shortcut. File rows in Pathfinder use the same behavior.
 - **Super+D** opens the application launcher. Close it with Escape, by clicking away or by clicking ApplecY again. **Alt+Shift** and **Super+Space** switch between English and Russian. Click the tray triangle to see the available system indicators and drag them onto the taskbar.
-- **Egle** opens web links and is pinned to the taskbar. It uses WebKitGTK and keeps bookmarks in the user profile. The launcher also includes ApplecY Calculator, Photos, a PDF reader and Folio.
+- **Workstation** is the desktop entry to folders and drives. Pathfinder is pinned to the taskbar and opens with **Super+E**. **Ctrl+N** duplicates a folder window. **Ctrl+H** reveals hidden and system entries.
+- In Pathfinder press **Ctrl+L**, type `INFO` and press Enter to visit `/.applecy/INFO`. Double-click ChatGPT to open the web chat or configure a separate Codex session.
+- In Personalization turn off **Subtle CRT scanlines** for an unfiltered display. The effect uses a static noninteractive layer, with one faint line per four logical pixels.
+- **Velora** opens web links and is pinned to the taskbar. It uses WebKitGTK and keeps bookmarks in the user profile. The launcher also includes ApplecY Calculator, Photos, a PDF reader and Folio.
 - Right-click selected files or folders in **Pathfinder** to create an archive. Double-click a ZIP or 7z file to edit it in File Roller. RAR support is for extraction.
 - Select a local archive in Pathfinder and choose **Extract**. A new numbered folder protects previous extractions. Use **Alt+Enter** for file details, **Ctrl+H** for hidden files and **Backspace** to go up a folder.
-- In Egle, use **Ctrl+H** to search open tabs and pages visited in the current session, mute a tab or clear the in-memory history. **F11** toggles fullscreen.
+- In Velora, use **Ctrl+H** to search open tabs and pages visited in the current session, mute a tab or clear the in-memory history. **F11** toggles fullscreen. **F6** selects the address. Middle-click a tab to close it or right-click to duplicate or mute it. Local autocomplete uses bookmarks and session history. The internal Egle ID and profile paths keep existing cookies, saved tabs and bookmarks available.
+- [Browser](docs/velora.png) · [Desktop](docs/desktop-glass.png) · [Workstation](docs/workstation.png)
 - Open **Computer Settings → Personalization** for eleven wallpaper choices, fitting modes and timed rotation. The volume starts at 100% in new profiles and can reach 150%.
 - **Lagoon Arcade** includes the free Freedoom campaigns powered by DSDA-Doom, LBreakoutHD and Neverball. Original commercial Doom data is not included.
 - **Discord** uses a shared copy of the Linux client in the Live image. Login, service access and future updates still require a network connection.
@@ -61,7 +65,7 @@ Select **ApplecY** from the display manager at the next login. To add the former
 
 ## ApplecY artwork
 
-The original logo and desktop icons are stored in `linux/iso/includes.chroot/usr/share/applecy/icons/`. To redraw or export them from source, install `python3-cairo` and run `/usr/bin/python3 linux/graphics/generate-icons.py`.
+The original logo and desktop icons are stored in `linux/iso/includes.chroot/usr/share/applecy/icons/`. The application PNGs are the master artwork. To redraw only the logo and system glyphs, install `python3-cairo` and run `/usr/bin/python3 linux/graphics/generate-icons.py`.
 
 Run `/usr/bin/python3 linux/graphics/generate-farewell.py` to redraw the ApplecY power screens.
 

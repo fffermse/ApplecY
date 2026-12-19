@@ -395,23 +395,10 @@ def power(ctx):
     outline(ctx, "#fff8ec", 7)
 
 
+# Hand-drawn system glyphs only. The application PNG masters are separate assets.
 for name, draw in {
     "mark": logo,
-    "home": home,
-    "files": files,
-    "computer": computer,
-    "settings": settings,
     "window": window,
-    "network": network,
-    "terminal": terminal,
-    "editor": editor,
-    "egle": egle,
-    "calculator": calculator,
-    "photos": photos,
-    "pdf": pdf,
-    "calendar": calendar,
-    "music": music,
-    "trash": trash,
     "temperature": temperature,
     "bluetooth": bluetooth,
     "keyboard": keyboard,

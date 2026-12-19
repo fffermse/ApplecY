@@ -14,7 +14,7 @@ Gst.init(None)
 
 class Player:
     def __init__(self, app):
-        self.window, self.content = window("Video Player", "photos", 800, 540, app)
+        self.window, self.content = window("Video Player", "video", 800, 540, app)
         self.window.connect("destroy", self.close)
         self.playbin = Gst.ElementFactory.make("playbin")
         # Keep scaling and colour conversion off the CPU on GPU-equipped systems.

@@ -23,7 +23,7 @@ ALIASES = {
     "discord.desktop": "дискорд чат звонки chat calls",
     "org.applecy.Files.desktop": "проводник файлы папки explorer files folders",
     "org.applecy.Workstation.desktop": "мой компьютер диски computer drives",
-    "org.applecy.Egle.desktop": "браузер интернет browser web",
+    "org.applecy.Egle.desktop": "велора браузер интернет browser web egle",
     "org.applecy.Notes.desktop": "текстовый редактор документы editor documents",
     "org.applecy.Applications.desktop": "установить удалить программы магазин install software store",
     "org.applecy.Arcade.desktop": "игры games",

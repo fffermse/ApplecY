@@ -391,3 +391,43 @@ button.aero-folder-card:hover {
   color: #095769;
   background-image: linear-gradient(to bottom, #edfff4, #9bdfba);
 }
+
+/* Velora • pearl glass and blue enamel */
+window.velora headerbar { min-height: 32px; padding: 1px 7px; }
+.velora .egle-glass-toolbar { padding: 4px 6px; border-radius: 22px;
+ background-image: linear-gradient(#f7fdff,#d3f0ff 47%,#aad4ec 49%,#d0efff);
+ box-shadow: inset 0 1px white, inset 0 -1px #effaff, 0 2px 3px rgba(0,53,88,.13); }
+.velora .egle-glass-toolbar button { min-width: 24px; min-height: 26px; padding: 2px 3px;
+ border-radius: 20px; color: #155383; border-color: #85b5cf;
+ background-image: linear-gradient(#fff,#e3f6ff 46%,#c2e4f7 49%,#f2fcff); }
+.velora .egle-glass-toolbar button:hover { border-color:#4ca6c9; background-image:linear-gradient(white,#98e4ff); }
+.velora .egle-glass-toolbar button.velora-back { color:white; border: 1px solid #197ab6;
+ background-image:linear-gradient(#94e4ff,#229cdc 47%,#0565af 50%,#1facd8); box-shadow:inset 0 1px white; }
+.velora .egle-glass-toolbar button:disabled { opacity:.54; }
+.velora entry.egle-glass-address { border-radius:19px; padding:2px 13px;
+ border-color:#6fa9c6; box-shadow:inset 0 2px 4px rgba(12,85,134,.15); }
+.velora .egle-tabs > header { background:linear-gradient(#d7edf7,#a2cde9); border-bottom:1px solid #6da0c7; }
+.velora .egle-tabs > header > tabs > tab:checked { background:linear-gradient(white,#e3f7ff); }
+.velora .egle-tabs > header > tabs > tab button { min-height:16px; padding:0; border:none; background:none; box-shadow:none; }
+.velora .egle-tabs > header > tabs > tab button:hover { background:#ffc7be; }
+
+.applecy-file-sidebar button {
+  background: transparent; box-shadow:none; border: 1px solid transparent;
+  padding:4px 7px; border-radius:8px;
+}
+.applecy-file-sidebar button:first-child {
+  background:linear-gradient(#effeff,#c2e9fa); border-color:#a1cce2;
+  font-weight:bold; margin-bottom:4px;
+}
+.applecy-file-sidebar button:hover, .applecy-file-sidebar button:focus {
+  background:linear-gradient(#f3fcff,#c2e5fc); border-color:#82bcdd;
+}
+.aero-folder-card {
+  background:linear-gradient(140deg, #fcffff, #daf4fd 70%, #c3ecf7);
+  border:1px solid #a4d5e8; border-radius:12px;
+  box-shadow:inset 0 1px white; padding:3px;
+  transition:background-color 120ms ease;
+}
+.aero-folder-card:hover, .aero-folder-card:selected {
+  background:linear-gradient(145deg,#f6ffe6,#c0efdf);border-color:#6fbfc5;color:#103251;
+}

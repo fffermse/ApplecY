@@ -4,6 +4,6 @@ Name=Bubble Surf
 Comment=H-main • Ride the waves with Bubble
 Comment[ru]=H-main • На волне с Пузырьком
 Exec=/usr/local/lib/applecy/applecy-surf
-Icon=/usr/share/applecy/icons/bubble.png
+Icon=/usr/share/applecy/icons/surf.png
 Categories=Game;ArcadeGame;
 Terminal=false

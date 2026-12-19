@@ -30,11 +30,11 @@ def places():
     except OSError:
         pass
     for directory, fallback, icon, ru, en in (
-        (GLib.UserDirectory.DIRECTORY_DOCUMENTS, "Documents", "editor", "Документы", "Documents"),
+        (GLib.UserDirectory.DIRECTORY_DOCUMENTS, "Documents", "writer", "Документы", "Documents"),
         (GLib.UserDirectory.DIRECTORY_DOWNLOAD, "Downloads", "files", "Загрузки", "Downloads"),
         (GLib.UserDirectory.DIRECTORY_PICTURES, "Pictures", "photos", "Изображения", "Pictures"),
         (GLib.UserDirectory.DIRECTORY_MUSIC, "Music", "music", "Музыка", "Music"),
-        (GLib.UserDirectory.DIRECTORY_VIDEOS, "Videos", "window", "Видео", "Videos"),
+        (GLib.UserDirectory.DIRECTORY_VIDEOS, "Videos", "video", "Видео", "Videos"),
     ):
         try:
             path = download_folder() if directory == GLib.UserDirectory.DIRECTORY_DOWNLOAD else (

@@ -54,6 +54,7 @@ class Workstation:
         self.heading(identity, tr("Вычислитель", "Workstation"))
         identity.add(label(socket.gethostname(), subtitle=True))
         hero.pack_start(identity, True, True, 0)
+        hero.add(button(tr("Мои файлы", "My files"), lambda *_: self.open_folder(Path.home()), primary=True))
         self.content.pack_start(hero, False, False, 0)
         self.tabs = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=180)
         self.tabs.set_vhomogeneous(False)
@@ -161,7 +162,10 @@ class Workstation:
             controls.add(button(tr("Вернуть загрузки в профиль", "Use profile downloads"),
                                 lambda *_: self.reset_data_drive()))
             self.storage.add(controls)
-        self.heading(self.storage, tr("Физические накопители", "Physical drives"))
+        self.heading(self.storage, tr("Диски и устройства", "Drives and devices"))
+        self.drive_card(tr("ApplecY · временное хранилище", "ApplecY · temporary storage")
+                        if Path("/run/live/medium").is_mount() else tr("Системный диск", "System drive"),
+                        Gio.File.new_for_path("/"))
         volumes = {volume.get_identifier("unix-device"): volume for volume in self.monitor.get_volumes()}
         seen_mounts = set()
         disks = physical_disks()
@@ -176,16 +180,9 @@ class Workstation:
 
         for mount in self.monitor.get_mounts():
             root = mount.get_root()
-            if not mount.is_shadowed() and root.get_uri() not in seen_mounts:
+            if not mount.is_shadowed() and root.get_path() != "/" and root.get_uri() not in seen_mounts:
                 self.drive_card(mount.get_name(), root)
 
-        self.heading(self.storage, tr("Рабочая среда ApplecY", "ApplecY workspace"))
-        is_live = Path("/run/live/medium").is_mount()
-        title = tr("Том Live-сеанса", "Live session volume") if is_live else tr("Системный том", "System volume")
-        if is_live:
-            self.storage.add(label(tr("Для больших файлов выберите «Хранить файлы здесь» на подключённом диске.",
-                                      "For large files, choose “Store files here” on a mounted drive."), subtitle=True))
-        self.drive_card(title, Gio.File.new_for_path("/"))
         self.storage.show_all()
 
     def show_partitions(self, device, volumes, seen_mounts):
@@ -329,7 +326,7 @@ class Workstation:
             row.add(label(title, subtitle=True))
             row.add(label(value))
             page.pack_start(row, False, False, 0)
-        self.action(page, tr("Настройки экрана", "Display settings"), "settings",
+        self.action(page, tr("Настройки экрана", "Display settings"), "displays",
                     lambda _button: self.launch(["wdisplays"]))
         self.action(page, tr("Настройки ApplecY", "ApplecY Settings"), "settings",
                     lambda _button: self.launch([TOOLS + "control", "settings"]))

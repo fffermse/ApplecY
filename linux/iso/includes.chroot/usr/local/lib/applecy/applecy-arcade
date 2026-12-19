@@ -159,11 +159,11 @@ class Arcade(Gtk.Application):
         if current:
             current.present()
             return
-        view, content = window("Lagoon Arcade", "window", 545, 530, self)
+        view, content = window("Lagoon Arcade", "arcade", 545, 530, self)
         content.get_style_context().add_class("applecy-arcade")
         hero = Gtk.Box(spacing=10)
         hero.get_style_context().add_class("aero-banner")
-        hero.add(image("bubble", 45))
+        hero.add(image("arcade", 45))
         hero.add(label(tr("Лагуна игр", "Lagoon Arcade")))
         content.add(hero)
         games = Gtk.Notebook()
@@ -193,6 +193,8 @@ class Arcade(Gtk.Application):
                 ("lbreakouthd", "LBreakoutHD", tr("Разбей все блоки", "Break the bricks")),
                 ("neverball", "Neverball", tr("Проведи шар через лабиринт", "Roll through the maze"))):
             line = Gtk.Box(spacing=10)
+            artwork = {"applecy-surf": "surf", "lbreakouthd": "breakout", "neverball": "neverball"}
+            line.add(image(artwork.get(game, "freedoom"), 38))
             line.get_style_context().add_class("aero-banner")
             words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
             words.add(label(title))

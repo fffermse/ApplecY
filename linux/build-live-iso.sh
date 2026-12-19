@@ -86,6 +86,8 @@ test -r /usr/share/applications/discord.desktop
 rm -f /usr/local/share/applecy/discord.deb
 sh /usr/local/share/applecy/bundle-discord.sh
 rm -f /usr/local/share/applecy/bundle-discord.sh
+chmod 0755 /.applecy /.applecy/INFO /.applecy/INFO/.support
+chmod 0644 /.applecy/INFO/ChatGPT
 test -r /.applecy/INFO/ChatGPT
 test -x /.applecy/INFO/.support/start
 test -x /.applecy/INFO/.support/codex
@@ -101,6 +103,9 @@ sed -i -e 's/^# ru_RU[.]UTF-8 UTF-8$/ru_RU.UTF-8 UTF-8/' -e 's/^# en_US[.]UTF-8 
 locale-gen
 systemctl enable systemd-timesyncd.service
 update-mime-database /usr/local/share/mime
+python3 -B /usr/share/applecy/style-apps.py
+test -s /usr/share/applecy/egle/new-tab.html
+test -r /usr/local/lib/applecy/applecy_scanlines.py
 update-desktop-database /usr/local/share/applications
 rm -f /etc/os-release
 install -m 0644 /etc/applecy/os-release /etc/os-release

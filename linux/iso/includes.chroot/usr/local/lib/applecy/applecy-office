@@ -1,5 +1,5 @@
 #!/usr/bin/python3
-from applecy_ui import Gtk, button, label, tr, window
+from applecy_ui import Gtk, button, image, label, tr, window
 from gi.repository import Gio, GLib
 from applecy_state import load
 
@@ -28,14 +28,14 @@ def activate(app):
     if app.get_active_window():
         app.get_active_window().present()
         return
-    view, page = window("ApplecY Office", "editor", 590, 330, app)
+    view, page = window("ApplecY Office", "office", 590, 330, app)
     for name, title, formats, mode in (
         ("Writer", tr("Документы", "Documents"), "ODT   ·   DOCX", "--writer"),
         ("Calc", tr("Таблицы", "Spreadsheets"), "ODS   ·   XLSX", "--calc"),
         ("Impress", tr("Презентации", "Presentations"), "ODP   ·   PPTX", "--impress")):
         row = Gtk.Box(spacing=16)
         row.get_style_context().add_class("aero-banner")
-        symbol = Gtk.Image.new_from_icon_name("libreoffice-" + name.lower(), Gtk.IconSize.DIALOG)
+        symbol = image(name.lower(), 46)
         row.add(symbol)
         words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         head = label(title)

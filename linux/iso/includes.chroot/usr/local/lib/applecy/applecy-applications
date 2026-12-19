@@ -24,7 +24,7 @@ CATALOG = (
     ("abiword", "AbiWord", "editor", "Создание и редактирование документов", "Create and edit documents"),
     ("gnumeric", "Gnumeric", "calendar", "Таблицы, формулы и графики", "Spreadsheets, formulas and charts"),
     ("geany", "Geany", "terminal", "Редактор кода и проектов", "Code and project editor"),
-    ("file-roller", tr("Архиватор", "Archive Manager"), "files", "Распаковка ZIP и других архивов",
+    ("file-roller", tr("Архиватор", "Archive Manager"), "archive", "Распаковка ZIP и других архивов",
      "Unpack ZIP and other archives"),
     ("audacity", "Audacity", "music", "Запись и редактирование звука", "Record and edit audio"),
     ("evince", tr("Читалка PDF", "Document Viewer"), "pdf", "Просмотр PDF и других документов",
@@ -109,11 +109,11 @@ class Applications(Gtk.Application):
 
     def do_activate(self):
         if not self.view:
-            self.view, content = window("Applications", "settings", 675, 515, self)
+            self.view, content = window("Applications", "apps", 675, 515, self)
             self.view.connect("destroy", lambda *_: setattr(self, "view", None))
             heading = Gtk.Box(spacing=10)
             heading.get_style_context().add_class("aero-banner")
-            heading.add(image("settings", 45))
+            heading.add(image("apps", 45))
             caption = label(tr("Центр приложений", "Application Center"))
             caption.get_style_context().add_class("applecy-heading")
             heading.add(caption)

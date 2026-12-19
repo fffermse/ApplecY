@@ -1,6 +1,5 @@
 #!/usr/bin/python3
-"""Egle, the ApplecY web browser."""
-import base64
+"""Velora, the ApplecY web browser."""
 from functools import lru_cache
 import ipaddress
 import json
@@ -18,12 +17,11 @@ from gi.repository import Gdk, Gio, GLib, Gtk, Pango, WebKit2
 
 from applecy_state import load, save
 from applecy_storage import download_folder
-from applecy_ui import ICONS, animations_enabled, button, label, tr, window
+from applecy_ui import ICONS, icon_pixels, animations_enabled, button, label, tr, window
 
 SEARCH = "https://duckduckgo.com/"
 BOOKMARKS = Path(GLib.get_user_config_dir()) / "applecy" / "egle-bookmarks.json"
 HOME = "/usr/share/applecy/egle/new-tab.html"
-LAGOON = Path("/usr/share/backgrounds/applecy/aero-lagoon.jpg")
 
 
 def is_web(uri):
@@ -101,8 +99,9 @@ class Browser(Gtk.Application):
 
 class BrowserWindow:
     def __init__(self, app):
-        self.window, self.content = window("Egle", "egle", 1080, 720, app)
+        self.window, self.content = window("Velora", "egle", 1080, 720, app)
         self.window.set_size_request(550, 370)
+        self.window.get_style_context().add_class("velora")
         self.content.set_margin_top(0)
         self.content.set_margin_bottom(0)
         self.content.set_margin_start(0)
@@ -131,7 +130,7 @@ class BrowserWindow:
         self.bookmarks = self.read_bookmarks()
         self.software_video = load("egle-video.json", not any(Path("/dev/dri").glob("renderD*")))
 
-        toolbar = Gtk.Box(spacing=6, margin_start=8, margin_end=8, margin_top=8, margin_bottom=7)
+        toolbar = Gtk.Box(spacing=4, margin_start=6, margin_end=6, margin_top=5, margin_bottom=4)
         self.toolbar = toolbar
         toolbar.get_style_context().add_class("egle-glass-toolbar")
         self.content.pack_start(toolbar, False, False, 0)
@@ -143,6 +142,15 @@ class BrowserWindow:
         self.entry.get_style_context().add_class("egle-glass-address")
         self.entry.set_icon_activatable(Gtk.EntryIconPosition.PRIMARY, False)
         self.entry.connect("activate", self.navigate)
+        self.suggestions = Gtk.ListStore(str, str)
+        completion = Gtk.EntryCompletion()
+        completion.set_model(self.suggestions)
+        completion.set_text_column(0)
+        completion.set_minimum_key_length(2)
+        completion.set_match_func(lambda obj, key, it, *_: key.casefold() in self.suggestions[it][0].casefold())
+        completion.connect("match-selected", self.pick_suggestion)
+        self.entry.set_completion(completion)
+        self.update_suggestions()
         self.entry.connect("focus-out-event", lambda *_args: self.sync())
         toolbar.pack_start(self.entry, True, True, 0)
         self.tool(toolbar, "⌂", tr("Начальная страница", "Home"), lambda _b: self.home(self.current()))
@@ -245,6 +253,14 @@ class BrowserWindow:
     @staticmethod
     def tool(parent, symbol, hint, callback):
         widget = button(symbol, callback)
+        glyph = {"‹": "go-previous", "›": "go-next", "⌂": "go-home", "☰": "open-menu",
+                 "⌕": "edit-find", "↓": "folder-download", "↻": "view-refresh", "×": "window-close"}.get(symbol)
+        if glyph:
+            widget.set_label("")
+            widget.set_image(Gtk.Image.new_from_icon_name(glyph + "-symbolic", Gtk.IconSize.MENU))
+            widget.set_always_show_image(True)
+        if symbol == "‹":
+            widget.get_style_context().add_class("velora-back")
         widget.set_tooltip_text(hint)
         widget.get_accessible().set_name(hint)
         widget.set_size_request(38, 34)
@@ -261,7 +277,7 @@ class BrowserWindow:
     def error(self, detail):
         dialog = Gtk.MessageDialog(
             transient_for=self.window, modal=True, message_type=Gtk.MessageType.ERROR,
-            buttons=Gtk.ButtonsType.CLOSE, text=tr("Egle", "Egle"), secondary_text=detail,
+            buttons=Gtk.ButtonsType.CLOSE, text=tr("Velora", "Velora"), secondary_text=detail,
         )
         dialog.run()
         dialog.destroy()
@@ -276,6 +292,18 @@ class BrowserWindow:
             label=tr("Новая вкладка", "New tab"), ellipsize=Pango.EllipsizeMode.END,
             width_chars=14, max_width_chars=24, xalign=0,
         )
+        marker = Gtk.Image.new_from_pixbuf(icon_pixels("egle", 17))
+        def tab_icon(*_):
+            if web.get_is_muted() or web.is_playing_audio():
+                marker.set_from_icon_name("audio-volume-muted-symbolic" if web.get_is_muted()
+                                          else "audio-volume-high-symbolic", Gtk.IconSize.MENU)
+            elif is_web(web.get_uri()):
+                marker.set_from_icon_name("web-browser-symbolic", Gtk.IconSize.MENU)
+            else:
+                marker.set_from_pixbuf(icon_pixels("egle", 17))
+        for prop in ("uri", "is-muted", "is-playing-audio"):
+            web.connect("notify::" + prop, tab_icon)
+        tab.add(marker)
         tab.pack_start(name, True, True, 0)
         close = self.tool(tab, "×", tr("Закрыть вкладку", "Close tab"), lambda _b: self.close_tab(web))
         close.set_size_request(28, 26)
@@ -296,7 +324,11 @@ class BrowserWindow:
         web.connect("load-failed", self.load_failed)
         web.connect("load-failed-with-tls-errors", self.tls_failed)
         web.connect("permission-request", self.permission)
-        page = self.tabs.append_page(web, tab)
+        hit = Gtk.EventBox(visible_window=False)
+        hit.add(tab)
+        hit.show()
+        hit.connect("button-press-event", self.tab_press, web)
+        page = self.tabs.append_page(web, hit)
         self.tabs.set_tab_reorderable(web, True)
         web.show()
         self.tabs.set_current_page(page)
@@ -307,6 +339,26 @@ class BrowserWindow:
         if focus:
             self.entry.grab_focus()
         return web
+
+    def tab_press(self, _hit, event, web):
+        if event.button == 2:
+            self.close_tab(web)
+            return True
+        if event.button != 3:
+            return False
+        menu = Gtk.Menu()
+        for caption, action in (
+                (tr("Дублировать", "Duplicate"), lambda: self.new_tab(web.get_uri() if is_web(web.get_uri()) else None)),
+                (tr("Включить звук", "Unmute") if web.get_is_muted() else tr("Без звука", "Mute"),
+                 lambda: web.set_is_muted(not web.get_is_muted())),
+                (tr("Закрыть вкладку", "Close tab"), lambda: self.close_tab(web))):
+            item = Gtk.MenuItem(label=caption)
+            item.connect("activate", lambda _, fn=action: fn())
+            menu.append(item)
+        menu.connect("selection-done", lambda widget: widget.destroy())
+        menu.show_all()
+        menu.popup_at_pointer(event)
+        return True
 
     def close_tab(self, web):
         page = self.tabs.page_num(web)
@@ -381,15 +433,15 @@ class BrowserWindow:
 
     @staticmethod
     @lru_cache(maxsize=2)
-    def home_markup(motion):
-        icon = base64.b64encode((ICONS / "egle.png").read_bytes()).decode("ascii")
+    def home_markup(motion, night=False):
         source = Path(HOME).read_text(encoding="utf-8")
-        landscape = base64.b64encode(LAGOON.read_bytes()).decode("ascii") if LAGOON.is_file() else ""
-        return (source.replace("{{icon}}", icon).replace("{{language}}", tr("ru", "en"))
-                .replace("{{landscape}}", landscape).replace("{{motion}}", "motion" if motion else ""))
+        return (source.replace("{{language}}", tr("ru", "en"))
+                .replace("{{theme}}", "night" if night else "day")
+                .replace("{{search}}", tr("Поиск в интернете", "Search the web"))
+                .replace("{{motion}}", "motion" if motion else ""))
 
     def home(self, web):
-        web.load_html(self.home_markup(animations_enabled()), None)
+        web.load_html(self.home_markup(animations_enabled(), load("preferences.json", {}).get("night") is True), None)
 
     @staticmethod
     def update_tab(web, _change, widget):
@@ -417,10 +469,23 @@ class BrowserWindow:
         self.entry.set_progress_fraction(web.get_estimated_load_progress() if web.is_loading() else 0)
         self.back.set_sensitive(web.can_go_back())
         self.forward.set_sensitive(web.can_go_forward())
-        self.reload.set_label("×" if web.is_loading() else "↻")
+        glyph = "process-stop-symbolic" if web.is_loading() else "view-refresh-symbolic"
+        if self.reload.get_image().get_icon_name()[0] != glyph:
+            self.reload.get_image().set_from_icon_name(glyph, Gtk.IconSize.MENU)
         self.star.set_sensitive(is_web(uri))
         self.star.set_label("★" if uri in self.bookmarks else "☆")
         return False
+
+    def update_suggestions(self):
+        # Match only local data. No address-bar keystrokes are sent over the network.
+        self.suggestions.clear()
+        for uri, title in reversed({**self.bookmarks, **self.recent}.items()):
+            self.suggestions.append((title[:54] + "   ·   " + uri[:100], uri))
+
+    def pick_suggestion(self, _completion, model, item):
+        self.entry.set_text(model[item][1])
+        self.navigate(self.entry)
+        return True
 
     def navigate(self, _entry):
         uri = address(self.entry.get_text())
@@ -446,6 +511,7 @@ class BrowserWindow:
             self.recent[uri] = web.get_title() or uri
             if len(self.recent) > 80:
                 self.recent.pop(next(iter(self.recent)))
+            self.update_suggestions()
         if event == WebKit2.LoadEvent.COMMITTED:
             if web == self.current():
                 self.notice("")
@@ -580,7 +646,7 @@ class BrowserWindow:
             name = destination.get_basename()
             self.notice(tr(f"Файл сохранён: {name}", f"File saved: {name}"))
             try:
-                Gio.Subprocess.new(("notify-send", "--app-name=Egle", "--icon=" + str(ICONS / "egle.png"),
+                Gio.Subprocess.new(("notify-send", "--app-name=Velora", "--icon=" + str(ICONS / "egle.png"),
                                     tr("Файл загружен", "Download complete"), name),
                                    Gio.SubprocessFlags.NONE)
             except GLib.Error:
@@ -626,6 +692,7 @@ class BrowserWindow:
             self.error(tr("Не удалось сохранить закладки.", "Could not save your bookmarks."))
             return
         self.bookmarks = updated
+        self.update_suggestions()
         self.sync()
 
     def apply_video_mode(self, web):
@@ -672,7 +739,7 @@ class BrowserWindow:
             for child in rows.get_children():
                 child.destroy()
             term = search.get_text().casefold().strip()
-            opened = [(w, w.get_uri() or "", w.get_title() or "Egle") for w in self.tabs.get_children()]
+            opened = [(w, w.get_uri() or "", w.get_title() or "Velora") for w in self.tabs.get_children()]
             visited = [(None, u, t) for u, t in reversed(self.recent.items())]
             for title, items in ((tr("Открытые вкладки", "Open tabs"), opened),
                                  (tr("История сеанса", "Session history"), visited)):
@@ -694,7 +761,7 @@ class BrowserWindow:
             rows.show_all()
         search.connect("search-changed", render)
         panel.add(button(tr("Очистить историю сеанса", "Clear session history"),
-                         lambda *_: (self.recent.clear(), render())))
+                         lambda *_: (self.recent.clear(), self.update_suggestions(), render())))
         render()
         popup.connect("closed", lambda w: w.destroy())
         popup.show_all()
@@ -764,6 +831,14 @@ class BrowserWindow:
 
     def keyboard(self, _window, event):
         key = Gdk.keyval_to_lower(event.keyval)
+        if key == Gdk.KEY_F6:
+            self.entry.grab_focus()
+            self.entry.select_region(0, -1)
+            return True
+        if key == Gdk.KEY_Escape and self.entry.has_focus():
+            self.sync(update_address=True)
+            self.current().grab_focus()
+            return True
         if key == Gdk.KEY_F11:
             self.set_fullscreen(not self.fullscreen)
             return True

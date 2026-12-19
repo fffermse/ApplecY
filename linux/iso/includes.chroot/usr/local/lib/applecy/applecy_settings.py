@@ -58,7 +58,7 @@ class ComputerSettings(Gtk.Application):
         keywords = {
             "system": "монитор экран память разрешение уведомления политика конфиденциальность privacy display",
             "power": "батарея сон питание battery sleep",
-            "appearance": "ночь тёмная темная тема ярлыки сетка night dark grid пузырек маскот обои фон оформление анимации музыка wallpaper bubble theme",
+            "appearance": "полосы монитор crt scanlines ночь тёмная темная тема ярлыки сетка night dark grid пузырек маскот обои фон оформление анимации музыка wallpaper bubble theme",
             "devices": "интернет звук громкость bluetooth wi-fi volume sound",
             "accounts": "пароль пользователь password",
             "recovery": "сброс reset",
@@ -301,6 +301,7 @@ class ComputerSettings(Gtk.Application):
     def appearance(self, page):
         page.add(self.heading(tr("Рабочий стол", "Desktop")))
         page.add(self.switch("night", tr("Ночь · интерфейс, фон и Пузырёк", "Night · interface, wallpaper and Bubble")))
+        page.add(self.switch("scanlines", tr("Лёгкие полосы старого монитора", "Subtle CRT scanlines")))
         page.add(self.switch("hide_icons", tr("Скрыть ярлыки", "Hide desktop icons")))
         page.add(self.switch("grid", tr("Привязывать к сетке", "Snap to grid")))
         page.add(self.switch("compact", tr("Маленькие значки", "Small icons")))

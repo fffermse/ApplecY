@@ -21,12 +21,26 @@ INFO_ROOT = Gio.File.new_for_path("/.applecy")
 INFO_ENTRY = Gio.File.new_for_path("/.applecy/INFO/ChatGPT")
 INFO_LAUNCHER = "/.applecy/INFO/.support/start"
 
+# Keep the raw paths intact. Ctrl+H exposes service directories for maintenance.
+SERVICE_DIRS = set("bin boot dev etc lib lib32 lib64 libx32 lost+found opt proc root run sbin srv sys tmp var cdrom live".split())
+
+
+def system_item(path, name, volume_root=False):
+    if not path:
+        return False
+    if path == "/":
+        return name in SERVICE_DIRS
+    if path in ("/etc", "/usr/share", "/usr/lib"):
+        return name.lower().startswith("debian")
+    if volume_root:
+        return name.casefold() in {"windows", "system volume information", "$recycle.bin", "recovery",
+                                   "bootmgr", "pagefile.sys", "hiberfil.sys", "swapfile.sys"}
+    return False
+
+
 SYSTEM_FOLDERS = {
     "home": ("Папки пользователей", "User folders"),
-    "etc": ("Системные настройки", "System configuration"),
     "usr": ("Программы и ресурсы", "Programs and resources"),
-    "var": ("Данные системы", "System data"),
-    "run": ("Текущий сеанс", "Current session"),
     "media": ("Съёмные накопители", "Removable drives"),
     "mnt": ("Точки подключения", "Mount points"),
 }
@@ -72,6 +86,7 @@ class Files:
         self.address.set_no_show_all(True)
         self.address.connect("focus-out-event", lambda *_: self.address.hide() or False)
         self.hidden = Gtk.ToggleButton(label=tr("Скрытые", "Hidden"))
+        self.hidden.set_tooltip_text(tr("Показать скрытые и служебные файлы · Ctrl+H", "Show hidden and system files · Ctrl+H"))
         self.hidden.connect("toggled", self.toggle_hidden)
         for widget in (self.back, self.forward, self.up, self.reload):
             toolbar.pack_start(widget, False, False, 0)
@@ -88,7 +103,8 @@ class Files:
         self.content.pack_start(self.address, False, False, 0)
         header = Gtk.Box(spacing=10)
         header.get_style_context().add_class("aero-banner")
-        header.add(image("files", 42))
+        self.folder_icon = image("files", 42)
+        header.add(self.folder_icon)
         self.location_title = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE)
         self.location_title.get_style_context().add_class("applecy-heading")
         header.pack_start(self.location_title, True, True, 0)
@@ -205,6 +221,7 @@ class Files:
     def refresh_sidebar(self, *_args):
         for widget in self.sidebar.get_children():
             widget.destroy()
+        self.bookmark(tr("Вычислитель", "Workstation"), "computer", self.workstation)
         self.sidebar.add(label(tr("Быстрый доступ", "Quick access"), subtitle=True))
         for caption, icon, path in places():
             self.bookmark(caption, icon, lambda _button, path=path: self.open_place(path))
@@ -216,10 +233,7 @@ class Files:
                 self.bookmark(entry["name"], "files", lambda _button, item=target: self.browse(item))
         self.bookmark(tr("Корзина", "Trash"), "trash",
                       lambda _button: Gio.Subprocess.new(("/usr/local/lib/applecy/applecy-trash",), Gio.SubprocessFlags.NONE))
-        self.bookmark(tr("Вычислитель", "Workstation"), "computer",
-                      lambda _button: Gio.Subprocess.new(
-                          ["/usr/local/lib/applecy/applecy-computer"], Gio.SubprocessFlags.NONE))
-        self.bookmark(tr("Приложения", "Applications"), "settings", lambda _button: Gio.Subprocess.new(
+        self.bookmark(tr("Приложения", "Applications"), "apps", lambda _button: Gio.Subprocess.new(
             ("/usr/local/lib/applecy/applecy-applications",), Gio.SubprocessFlags.NONE))
         self.bookmark(tr("Системный диск", "System drive"), "computer", lambda _button: self.browse(self.root))
         mounts = self.volume_monitor.get_mounts()
@@ -242,6 +256,12 @@ class Files:
         else:
             self.browse(Gio.File.new_for_path(str(path)))
 
+    def workstation(self, *_):
+        try:
+            Gio.Subprocess.new(("/usr/local/lib/applecy/applecy-computer",), Gio.SubprocessFlags.NONE)
+        except GLib.Error as error:
+            self.note(error.message)
+
     def show_address(self):
         self.address.show()
         self.address.grab_focus()
@@ -250,6 +270,7 @@ class Files:
     def update_location(self, folder):
         for item in self.crumbs.get_children():
             item.destroy()
+        self.crumbs.add(button(tr("Вычислитель", "Workstation"), self.workstation))
         current = folder
         route = []
         while current is not None and len(route) < 6:
@@ -268,6 +289,9 @@ class Files:
         self.crumbs.show_all()
         adjustment = self.crumb_adjustment
         GLib.idle_add(lambda: adjustment.set_value(adjustment.get_upper()) or GLib.SOURCE_REMOVE)
+        from applecy_ui import icon_pixels
+        icon = next((symbol for _, symbol, path in places() if str(path) == folder.get_path()), "files")
+        self.folder_icon.set_from_pixbuf(icon_pixels("computer" if folder.equal(self.root) else icon, 42))
         self.location_title.set_text(self.folder_title(folder))
         self.location_title.set_tooltip_text(folder.get_parse_name())
 
@@ -276,6 +300,8 @@ class Files:
             return tr("Системный диск", "System drive")
         if folder.get_uri() == "trash:///":
             return tr("Корзина", "Trash")
+        if folder.get_parent() and folder.get_parent().equal(self.root) and folder.get_basename() in SYSTEM_FOLDERS:
+            return tr(*SYSTEM_FOLDERS[folder.get_basename()])
         for caption, _icon, path in places():
             if folder.get_path() == str(path):
                 return caption
@@ -577,7 +603,7 @@ class Files:
             self.update_location(folder)
             self.back.set_sensitive(bool(self.back_stack))
             self.forward.set_sensitive(bool(self.forward_stack))
-            self.up.set_sensitive(folder.get_parent() is not None)
+            self.up.set_sensitive(True)
 
         def opened(folder, result):
             try:
@@ -635,7 +661,11 @@ class Files:
             self.reveal = None
         for child in self.list.get_children():
             child.destroy()
+        local = folder.get_path()
+        volume_root = bool(local and local.startswith(("/media/", "/run/media/", "/mnt/")) and Path(local).is_mount())
         for info in entries:
+            if not self.show_hidden and system_item(local, info.get_name(), volume_root):
+                continue
             row = Gtk.ListBoxRow()
             row.file = folder.get_child(info.get_name())
             heading = SYSTEM_FOLDERS.get(info.get_name()) if folder.equal(self.root) else None
@@ -648,7 +678,7 @@ class Files:
             line = Gtk.Box(spacing=11)
             line.get_style_context().add_class("applecy-action-row")
             if self.archive_file(row):
-                icon = Gtk.Image.new_from_icon_name("package-x-generic", Gtk.IconSize.DND)
+                icon = image("archive", 34)
             elif row.file.equal(INFO_ENTRY) or row.is_directory:
                 icon = image("mark" if row.file.equal(INFO_ENTRY) else "files", 34)
             else:
@@ -659,7 +689,7 @@ class Files:
             title = Gtk.Label(label=row.name, xalign=0, ellipsize=Pango.EllipsizeMode.END)
             title.set_tooltip_text(row.name)
             line.pack_start(title, True, True, 0)
-            if heading:
+            if heading and self.show_hidden:
                 line.pack_end(label("/" + info.get_name(), subtitle=True), False, False, 0)
             size = label(GLib.format_size(info.get_size()) if not row.is_directory else "—", subtitle=True)
             size.set_size_request(85, -1)
@@ -722,10 +752,12 @@ class Files:
                 return True
         editing = isinstance(self.window.get_focus(), Gtk.Entry)
         if event.state & Gdk.ModifierType.CONTROL_MASK:
-            if key == Gdk.KEY_l:
+            if key in (Gdk.KEY_l, Gdk.KEY_Cyrillic_de):
                 self.show_address()
             elif key == Gdk.KEY_f:
                 self.filter.grab_focus()
+            elif not editing and key == Gdk.KEY_n and not event.state & Gdk.ModifierType.SHIFT_MASK:
+                Files(self.location, self.application)
             elif not editing and key == Gdk.KEY_h:
                 self.hidden.set_active(not self.hidden.get_active())
             elif not editing and key == Gdk.KEY_c:
@@ -810,12 +842,18 @@ class Files:
 
     def parent(self, _button):
         parent = self.location.get_parent()
-        if parent:
+        if self.location.equal(self.home) or not parent:
+            self.workstation()
+        else:
             self.browse(parent)
 
     def open_address(self, field):
         value = field.get_text().strip()
-        if value:
+        if value.casefold() in ("info", "инфо"):
+            self.browse(INFO_ENTRY.get_parent())
+        elif value.casefold() in ("вычислитель", "workstation"):
+            self.workstation()
+        elif value:
             self.browse(Gio.File.parse_name(value))
 
     def open_row(self, _list, row):

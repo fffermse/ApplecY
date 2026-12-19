@@ -39,3 +39,9 @@ window.background > headerbar, window.background > .titlebar {
 switch { background: #0b2238; border-color: #52718d; }
 switch:checked { background: linear-gradient(#1fbab2,#116b87); border-color: #6bcfcd; }
 switch slider { background: linear-gradient(#fafcff,#a3cbe3); border-color: #76a3bc; }
+.aero-folder-card, .applecy-file-sidebar button:first-child {
+  background:linear-gradient(135deg,#224d6b,#112c44);border-color:#426a89;box-shadow:none;
+}
+.aero-folder-card:hover, .aero-folder-card:selected, .applecy-file-sidebar button:hover {
+  background:linear-gradient(145deg,#2c7180,#18405d);border-color:#65c2cc;
+}
