@@ -56,6 +56,9 @@ pipewire-pulse
 pipewire-alsa
 wireplumber
 alsa-utils
+alsa-ucm-conf
+firmware-intel-sound
+firmware-sof-signed
 bluez
 blueman
 polkitd

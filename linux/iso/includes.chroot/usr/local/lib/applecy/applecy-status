@@ -10,6 +10,7 @@ import threading
 import cairo
 from applecy_ui import Gtk, image, label, tr
 from applecy_state import load, save
+from applecy_audio import AudioMonitor
 from applecy_notifications import Notifications
 import gi
 gi.require_version("Gdk", "3.0")
@@ -149,7 +150,9 @@ class Status:
         self.strip.pack_start(self.pinned, False, False, 0)
         self.network = self.icon_action("network-wireless-signal-excellent-symbolic", tr("Сеть", "Network"),
                                         lambda *_: self.run(LIB + "applecy-network"))
-        self.volume = self.icon_action("audio-volume-high-symbolic", tr("Громкость", "Volume"),
+        self.audio = AudioMonitor()
+        self.audio_busy = False
+        self.volume = self.icon_action("audio-volume-muted-symbolic", tr("Громкость", "Volume"),
                                        lambda *_: self.run(LIB + "applecy-volume"))
         self.battery = self.icon_action("battery-good-symbolic", tr("Заряд", "Battery"))
         self.battery.connect("clicked", self.dismiss)
@@ -494,24 +497,27 @@ class Status:
             self.battery.get_image().set_from_icon_name(icon, Gtk.IconSize.MENU)
             self.battery.set_tooltip_text(tr("Заряд", "Battery") + " · " + charge + "%")
         self.battery.set_visible(battery is not None)
-        try:
-            query = Gio.Subprocess.new(("wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"),
-                                       Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_SILENCE)
-            query.communicate_utf8_async(None, None, self.got_volume)
-        except GLib.Error:
-            pass
+        if not self.audio_busy:
+            self.audio_busy = True
+            threading.Thread(target=self.check_audio, daemon=True).start()
         self.update_values()
         return GLib.SOURCE_CONTINUE
 
-    def got_volume(self, query, result):
-        _ok, output, _error = query.communicate_utf8_finish(result)
-        value = re.search(r"Volume: (\d+(?:\.\d+)?)", output or "")
-        if value:
-            level = float(value[1])
-            icon = "audio-volume-muted-symbolic" if "[MUTED]" in output else (
-                "audio-volume-low-symbolic" if level < 0.34 else "audio-volume-medium-symbolic" if level < 0.67 else "audio-volume-high-symbolic")
-            self.volume.get_image().set_from_icon_name(icon, Gtk.IconSize.MENU)
-            self.volume.set_tooltip_text(tr("Громкость", "Volume") + f" · {level * 100:.0f}%")
+    def check_audio(self):
+        GLib.idle_add(self.got_volume, self.audio.poll())
+
+    def got_volume(self, level):
+        self.audio_busy = False
+        if level is None:
+            icon = "audio-volume-muted-symbolic"
+            hint = tr("Звук недоступен · открыть восстановление", "Audio unavailable · open recovery")
+        else:
+            icon = "audio-volume-muted-symbolic" if not level else (
+                "audio-volume-low-symbolic" if level < 34 else "audio-volume-medium-symbolic" if level < 67 else "audio-volume-high-symbolic")
+            hint = tr("Громкость", "Volume") + f" · {level}%"
+        self.volume.get_image().set_from_icon_name(icon, Gtk.IconSize.MENU)
+        self.volume.set_tooltip_text(hint)
+        return GLib.SOURCE_REMOVE
 
     def poll_usb(self):
         if self.usb_poll_in_flight:

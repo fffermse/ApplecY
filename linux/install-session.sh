@@ -20,7 +20,7 @@ fi
 
 source_dir="$(dirname "$(realpath "$0")")/iso/includes.chroot"
 cd "$source_dir"
-find etc/applecy usr/local/lib/applecy usr/share/wayland-sessions usr/share/themes/ApplecY usr/share/backgrounds/applecy usr/share/applecy usr/local/share/applications usr/local/share/mime/packages etc/xdg/applecy-mimeapps.list -type f |
+find etc/applecy etc/wireplumber usr/local/lib/applecy usr/share/wayland-sessions usr/share/themes/ApplecY usr/share/backgrounds/applecy usr/share/applecy usr/local/share/applications usr/local/share/mime/packages etc/xdg/applecy-mimeapps.list -type f |
 while IFS= read -r file; do
   case "$file" in
     usr/local/lib/applecy/register-account) continue ;;

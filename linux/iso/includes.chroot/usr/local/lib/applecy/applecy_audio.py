@@ -1,5 +1,6 @@
 """One volume control for the current PipeWire output."""
 import fcntl
+import json
 import os
 from pathlib import Path
 import re
@@ -82,3 +83,66 @@ def apply_volume(level=None):
         change_output_volume(sink, level)
         if level != stored:
             save(STATE, {"volume": level})
+
+
+SERVICES = ("pipewire.service", "wireplumber.service", "pipewire-pulse.service")
+ERRORS = (OSError, RuntimeError, subprocess.SubprocessError)
+
+
+def service(action, *units):
+    subprocess.run(("/usr/bin/systemctl", "--user", action, *units),
+                   check=True, timeout=9, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def recover_audio():
+    """Explicit repair. Leave volume, mute and routing to WirePlumber's saved state."""
+    service("restart", *SERVICES)
+    # PipeWire's sockets can be ready before the session manager lists the card.
+    deadline = time.monotonic() + 6
+    while time.monotonic() < deadline:
+        try:
+            return read_volume()
+        except ERRORS:
+            time.sleep(.25)
+    raise RuntimeError("no output after restart")
+
+
+def monitor_level():
+    # A single snapshot suffices on single-output machines. Avoid polling
+    # volume and mute separately while the default device may be changing.
+    sinks = json.loads(pactl("--format=json", "list", "sinks"))
+    name = sinks[0]["name"] if len(sinks) == 1 else output()
+    for sink in sinks:
+        if sink["name"] == name and name != "auto_null":
+            levels = [channel["value"] for channel in sink["volume"].values()]
+            if levels:
+                return 0 if sink["mute"] else min(DEFAULT, round(100 * max(levels) / 65536))
+    raise RuntimeError("no real output")
+
+
+class AudioMonitor:
+    """Called serially off the UI thread. Only repair confirmed service outages."""
+    def __init__(self):
+        self.failures = 0
+        self.retry_after = 0
+
+    def poll(self):
+        try:
+            level = monitor_level()
+        except (*ERRORS, ValueError, TypeError, KeyError, AttributeError):
+            self.failures += 1
+            if self.failures >= 3 and time.monotonic() >= self.retry_after:
+                self.retry_after = time.monotonic() + 60
+                try:
+                    # 'start' is a no-op on running services. A missing device
+                    # (e.g. unplugged headphones) must not interrupt other apps.
+                    service("start", *SERVICES)
+                    try:
+                        pactl("info")
+                    except (OSError, subprocess.SubprocessError):
+                        service("restart", "pipewire-pulse.service")
+                except ERRORS:
+                    pass
+            return None
+        self.failures = 0
+        return level
