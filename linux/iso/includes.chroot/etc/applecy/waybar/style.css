@@ -1,0 +1,113 @@
+* {
+  font-family: "Noto Sans", "FontAwesome", sans-serif;
+  font-size: 13px;
+  min-height: 0;
+}
+
+window#waybar { background: transparent; color: #f5fcff; }
+
+window#waybar.taskbar > box {
+  background-image: url("/usr/share/applecy/glass-waves.png"),
+    linear-gradient(to bottom, rgba(88, 184, 219, .95), rgba(42, 137, 199, .96) 44%,
+      rgba(16, 90, 163, .97) 46%, rgba(12, 72, 140, .99));
+  background-repeat: no-repeat;
+  background-position: right center, center;
+  background-size: 670px 85px, 100% 100%;
+  border: 1px solid #9deafa;
+  border-radius: 12px;
+  box-shadow: inset 0 1px #bdefff, inset 0 -2px #093873;
+  padding: 3px 4px;
+}
+
+tooltip {
+  background: #e8faff;
+  border: 1px solid #77c1df;
+  border-radius: 8px;
+}
+
+tooltip label { color: #153f63; }
+
+#custom-brand {
+  background-image: url("/usr/share/applecy/icons/mark.png"),
+    linear-gradient(to bottom, #f8ffbf, #bce96f 47%, #87ca3e 50%, #b4e579);
+  background-repeat: no-repeat;
+  background-size: 30px 30px, 100% 100%;
+  background-position: 6px center, center;
+  border: 1px solid #eefbbc;
+  border-radius: 8px 18px 18px 8px;
+  box-shadow: inset 0 -1px #73a531;
+  color: #183c25;
+  font-size: 15px;
+  font-weight: 800;
+  padding: 0 17px 0 39px;
+  margin-right: 7px;
+}
+
+#custom-brand:hover {
+  background-image: url("/usr/share/applecy/icons/mark.png"),
+    linear-gradient(to bottom, #f8ffdd, #ade35b);
+}
+
+#custom-egle,
+#custom-files,
+#custom-network,
+#custom-editor,
+#custom-settings,
+#custom-power {
+  background-repeat: no-repeat;
+  background-size: 25px 25px;
+  background-position: center;
+  min-width: 34px;
+  margin: 3px 1px;
+  border-radius: 6px;
+}
+
+#custom-egle { background-image: url("/usr/share/applecy/icons/egle.png"); }
+#custom-files { background-image: url("/usr/share/applecy/icons/files.png"); }
+#custom-network { background-image: url("/usr/share/applecy/icons/network.png"); }
+#custom-editor { background-image: url("/usr/share/applecy/icons/editor.png"); }
+#custom-settings { background-image: url("/usr/share/applecy/icons/settings.png"); }
+#custom-power { background-image: url("/usr/share/applecy/icons/power.png"); }
+
+#custom-egle:hover,
+#custom-files:hover,
+#custom-network:hover,
+#custom-editor:hover,
+#custom-settings:hover,
+#custom-power:hover { background-color: rgba(179, 238, 255, 0.25); }
+
+#taskbar { margin-left: 7px; }
+
+#taskbar button {
+  background: linear-gradient(to bottom, #368fca, #1664a8);
+  color: #f5fcff;
+  padding: 0 8px;
+  margin: 2px 2px;
+  border: 1px solid #5ec0e4;
+  border-radius: 7px;
+  box-shadow: inset 0 1px #78c9ec;
+  text-shadow: none;
+}
+
+#taskbar button.active {
+  background: linear-gradient(to bottom, #d6f4ff, #8bd1f2);
+  border-color: #ddfaff;
+  color: #16446d;
+}
+
+#taskbar button:hover { border-color: #f0fcff; }
+
+#tray, #pulseaudio, #battery { padding: 0 7px; }
+#battery.low:not(.charging) { color: #ffdad2; }
+
+#custom-clock {
+  background: linear-gradient(to bottom, #35a9d8, #156ea8);
+  border: 1px solid #72cde9;
+  border-radius: 15px 7px 7px 15px;
+  color: #f5fcff;
+  font-weight: 700;
+  padding: 0 13px;
+  margin-left: 5px;
+}
+
+#custom-status-space { min-width: 397px; }

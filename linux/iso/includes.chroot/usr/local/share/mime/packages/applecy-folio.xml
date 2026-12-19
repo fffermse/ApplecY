@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-applecy-folio">
+    <comment>ApplecY Folio document</comment>
+    <comment xml:lang="ru">Документ ApplecY Folio</comment>
+    <sub-class-of type="application/json"/>
+    <glob pattern="*.folio"/>
+  </mime-type>
+</mime-info>

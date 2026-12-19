@@ -49,12 +49,61 @@ mkdir -p config/hooks/normal
 # repositories configured. Avoid packages.chroot because it triggers local
 # repository signing before gpg is available in the minimal bootstrap.
 cp "${DEB_PACKAGES[0]}" config/includes.chroot/usr/local/share/applecy/applecy-desktop.deb
+discord=config/includes.chroot/usr/local/share/applecy/discord.deb
+curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
+  --retry 3 --connect-timeout 15 --max-time 180 --output "$discord" \
+  https://stable.dl2.discordapp.net/distro/app/stable/linux/x64/1.0.176/Discord.deb
+printf '%s  %s\n' 732a5141ef8f2f05aeff5e9809c4ddfd6b4ca9b137bcb92369ac86247e6fce42 "$discord" | sha256sum --check
 cat > config/hooks/normal/9999-install-applecy.hook.chroot <<'HOOK'
 #!/bin/sh
 set -eu
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
 apt-get install -y /usr/local/share/applecy/applecy-desktop.deb
+apt-get install -y --no-install-recommends /usr/local/share/applecy/discord.deb
+test -x /usr/bin/file-roller
+test -r /usr/share/applications/org.gnome.FileRoller.desktop
+test -x /usr/bin/discord
+test -x /usr/share/discord/updater_bootstrap
+test -r /usr/share/pixmaps/discord.png
+test -r /usr/share/applications/discord.desktop
+rm -f /usr/local/share/applecy/discord.deb
+sh /usr/local/share/applecy/bundle-discord.sh
+rm -f /usr/local/share/applecy/bundle-discord.sh
+test -r /.applecy/INFO/ChatGPT
+test -x /.applecy/INFO/.support/start
+test -x /.applecy/INFO/.support/codex
+test -r /usr/lib/applecy-voice/models/ru_RU-denis-medium.onnx
+test -r /usr/lib/applecy-voice/models/en_US-john-medium.onnx
+test -x /usr/lib/applecy-chat/llama-cli
+test -r /usr/lib/applecy-chat/model.gguf
+test -r /usr/share/applecy/mascot/talk-blink.png
+test -r /usr/share/applecy/mascot/think-c.png
+test -r /usr/share/applecy/mascot/sad-open.png
+test -r /usr/share/applecy/mascot/asleep.png
+sed -i -e 's/^# ru_RU[.]UTF-8 UTF-8$/ru_RU.UTF-8 UTF-8/' -e 's/^# en_US[.]UTF-8 UTF-8$/en_US.UTF-8 UTF-8/' -e 's/^# en_GB[.]UTF-8 UTF-8$/en_GB.UTF-8 UTF-8/' /etc/locale.gen
+locale-gen
+systemctl enable systemd-timesyncd.service
+update-mime-database /usr/local/share/mime
+update-desktop-database /usr/local/share/applications
+rm -f /etc/os-release
+install -m 0644 /etc/applecy/os-release /etc/os-release
+chmod 0440 /etc/sudoers.d/applecy-setup
+chown root:root /etc/sudoers.d/applecy-setup /usr/local/lib/applecy/register-account
+visudo -c -f /etc/sudoers.d/applecy-setup
+dpkg-query -W -f='${Package}\n' | LC_ALL=C sort -u > /usr/share/applecy/base-packages
+# The distro kernel packages create their initramfs before the custom theme is copied.
+update-initramfs -u -k all
+manifest=$(mktemp)
+trap 'rm -f "$manifest"' EXIT
+for initrd in /boot/initrd.img-*; do
+  lsinitramfs "$initrd" > "$manifest"
+  for asset in applecy.plymouth applecy.script splash.png wordmark.png farewell.png restart.png glass-bubble.png; do
+    grep -Fx "usr/share/plymouth/themes/applecy/$asset" "$manifest"
+  done
+  grep -Fx 'etc/plymouth/plymouthd.conf' "$manifest"
+  grep -Fx 'usr/lib/x86_64-linux-gnu/liblzma.so.5' "$manifest"
+done
 rm -f /usr/local/share/applecy/applecy-desktop.deb
 rmdir /usr/local/share/applecy 2>/dev/null || true
 HOOK
@@ -62,9 +111,37 @@ chmod 0755 config/hooks/normal/9999-install-applecy.hook.chroot
 
 cp linux/iso/package-lists/applecy.list.chroot config/package-lists/
 cp -a linux/iso/includes.chroot/. config/includes.chroot/
+install -m 0644 linux/iso/bundle-discord.sh config/includes.chroot/usr/local/share/applecy/
+# Bundle the official standalone amd64 Codex CLI, pinned to its upstream artifact digest.
+(
+  download=$(mktemp -d)
+  trap 'rm -rf "$download"' EXIT
+  archive=codex-x86_64-unknown-linux-musl
+  version=rust-v0.177.4
+  curl --proto '=https' --tlsv1.2 --fail --silent --show-error --location \
+    --retry 3 --connect-timeout 15 --max-time 300 --output "$download/$archive.tar.gz" \
+    "https://github.com/openai/codex/releases/download/$version/$archive.tar.gz"
+  printf '%s  %s\n' ce7f935d57c42f85e579062da33705e99bd1f88dd174d2abd866db077e63d22c "$download/$archive.tar.gz" \
+    | sha256sum --check
+  destination=config/includes.chroot/.applecy/INFO/.support/codex
+  tar --extract --gzip --to-stdout --file "$download/$archive.tar.gz" "$archive" > "$destination"
+  chmod 0755 "$destination"
+  mkdir "$download/home"
+  HOME="$download/home" CODEX_HOME="$download/home/.codex" "$destination" --version
+)
+bash linux/bundle-mascot-voice.sh config/includes.chroot/usr/lib/applecy-voice
+bash linux/bundle-mascot-chat.sh config/includes.chroot/usr/lib/applecy-chat
+cp -a linux/iso/bootloaders config/bootloaders
+install -m 0644 linux/iso/includes.chroot/usr/share/plymouth/themes/applecy/bootloader.png \
+  config/bootloaders/grub-pc/splash.png
+install -m 0644 linux/iso/includes.chroot/usr/share/plymouth/themes/applecy/bootloader.png \
+  config/bootloaders/syslinux_common/splash.png
+chown -R 0:0 config/includes.chroot
 
 chmod 0755 config/includes.chroot/etc/applecy/labwc/autostart
 chmod 0755 config/includes.chroot/usr/local/lib/applecy/applecy-session
+
+LIVE_BOOT_ARGS="boot=live components persistence noeject live-config.noroot live-config.noautologin username=applecy user-fullname=ApplecY hostname=applecy locales=ru_RU.UTF-8 keyboard-layouts=us,ru"
 
 lb config \
   --mode debian \
@@ -85,7 +162,8 @@ lb config \
   --iso-application "ApplecY OS" \
   --iso-publisher "ApplecY Project" \
   --iso-volume "APPLECY_OS" \
-  --bootappend-live "boot=live components username=applecy hostname=applecy locales=ru_RU.UTF-8 keyboard-layouts=us,ru"
+  --bootappend-live "$LIVE_BOOT_ARGS quiet splash plymouth.use-simpledrm=1 loglevel=0 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0" \
+  --bootappend-live-failsafe "$LIVE_BOOT_ARGS nosplash nomodeset noapic nolapic"
 
 lb build
 

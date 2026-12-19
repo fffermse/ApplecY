@@ -1,0 +1,101 @@
+#!/usr/bin/python3
+"""ApplecY's decimal calculator."""
+import ast
+import operator
+import re
+import sys
+from decimal import Decimal, DecimalException, localcontext
+
+from applecy_ui import Gtk, button, label, tr, window
+
+BINARY = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+
+
+def decimal_value(expression):
+    source = expression.translate(str.maketrans("×÷−,", "*/-.")).strip()
+    if not source or len(source) > 160 or not re.fullmatch(r"[0-9eE.+*/()\- \t]+", source):
+        raise ValueError("Invalid expression")
+
+    def evaluate(node):
+        if isinstance(node, ast.Constant) and type(node.value) in (int, float):
+            return Decimal(ast.get_source_segment(source, node))
+        if isinstance(node, ast.UnaryOp):
+            if isinstance(node.op, ast.UAdd):
+                return evaluate(node.operand)
+            if isinstance(node.op, ast.USub):
+                return -evaluate(node.operand)
+        if isinstance(node, ast.BinOp) and type(node.op) in BINARY:
+            return BINARY[type(node.op)](evaluate(node.left), evaluate(node.right))
+        raise ValueError("Invalid expression")
+
+    with localcontext(prec=28, Emax=100, Emin=-100):
+        result = (+evaluate(ast.parse(source, mode="eval").body)).normalize()
+        if result == 0:
+            return "0"
+        return format(result, "f") if -10 <= result.adjusted() <= 24 else format(result, "E")
+
+
+class Calculator(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.applecy.Calculator")
+
+    def do_activate(self):
+        if self.get_active_window():
+            self.get_active_window().present()
+            return
+        view, content = window("Calculator", "calculator", 340, 378, self)
+        content.get_style_context().add_class("applecy-calculator")
+        self.display = Gtk.Entry(xalign=1, max_length=160, placeholder_text="0")
+        self.display.connect("activate", self.calculate)
+        content.pack_start(self.display, False, False, 0)
+        self.note = label(" ", subtitle=True)
+        content.pack_start(self.note, False, False, 0)
+        keypad = Gtk.Grid(row_spacing=6, column_spacing=6, row_homogeneous=True, column_homogeneous=True, vexpand=True)
+        keys = (
+            ("C", "(", ")", "÷"), ("7", "8", "9", "×"), ("4", "5", "6", "−"),
+            ("1", "2", "3", "+"), ("⌫", "0", tr(",", "."), "="),
+        )
+        for row, values in enumerate(keys):
+            for col, value in enumerate(values):
+                key = button(value, lambda _source, sign=value: self.press(sign), primary=value == "=")
+                key.set_size_request(58, 39)
+                key.set_focus_on_click(False)
+                if value in ("C", "⌫"):
+                    name = tr("Очистить", "Clear") if value == "C" else tr("Удалить символ", "Backspace")
+                    key.set_tooltip_text(name)
+                    key.get_accessible().set_name(name)
+                keypad.attach(key, col, row, 1, 1)
+        content.add(keypad)
+        view.show_all()
+        self.display.grab_focus_without_selecting()
+
+    def press(self, sign):
+        field = self.display
+        if sign == "=":
+            self.calculate()
+        elif sign == "C":
+            self.note.set_text(" ")
+            field.set_text("")
+        elif sign == "⌫":
+            if field.get_selection_bounds():
+                field.delete_selection()
+            elif field.get_position() > 0:
+                field.delete_text(field.get_position() - 1, field.get_position())
+        else:
+            field.delete_selection()
+            field.set_position(field.insert_text(sign, field.get_position()))
+        field.grab_focus_without_selecting()
+
+    def calculate(self, _entry=None):
+        try:
+            result = decimal_value(self.display.get_text())
+        except (ValueError, SyntaxError, DecimalException):
+            self.note.set_text(tr("Проверьте выражение", "Check the expression"))
+            return
+        self.note.set_text(self.display.get_text() + " =")
+        self.display.set_text(tr(result.replace(".", ","), result))
+        self.display.set_position(-1)
+
+
+if __name__ == "__main__":
+    sys.exit(Calculator().run(sys.argv))

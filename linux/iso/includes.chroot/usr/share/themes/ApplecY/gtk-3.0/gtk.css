@@ -1,0 +1,393 @@
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained.css");
+
+window.background, dialog.background {
+  background-color: #edf8fd;
+  color: #123b5e;
+}
+
+headerbar, .titlebar, toolbar, notebook > header {
+  background-image: linear-gradient(to bottom, #e5f7ff, #b6e2f5);
+  color: #164060;
+  border-color: #92cce4;
+}
+
+button {
+  background-image: linear-gradient(to bottom, #ffffff, #deeff7);
+  border-color: #a4ccdf;
+  border-radius: 7px;
+  color: #164060;
+}
+
+button:hover { background-image: linear-gradient(to bottom, #ffffff, #c0e8f7); }
+
+button.suggested-action {
+  background-image: linear-gradient(to bottom, #effac7, #a9d970);
+  border-color: #83b84b;
+  color: #183c25;
+  text-shadow: none;
+}
+
+entry, list, treeview.view, viewport { background-color: #f9fdff; color: #173c60; }
+entry { border-color: #9dcce2; }
+list row:selected, treeview.view:selected { background-color: #c1e9fa; color: #123b5e; }
+
+.applecy-window {
+  background-image: linear-gradient(to bottom, #f8feff, #deeff8);
+  color: #163d61;
+}
+.applecy-heading { font-size: 19px; font-weight: 800; color: #123f67; }
+.applecy-muted { color: #3d647c; }
+.applecy-file-sidebar { background: #e5f4fb; border: 1px solid #b1d9e8; border-radius: 10px; padding: 8px; }
+.applecy-list { border: 1px solid #afd7e8; border-radius: 8px; }
+.applecy-action-row { padding: 7px 8px; }
+
+.egle-tabs > header > tabs > tab {
+  border: 1px solid #a4d3e6;
+  border-radius: 9px 9px 0 0;
+  background: #d3edf7;
+  margin: 3px 1px 0;
+}
+.egle-tabs > header > tabs > tab:checked { background: #f7fdff; color: #123d64; }
+.egle-tabs > header button { margin: 2px 3px; padding: 1px 6px; min-height: 22px; }
+.applecy-calculator entry { font: 24px monospace; padding: 9px; }
+.applecy-calculator button { font-size: 19px; font-weight: 700; }
+.applecy-viewer { border: 1px solid #a9cddd; background-color: #c9e2ef; }
+.applecy-viewer viewport { background-color: #c9e2ef; }
+
+.applecy-clock-time { font-size: 32px; font-weight: 800; color: #123f67; }
+calendar.applecy-calendar {
+  border: 1px solid #a9cddd;
+  border-radius: 8px;
+  padding: 8px;
+  background-color: #f9fdff;
+  color: #163d61;
+}
+calendar.applecy-calendar:selected { background-color: #a7daf2; color: #103955; }
+
+.workstation-tabs > header > tabs > tab {
+  padding: 5px 12px;
+}
+.folio-window {
+  background-image: linear-gradient(to bottom, #e1e9f1, #a9bacb);
+}
+.folio-window menubar {
+  background-color: #e9ebef;
+  border-bottom: 1px solid #9aabba;
+  color: #162f47;
+}
+.folio-toolbar button {
+  border-radius: 2px;
+  background-image: linear-gradient(to bottom, #fcfdff, #d0dbe7);
+  border-color: #8c9dad;
+}
+.folio-toolbar .folio-bold { font-weight: 800; }
+.folio-toolbar .folio-italic { font-style: italic; }
+.folio-toolbar .folio-underline { text-decoration-line: underline; }
+.folio-paper {
+  border: 1px solid #8394a7;
+  box-shadow: 3px 4px #74889b;
+}
+.folio-page text {
+  font: 16px "DejaVu Serif";
+  background-color: #fffef9;
+  color: #142234;
+}
+
+#applecy-launcher, #applecy-status { background: transparent; }
+.applecy-launcher-panel {
+  background-image: linear-gradient(to bottom, #9bdefb, #f6fdff 28%, #d2edf8);
+  border: 1px solid #509ac4;
+  border-radius: 17px 17px 11px 11px;
+  padding: 8px;
+  box-shadow: inset 0 1px white, inset 0 -2px #8acde5;
+}
+.start-banner {
+  background-image: url("/usr/share/applecy/glass-waves.png"),
+    linear-gradient(to bottom, #4ab6e1, #2285c4 46%, #1263ab 49%, #237eb5);
+  background-repeat: no-repeat;
+  background-position: right center, center;
+  background-size: 480px 90px, 100% 100%;
+  border-radius: 12px 12px 7px 7px;
+  border: 1px solid #4d9dcb;
+  padding: 6px 15px 6px 9px;
+  box-shadow: inset 0 1px #bcf6ff;
+}
+.start-banner label {
+  color: #ffffff;
+  font-weight: bold;
+  text-shadow: 0 1px 2px #124573;
+}
+.applecy-launcher-panel entry {
+  border-radius: 16px;
+  background-image: linear-gradient(to bottom, #e4f6ff, white 45%);
+}
+.applecy-launcher-panel .aero-results row {
+  border-radius: 7px;
+  transition: background-color 100ms ease-in-out;
+}
+.applecy-launcher-panel .aero-results row:selected {
+  background-image: linear-gradient(to bottom, #ddf9ff, #afe3f7);
+}
+.applecy-launcher-panel .aero-results button {
+  border-radius: 15px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 1px;
+}
+.applecy-launcher-panel .aero-shelf button {
+  padding: 4px 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+}
+.applecy-launcher-panel .aero-shelf button:hover {
+  background-image: linear-gradient(to bottom, white, #d9f4ff);
+  border-color: #9acde5;
+}
+#applecy-status button {
+  min-width: 23px;
+  min-height: 28px;
+  padding: 1px 5px;
+  color: #effaff;
+  border: 1px solid transparent;
+  background: transparent;
+  box-shadow: none;
+  text-shadow: none;
+}
+#applecy-status button:hover {
+  background: rgba(192,244,255,.22);
+  border-color: rgba(217,252,255,.48);
+}
+#applecy-status .applecy-status-popover {
+  background-color: transparent;
+  background-image: linear-gradient(to bottom, rgba(246,255,255,.77), rgba(169,227,245,.49) 45%,
+                    rgba(99,187,226,.39) 46%, rgba(194,242,252,.63));
+  border: 1px solid rgba(232,253,255,.92);
+  border-radius: 12px;
+  box-shadow: inset 0 0 0 1px rgba(34,112,154,.5), inset 0 -3px 8px rgba(89,190,228,.46);
+}
+#applecy-status .applecy-status-popover button.status-tile {
+  min-width: 39px;
+  min-height: 39px;
+  padding: 1px;
+  border-radius: 8px;
+}
+#applecy-status .applecy-status-popover button.status-tile:hover,
+#applecy-status .applecy-status-popover button.status-tile:focus {
+  background: rgba(245,254,255,.48);
+  border-color: rgba(249,255,255,.88);
+}
+
+window.applecy-window {
+  background-image: radial-gradient(ellipse at 92% 2%, rgba(119,208,223,.29), transparent 54%),
+                    linear-gradient(to bottom, #f8feff, #dceffa);
+}
+window.applecy-window headerbar {
+  background-image: linear-gradient(to bottom, #f0fbff, #c0e8f7 48%, #9dd5ed 51%, #d2f3fc);
+  border-bottom: 1px solid #85c1db;
+  box-shadow: inset 0 1px rgba(255,255,255,.86);
+}
+window.applecy-window.folio-window {
+  background-image: linear-gradient(to bottom, #e1e9f1, #a9bacb);
+}
+.applecy-drive-card {
+  background-color: rgba(235,249,255,.78);
+  border-radius: 10px;
+  padding: 8px;
+  border: 1px solid #a9d8e8;
+}
+.applecy-drive-card progressbar progress {
+  background-image: linear-gradient(to bottom, #e0f6ab, #91cb6b);
+}
+
+.egle-download-panel {
+  background-image: linear-gradient(to bottom, #f8ffff, #d6f1fa);
+  border: 1px solid #82c8e5;
+  border-radius: 12px;
+}
+.egle-download-panel progressbar progress {
+  background-image: linear-gradient(to bottom, #c0ef75, #6bb97b);
+  border-color: #57a178;
+}
+
+#applecy-status .status-date { font-size: 9px; color: #d3f6ff; }
+#applecy-status .status-badge {
+  border-radius: 6px;
+  padding: 1px 3px;
+  background: #d9ffab;
+  color: #244e44;
+  font-size: 9px;
+  font-weight: bold;
+}
+.applecy-notifications {
+  background-image: url("/usr/share/applecy/glass-waves.png"),
+    radial-gradient(ellipse at 82% 4%, rgba(118, 219, 236, .57), transparent 56%),
+    linear-gradient(to bottom, rgba(247, 255, 255, .96), rgba(189, 235, 248, .92));
+  background-repeat: no-repeat;
+  background-position: top right, center, center;
+  background-size: 430px 110px, 100% 100%, 100% 100%;
+  border: 1px solid #edffff;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px rgba(48, 132, 172, .39);
+  padding: 12px;
+}
+.applecy-notification-card {
+  background: rgba(253, 255, 255, .74);
+  border: 1px solid rgba(95, 169, 201, .56);
+  border-radius: 9px;
+  padding: 8px 10px;
+}
+.applecy-notification-title { color: #183f5e; font-weight: bold; }
+#applecy-status .applecy-notifications button {
+  color: #0e4a6b;
+  background: linear-gradient(to bottom, #f8ffff, #c5eafb);
+  border: 1px solid #81b9d1;
+  border-radius: 7px;
+}
+#applecy-status .applecy-notifications button:hover { background: #e8fbff; }
+
+.computer-settings-banner {
+  padding: 9px 13px;
+  background-image: url("/usr/share/applecy/glass-waves.png"),
+    linear-gradient(to bottom, #f8ffff, #c0e8f7 54%, #a9deee 55%, #daf8fa);
+  background-repeat: no-repeat;
+  background-position: top right, center;
+  background-size: 375px 85px, 100% 100%;
+  border: 1px solid #8fc7df;
+  border-radius: 12px;
+  box-shadow: inset 0 1px #fff;
+}
+.computer-settings-sidebar { background: #e6f5fc; border: 1px solid #acd4e6; border-radius: 9px; }
+.computer-settings-sidebar row:selected {
+  background-image: linear-gradient(to bottom, #e1faec, #b8e4d4);
+  border-radius: 7px;
+  color: #184858;
+}
+.computer-settings-bubble {
+  padding: 10px 16px;
+  border: 1px solid #8acbdf;
+  border-radius: 15px;
+  background-image: url("/usr/share/applecy/glass-waves.png"),
+    radial-gradient(ellipse at 4% 12%, #f6ffff, transparent 70%),
+    linear-gradient(to bottom, #ddfaff, #afdfee);
+  background-repeat: no-repeat;
+  background-position: top right, center, center;
+  background-size: 350px 100px, 100% 100%, 100% 100%;
+}
+
+.aero-banner {
+  background-image: url("/usr/share/applecy/glass-waves.png"),
+    linear-gradient(to bottom, #faffff, #cceffa 48%, #a9deef 50%, #e1fbf2);
+  background-repeat: no-repeat;
+  background-position: right center, center;
+  background-size: 490px 95px, 100% 100%;
+  border: 1px solid #9ed5e4;
+  border-radius: 14px;
+  padding: 8px 11px;
+  box-shadow: inset 0 1px white;
+}
+.aero-toolbar {
+  background-image: linear-gradient(to bottom, #edfaff, #d0eaf7);
+  border: 1px solid #a9d2e6;
+  border-radius: 10px;
+  padding: 4px 6px;
+}
+.aero-shelf {
+  background-image: linear-gradient(to bottom, #e8faff, #c5e9f4);
+  border: 1px solid #9dd1e5;
+  border-radius: 10px;
+  padding: 7px;
+}
+.aero-results { border: 1px solid #add5e7; border-radius: 9px; }
+.aero-results row:hover, .applecy-list row:hover { background: #d7eff8; }
+button.aero-folder-card {
+  background-image: radial-gradient(ellipse at 92% 10%, rgba(162, 233, 228, .55), transparent 82%),
+    linear-gradient(to bottom, #fcffff, #d9f3fb);
+  border: 1px solid #9ccedf;
+  border-radius: 11px;
+  min-height: 48px;
+}
+button.aero-folder-card:hover {
+  background-image: linear-gradient(to bottom, #f6fff1, #c7eedb);
+  border-color: #76bfae;
+}
+.aero-navigation button:checked {
+  background-image: linear-gradient(to bottom, #f0fff1, #bce7d7);
+  color: #174e60;
+  border-color: #7fbeb2;
+}
+.applecy-drive-card progressbar progress {
+  background-image: linear-gradient(to bottom, #c0ef75, #69bd88);
+  border-color: #69b394;
+}
+
+/* Egle chrome, the master volume and the glass arcade. */
+.egle-glass-toolbar {
+  padding: 6px;
+  border: 1px solid #91c6df;
+  border-radius: 12px;
+  background-image: linear-gradient(to bottom, #f8feff, #d5f1ff 48%, #b8ddee 49%, #e8faff);
+  box-shadow: inset 0 1px #fff;
+}
+.egle-glass-toolbar button { border-radius: 9px; }
+.egle-glass-toolbar entry.egle-glass-address {
+  border-radius: 14px;
+  padding-left: 9px;
+  background-image: linear-gradient(to bottom, #fff, #edfaff);
+}
+.egle-tabs > header > tabs > tab { border-radius: 11px 11px 0 0; }
+.egle-tabs > header > tabs > tab:checked { box-shadow: inset 0 2px #87d7ee; }
+
+.applecy-volume-card .applecy-volume-meter {
+  color: #155979;
+  font-size: 30px;
+  font-weight: bold;
+  padding: 0 8px;
+}
+.applecy-volume-card scale { padding: 11px 4px; }
+.applecy-volume-card scale trough {
+  min-height: 8px;
+  background-image: linear-gradient(to bottom, #a4cfe4, #e1f8ff);
+  border: 1px solid #7eacbf;
+  border-radius: 8px;
+}
+.applecy-volume-card scale highlight {
+  background-image: linear-gradient(to bottom, #d5ffd9, #62b888);
+  border-radius: 7px;
+}
+.applecy-volume-card scale slider {
+  min-width: 20px;
+  min-height: 20px;
+  border-radius: 12px;
+  border: 1px solid #588fac;
+  background-image: linear-gradient(to bottom, #fff, #d7f4ff 49%, #99d3e8 50%, #d2f3ff);
+}
+
+.applecy-arcade button.arcade-cell {
+  min-width: 37px;
+  min-height: 36px;
+  padding: 2px;
+  font-size: 23px;
+  font-weight: bold;
+  border-radius: 9px;
+}
+.applecy-arcade button.arcade-cell.live {
+  color: #075d70;
+  background-image: linear-gradient(to bottom, #ecfffe, #84e5e8);
+}
+.applecy-arcade label.arcade-map {
+  min-width: 39px;
+  min-height: 37px;
+  border-radius: 9px;
+  border: 1px solid #abd4e0;
+  background-image: linear-gradient(to bottom, #e7fbff, #bddfea);
+  font-size: 22px;
+}
+.applecy-arcade label.reef {
+  border-color: #9ab9bb;
+  background-image: linear-gradient(to bottom, #b4cfd4, #78969d);
+}
+.applecy-arcade label.diver {
+  color: #095769;
+  background-image: linear-gradient(to bottom, #edfff4, #9bdfba);
+}

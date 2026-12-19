@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="{{language}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; form-action https://duckduckgo.com; base-uri 'none'">
+<title>Egle</title>
+<style>
+  * { box-sizing: border-box }
+  html, body { min-height: 100%; margin: 0 }
+  body { min-height: 100vh; display: grid; place-items: center; padding: 24px; color: #173c60;
+    font: 16px system-ui, sans-serif;
+    background: radial-gradient(ellipse at 50% 33%, #fbffff, transparent 56%),
+      radial-gradient(ellipse at 84% 100%, #d7ecac, transparent 57%),
+      linear-gradient(168deg, #f8feff, #d2f3ff 57%, #72bdde); }
+  body { background: linear-gradient(154deg, #1a86be55, #062c62a0), url("data:image/jpeg;base64,{{landscape}}") center/cover fixed, #1879ad; }
+  body.motion main { animation: arrive .34s ease-out both; }
+  @keyframes arrive { from { opacity:0; transform:translateY(8px) } to { opacity:1; transform:none } }
+  @media (prefers-reduced-motion: reduce) { body.motion main { animation:none } }
+  main { width: min(100%, 630px); padding: clamp(24px, 5vw, 42px);
+    border-radius: 27px; border: 1px solid #dffbff;
+    background: linear-gradient(153deg, #f8fffff3, #d6f1fff0 54%, #d7ffe9ec);
+    box-shadow: 0 16px 55px #102e5488, inset 0 1px 5px white; }
+  header { display:flex; align-items:center; gap:16px; margin-bottom:22px; }
+  img { width: 75px; height: 75px; display:block; }
+  h1 { font-size: clamp(36px, 7vw, 61px); margin:0; line-height:1; letter-spacing:-.05em; }
+  form { display:flex; gap:5px; padding:5px; background:#fff; border:1px solid #8cc4dc;
+    border-radius:24px; box-shadow:0 3px 12px #0f608023; }
+  input { flex:1; padding:10px 12px; min-width:0; border:0; border-radius:18px; color:inherit; font:inherit; }
+  button { color:#173c32; border:1px solid #80b87d; border-radius:19px;
+    background:linear-gradient(#f3ffdb, #b2dd9d); padding:8px 16px; font:700 15px system-ui; cursor:pointer; }
+  nav { display:flex; gap:10px; flex-wrap:wrap; margin-top:17px; }
+  a { color:#20567e; text-decoration:none; padding:8px 13px; border:1px solid #b6dce9; border-radius:14px;
+    background:linear-gradient(#fff, #d9f4f9); }
+  a:hover { background:#f3fff2; border-color:#7bc5ca; text-decoration:underline; }
+  :focus-visible { outline: 2px solid #166689; outline-offset: 2px; }
+  html:lang(en) .ru, html:lang(ru) .en { display: none; }
+</style>
+<body class="{{motion}}">
+<main>
+  <header><img src="data:image/png;base64,{{icon}}" alt=""><h1>Egle</h1></header>
+  <form action="https://duckduckgo.com/" method="get" class="ru" role="search">
+    <input type="search" name="q" placeholder="Поиск в интернете" aria-label="Поиск в интернете" required>
+    <button>Найти</button>
+  </form>
+  <form action="https://duckduckgo.com/" method="get" class="en" role="search">
+    <input type="search" name="q" placeholder="Search the web" aria-label="Search the web" required>
+    <button>Search</button>
+  </form>
+  <nav aria-label="Quick links">
+    <a href="https://rutube.ru/">Rutube</a>
+    <a href="https://www.youtube.com/">YouTube</a>
+    <a class="ru" href="https://ru.wikipedia.org/">Википедия</a>
+    <a class="en" href="https://en.wikipedia.org/">Wikipedia</a>
+    <a href="https://www.openstreetmap.org/">OpenStreetMap</a>
+  </nav>
+</main>
+</body>
+</html>

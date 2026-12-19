@@ -1,0 +1,818 @@
+#!/usr/bin/python3
+import sys
+import threading
+from pathlib import Path
+from uuid import uuid4
+
+from applecy_ui import button, image, label, tr, window, ask_text
+from applecy_documents import create, templates
+from applecy_places import links, pin, places
+
+import gi
+gi.require_version("Gdk", "3.0")
+gi.require_version("Pango", "1.0")
+from gi.repository import Gdk, Gio, GLib, GObject, Gtk, Pango
+
+ATTRIBUTES = "standard::name,standard::display-name,standard::type,standard::icon,standard::is-hidden,standard::size,time::modified,time::modified-usec"
+
+
+INFO_ROOT = Gio.File.new_for_path("/.applecy")
+INFO_ENTRY = Gio.File.new_for_path("/.applecy/INFO/ChatGPT")
+INFO_LAUNCHER = "/.applecy/INFO/.support/start"
+
+SYSTEM_FOLDERS = {
+    "home": ("Папки пользователей", "User folders"),
+    "etc": ("Системные настройки", "System configuration"),
+    "usr": ("Программы и ресурсы", "Programs and resources"),
+    "var": ("Данные системы", "System data"),
+    "run": ("Текущий сеанс", "Current session"),
+    "media": ("Съёмные накопители", "Removable drives"),
+    "mnt": ("Точки подключения", "Mount points"),
+}
+
+
+class Files:
+    def __init__(self, initial, application):
+        self.home = Gio.File.new_for_path(GLib.get_home_dir())
+        self.root = Gio.File.new_for_path("/")
+        self.location = initial
+        self.back_stack = []
+        self.forward_stack = []
+        self.monitor = None
+        self.refresh_id = 0
+        self.sort_mode = "name"
+        self.descending = False
+        self.show_hidden = False
+        self.enumeration = None
+        self.location_ready = False
+        self.application = application
+        self.copy_in_progress = False
+        self.closed = False
+        self.volume_monitor = Gio.VolumeMonitor.get()
+        self.window, self.content = window("Pathfinder", "files", 800, 530, application)
+        self.window.connect("key-press-event", self.shortcuts)
+        self.window.set_default_size(910, 610)
+
+        toolbar = Gtk.Box(spacing=6)
+        toolbar.get_style_context().add_class("aero-toolbar")
+        self.back = button(tr("‹ Назад", "‹ Back"), self.previous)
+        self.forward = button("›", self.next_folder)
+        self.forward.set_tooltip_text(tr("Вперёд", "Forward"))
+        self.reload = button("↻", self.refresh)
+        self.reload.set_tooltip_text(tr("Обновить (F5)", "Refresh (F5)"))
+        self.up = button(tr("↑ Вверх", "↑ Up"), self.parent)
+        self.address = Gtk.Entry(hexpand=True)
+        self.address.connect("activate", self.open_address)
+        self.address.set_placeholder_text(tr("Путь к папке", "Folder path"))
+        self.address.set_no_show_all(True)
+        self.address.connect("focus-out-event", lambda *_: self.address.hide() or False)
+        self.hidden = Gtk.ToggleButton(label=tr("Скрытые", "Hidden"))
+        self.hidden.connect("toggled", self.toggle_hidden)
+        for widget in (self.back, self.forward, self.up, self.reload):
+            toolbar.pack_start(widget, False, False, 0)
+        crumbs_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.EXTERNAL,
+                                          vscrollbar_policy=Gtk.PolicyType.NEVER, hexpand=True)
+        self.crumb_adjustment = crumbs_scroll.get_hadjustment()
+        self.crumbs = Gtk.Box(spacing=3, margin=2)
+        crumbs_scroll.add(self.crumbs)
+        toolbar.pack_start(crumbs_scroll, True, True, 0)
+        toolbar.pack_start(button(tr("Путь", "Path"), lambda *_: self.show_address()), False, False, 0)
+        toolbar.pack_start(self.hidden, False, False, 0)
+        self.content.pack_start(toolbar, False, False, 0)
+        self.content.pack_start(self.address, False, False, 0)
+        header = Gtk.Box(spacing=10)
+        header.get_style_context().add_class("aero-banner")
+        header.add(image("files", 42))
+        self.location_title = Gtk.Label(xalign=0, ellipsize=Pango.EllipsizeMode.MIDDLE)
+        self.location_title.get_style_context().add_class("applecy-heading")
+        header.pack_start(self.location_title, True, True, 0)
+        self.filter = Gtk.SearchEntry(placeholder_text=tr("Поиск в папке", "Search this folder"))
+        header.pack_start(self.filter, False, False, 0)
+        self.content.pack_start(header, False, False, 0)
+
+        pane = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
+        pane.set_position(174)
+        sidebar_scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        sidebar_scroll.set_size_request(126, -1)
+        self.sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7)
+        self.sidebar.get_style_context().add_class("applecy-file-sidebar")
+        sidebar_scroll.add(self.sidebar)
+        pane.pack1(sidebar_scroll, resize=False, shrink=False)
+
+        self.scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        self.scroll.get_style_context().add_class("applecy-list")
+        self.list = Gtk.ListBox(selection_mode=Gtk.SelectionMode.MULTIPLE, activate_on_single_click=False)
+        self.list.connect("row-activated", self.open_row)
+        self.list.connect("selected-rows-changed", self.selection_changed)
+        self.list.set_filter_func(self.matches)
+        self.filter.connect("changed", self.filter_changed)
+        no_matches = label(tr("Совпадений нет", "No matches"), subtitle=True)
+        no_matches.set_margin_top(22)
+        no_matches.show()
+        self.list.set_placeholder(no_matches)
+        self.list.connect("button-press-event", self.file_menu)
+        self.scroll.add(self.list)
+        self.results = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE, transition_duration=155)
+        self.results.add_named(self.scroll, "files")
+        self.loader = Gtk.Spinner(vexpand=True, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
+        self.results.add_named(self.loader, "loading")
+        self.empty = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, valign=Gtk.Align.CENTER, halign=Gtk.Align.CENTER)
+        self.empty.add(image("files", 68))
+        self.empty.add(label(tr("Эта папка пуста", "This folder is empty"), subtitle=True))
+        self.results.add_named(self.empty, "empty")
+        details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, margin_start=6)
+        columns = Gtk.Box(spacing=6)
+        columns.get_style_context().add_class("aero-toolbar")
+        for key, title in (("name", tr("Имя", "Name")), ("date", tr("Изменён", "Modified")),
+                           ("size", tr("Размер", "Size"))):
+            column = button(title, lambda _widget, key=key: self.sort(key))
+            if key == "name":
+                columns.pack_start(column, True, True, 0)
+            else:
+                column.set_size_request(104 if key == "date" else 85, -1)
+                columns.add(column)
+        details.add(columns)
+        details.pack_start(self.results, True, True, 0)
+        pane.pack2(details, resize=True, shrink=True)
+        self.list.set_sort_func(self.compare_rows)
+        self.content.pack_start(pane, True, True, 0)
+
+        footer = Gtk.Box(spacing=7)
+        self.status = label(subtitle=True)
+        footer.pack_start(self.status, True, True, 0)
+        self.copy_action = button(tr("Копировать", "Copy"), self.copy)
+        self.paste_action = button(tr("Вставить", "Paste"), self.paste)
+        self.paste_action.set_sensitive(False)
+        self.cut_action = button(tr("Вырезать", "Cut"), lambda *_: self.copy(None, cut=True))
+        footer.add(self.cut_action)
+        footer.add(self.copy_action)
+        footer.add(self.paste_action)
+        new = Gtk.MenuButton(label=tr("Создать", "Create"))
+        new_menu = Gtk.Menu()
+        self.add_menu_item(new_menu, tr("Папка", "Folder"), self.new_folder)
+        for template in templates():
+            self.add_menu_item(new_menu, template[0], lambda _item, template=template: self.new_document(template))
+        new_menu.show_all()
+        new.set_popup(new_menu)
+        footer.add(new)
+        self.rename_action = button(tr("Переименовать", "Rename"), self.rename)
+        self.trash_action = button(tr("В корзину", "Move to Trash"), self.trash)
+        footer.add(self.rename_action)
+        footer.add(self.trash_action)
+        self.content.pack_start(footer, False, False, 0)
+
+        signals = [
+            self.volume_monitor.connect(name, self.refresh_sidebar)
+            for name in ("mount-added", "mount-removed", "volume-added", "volume-removed")
+        ]
+        clipboard = application.connect("clipboard-changed", self.update_paste)
+        self.window.connect("destroy", self.close, signals, clipboard)
+        self.refresh_sidebar()
+        self.browse(initial, remember=False)
+        self.window.show_all()
+
+    def close(self, _window, signals, clipboard):
+        self.closed = True
+        if self.enumeration:
+            self.enumeration.cancel()
+        for signal in signals:
+            self.volume_monitor.disconnect(signal)
+        self.stop_monitor()
+        self.application.disconnect(clipboard)
+
+    def update_paste(self, *_args):
+        self.paste_action.set_sensitive(self.location_ready and bool(self.application.copy_source) and not self.copy_in_progress)
+
+    def note(self, message):
+        self.status.set_text(message)
+
+    def bookmark(self, caption, icon, action):
+        item = Gtk.Button()
+        row = Gtk.Box(spacing=7)
+        row.pack_start(image(icon, 23), False, False, 0)
+        text = Gtk.Label(label=caption, xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=22)
+        row.pack_start(text, True, True, 0)
+        item.add(row)
+        item.connect("clicked", action)
+        self.sidebar.add(item)
+
+    def refresh_sidebar(self, *_args):
+        for widget in self.sidebar.get_children():
+            widget.destroy()
+        self.sidebar.add(label(tr("Быстрый доступ", "Quick access"), subtitle=True))
+        for caption, icon, path in places():
+            self.bookmark(caption, icon, lambda _button, path=path: self.open_place(path))
+        pinned = [entry for entry in links().values() if entry["kind"] == "folder"]
+        if pinned:
+            self.sidebar.add(label(tr("Закреплённые папки", "Pinned folders"), subtitle=True))
+            for entry in sorted(pinned, key=lambda value: value["name"].casefold()):
+                target = Gio.File.new_for_uri(entry["target"])
+                self.bookmark(entry["name"], "files", lambda _button, item=target: self.browse(item))
+        self.bookmark(tr("Корзина", "Trash"), "trash",
+                      lambda _button: Gio.Subprocess.new(("/usr/local/lib/applecy/applecy-trash",), Gio.SubprocessFlags.NONE))
+        self.bookmark(tr("Вычислитель", "Workstation"), "computer",
+                      lambda _button: Gio.Subprocess.new(
+                          ["/usr/local/lib/applecy/applecy-computer"], Gio.SubprocessFlags.NONE))
+        self.bookmark(tr("Приложения", "Applications"), "settings", lambda _button: Gio.Subprocess.new(
+            ("/usr/local/lib/applecy/applecy-applications",), Gio.SubprocessFlags.NONE))
+        self.bookmark(tr("Системный диск", "System drive"), "computer", lambda _button: self.browse(self.root))
+        mounts = self.volume_monitor.get_mounts()
+        volumes = [volume for volume in self.volume_monitor.get_volumes() if not volume.get_mount()]
+        if mounts or volumes:
+            self.sidebar.add(label(tr("Накопители", "Drives"), subtitle=True))
+        for mount in mounts:
+            self.bookmark(mount.get_name(), "computer",
+                          lambda _button, target=mount.get_root(): self.browse(target))
+        for volume in volumes:
+            self.bookmark(volume.get_name(), "computer",
+                          lambda _button, target=volume: self.mount_volume(target))
+        self.sidebar.show_all()
+
+    def open_place(self, path):
+        try:
+            path.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            self.note(tr("Не удалось открыть папку.", "Could not open the folder."))
+        else:
+            self.browse(Gio.File.new_for_path(str(path)))
+
+    def show_address(self):
+        self.address.show()
+        self.address.grab_focus()
+        self.address.select_region(0, -1)
+
+    def update_location(self, folder):
+        for item in self.crumbs.get_children():
+            item.destroy()
+        current = folder
+        route = []
+        while current is not None and len(route) < 6:
+            route.append(current)
+            current = None if current.equal(self.home) else current.get_parent()
+        if current is not None:
+            self.crumbs.add(button("…", lambda _item, place=current: self.browse(place)))
+        for place in reversed(route):
+            title = self.folder_title(place)
+            crumb = button(title, lambda _item, place=place: self.browse(place))
+            crumb.get_child().set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+            crumb.get_child().set_max_width_chars(17)
+            crumb.set_tooltip_text(place.get_parse_name())
+            crumb.set_sensitive(not place.equal(folder))
+            self.crumbs.add(crumb)
+        self.crumbs.show_all()
+        adjustment = self.crumb_adjustment
+        GLib.idle_add(lambda: adjustment.set_value(adjustment.get_upper()) or GLib.SOURCE_REMOVE)
+        self.location_title.set_text(self.folder_title(folder))
+        self.location_title.set_tooltip_text(folder.get_parse_name())
+
+    def folder_title(self, folder):
+        if folder.equal(self.root):
+            return tr("Системный диск", "System drive")
+        if folder.get_uri() == "trash:///":
+            return tr("Корзина", "Trash")
+        for caption, _icon, path in places():
+            if folder.get_path() == str(path):
+                return caption
+        return folder.get_basename() or folder.get_parse_name()
+
+    @staticmethod
+    def add_menu_item(menu, caption, callback):
+        item = Gtk.MenuItem(label=caption)
+        item.connect("activate", callback)
+        menu.append(item)
+        return item
+
+    @staticmethod
+    def archive_file(row):
+        return not row.is_directory and row.name.casefold().endswith(
+            (".zip", ".7z", ".rar", ".tar", ".gz", ".xz", ".bz2", ".tgz", ".zst", ".tbz2", ".txz"))
+
+    def archive(self, rows, *options):
+        files = [item.file.get_path() or item.file.get_uri() for item in rows]
+        try:
+            Gio.Subprocess.new(("/usr/bin/file-roller", *options, *files), Gio.SubprocessFlags.NONE)
+        except GLib.Error:
+            self.note(tr("Не удалось открыть архиватор.", "Could not open Archive Manager."))
+
+    def file_menu(self, listing, event):
+        if event.button != 3:
+            return False
+        row = listing.get_row_at_y(int(event.y))
+        if row and not row.is_selected():
+            listing.unselect_all()
+            listing.select_row(row)
+        menu = Gtk.Menu()
+        if row:
+            self.add_menu_item(menu, tr("Открыть", "Open"), lambda *_: self.open_row(listing, row))
+            selected = listing.get_selected_rows()
+            self.add_menu_item(menu, tr("Создать архив…", "Create archive…"),
+                               lambda *_: self.archive(selected, "--add"))
+            if selected and all(self.archive_file(item) for item in selected):
+                self.add_menu_item(menu, tr("Распаковать в…", "Extract to…"),
+                                   lambda *_: self.archive(selected, "--extract"))
+                self.add_menu_item(menu, tr("Распаковать здесь", "Extract here"),
+                                   lambda *_: self.archive(selected, "--extract-here"))
+            self.add_menu_item(menu, tr("Добавить ярлык на рабочий стол", "Add desktop shortcut"),
+                               lambda *_: self.pin_target(row.file, row.is_directory, row.name))
+            self.add_menu_item(menu, tr("Вырезать", "Cut"), lambda *_: self.copy(None, cut=True))
+            self.add_menu_item(menu, tr("Копировать", "Copy"), self.copy)
+            self.add_menu_item(menu, tr("Скопировать путь", "Copy path"),
+                               lambda *_: Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD).set_text(row.file.get_parse_name(), -1))
+            self.add_menu_item(menu, tr("Переименовать", "Rename"), self.rename).set_sensitive(
+                len(listing.get_selected_rows()) == 1)
+            self.add_menu_item(menu, tr("В корзину", "Move to Trash"), self.trash)
+        else:
+            self.add_menu_item(menu, tr("Закрепить эту папку", "Pin this folder"),
+                               lambda *_: self.pin_target(self.location, True, self.folder_title(self.location)))
+            self.add_menu_item(menu, tr("Вставить", "Paste"), self.paste).set_sensitive(self.paste_action.get_sensitive())
+            self.add_menu_item(menu, tr("Новая папка", "New folder"), self.new_folder)
+            for template in templates():
+                self.add_menu_item(menu, template[0], lambda _item, template=template: self.new_document(template))
+        menu.connect("selection-done", lambda widget: widget.destroy())
+        menu.show_all()
+        menu.popup_at_pointer(event)
+        return True
+
+    def pin_target(self, target, is_directory, name):
+        if target.equal(INFO_ROOT) or target.has_prefix(INFO_ROOT):
+            self.note(tr("INFO открывается из Путеводителя.", "Open INFO from Pathfinder."))
+            return
+        ok = pin(name, "folder" if is_directory else "file", target.get_uri())
+        if ok and is_directory:
+            self.refresh_sidebar()
+        self.note(tr("Ярлык добавлен на рабочий стол.", "Shortcut added to the desktop.") if ok
+                  else tr("Не удалось добавить ярлык.", "Could not add a shortcut."))
+
+    def new_document(self, template):
+        if not self.location_ready:
+            return
+        try:
+            target = create(self.window, self.location, template)
+        except (ValueError, GLib.Error) as error:
+            self.note(str(error))
+            return
+        if target is not None:
+            self.browse(self.location, remember=False)
+            try:
+                Gio.Subprocess.new(("/usr/local/lib/applecy/applecy-editor", target.get_uri()), Gio.SubprocessFlags.NONE)
+            except GLib.Error:
+                self.note(tr("Файл создан. Не удалось открыть Folio.", "File created. Could not open Folio."))
+
+    def mount_volume(self, volume):
+        def mounted(target, result):
+            try:
+                target.mount_finish(result)
+                mount = target.get_mount()
+                if mount:
+                    self.browse(mount.get_root())
+            except GLib.Error:
+                self.note(tr("Не удалось открыть накопитель.", "Could not open the drive."))
+
+        volume.mount(Gio.MountMountFlags.NONE, Gtk.MountOperation(parent=self.window), None, mounted)
+
+    def stop_monitor(self):
+        if self.monitor is not None:
+            self.monitor.cancel()
+            self.monitor = None
+        if self.refresh_id:
+            GLib.source_remove(self.refresh_id)
+            self.refresh_id = 0
+
+    def watch(self, folder):
+        self.stop_monitor()
+        try:
+            self.monitor = folder.monitor_directory(Gio.FileMonitorFlags.WATCH_MOVES, None)
+            self.monitor.connect("changed", self.queue_refresh)
+        except GLib.Error:
+            pass
+
+    def queue_refresh(self, *_):
+        if not self.refresh_id:
+            self.refresh_id = GLib.timeout_add(260, self.refresh)
+
+    def refresh(self, *_):
+        if self.refresh_id:
+            GLib.source_remove(self.refresh_id)
+            self.refresh_id = 0
+        if self.location_ready and not self.closed and not self.copy_in_progress:
+            self.browse(self.location, remember=False, refresh=True)
+        return GLib.SOURCE_REMOVE
+
+    def browse(self, target, remember=True, stepping_back=False, stepping_forward=False, refresh=False):
+        selected = {row.file.get_uri() for row in self.list.get_selected_rows()} if refresh else set()
+        offset = self.scroll.get_vadjustment().get_value() if refresh else 0
+        if self.enumeration:
+            self.enumeration.cancel()
+        cancel = Gio.Cancellable()
+        self.enumeration = cancel
+        if not refresh:
+            self.note(tr("Открываю папку…", "Opening folder…"))
+            self.location_ready = False
+            self.update_paste()
+            self.loader.start()
+            self.results.set_visible_child_name("loading")
+
+        def failed(message):
+            if cancel.is_cancelled():
+                return
+            self.loader.stop()
+            self.location_ready = bool(self.location_title.get_text())
+            self.update_paste()
+            self.results.set_visible_child_name("files" if self.list.get_children() else "empty")
+            self.note(message)
+
+        def commit_location(folder):
+            if stepping_back and self.back_stack and self.back_stack[-1].equal(folder):
+                self.back_stack.pop()
+                self.forward_stack.append(self.location)
+            elif stepping_forward and self.forward_stack and self.forward_stack[-1].equal(folder):
+                self.forward_stack.pop()
+                self.back_stack.append(self.location)
+            elif remember and not folder.equal(self.location):
+                self.back_stack.append(self.location)
+                self.forward_stack.clear()
+            self.location = folder
+            current_name = folder.get_parse_name()
+            self.address.set_text(current_name)
+            self.address.hide()
+            self.filter.set_text("")
+            self.update_location(folder)
+            self.back.set_sensitive(bool(self.back_stack))
+            self.forward.set_sensitive(bool(self.forward_stack))
+            self.up.set_sensitive(folder.get_parent() is not None)
+
+        def opened(folder, result):
+            try:
+                items = folder.enumerate_children_finish(result)
+            except GLib.Error:
+                failed(tr("Не удалось открыть эту папку.", "Could not open this folder."))
+                return
+            if cancel.is_cancelled():
+                return
+            entries = []
+
+            def batch(iterator, ready):
+                try:
+                    values = iterator.next_files_finish(ready)
+                except GLib.Error:
+                    failed(tr("Не удалось прочитать содержимое.", "Could not read the contents."))
+                    return
+                if cancel.is_cancelled():
+                    return
+                if values:
+                    entries.extend(info for info in values if not info.get_name().startswith(".applecy-copy-")
+                                   and (self.show_hidden or not is_hidden(info)))
+                    iterator.next_files_async(64, GLib.PRIORITY_DEFAULT, cancel, batch)
+                else:
+                    iterator.close_async(GLib.PRIORITY_DEFAULT, None)
+                    if not refresh:
+                        commit_location(folder)
+                    self.populate(folder, entries, selected)
+                    if offset:
+                        GLib.idle_add(lambda: self.scroll.get_vadjustment().set_value(offset) or GLib.SOURCE_REMOVE)
+                    if not refresh:
+                        self.watch(folder)
+
+            items.next_files_async(64, GLib.PRIORITY_DEFAULT, cancel, batch)
+
+        target.enumerate_children_async(ATTRIBUTES, Gio.FileQueryInfoFlags.NONE, GLib.PRIORITY_DEFAULT, cancel, opened)
+
+    def compare_rows(self, a, b):
+        if a.is_directory != b.is_directory:
+            return -1 if a.is_directory else 1
+        left = (a.columns[self.sort_mode], a.columns["name"])
+        right = (b.columns[self.sort_mode], b.columns["name"])
+        result = (left > right) - (left < right)
+        return -result if self.descending else result
+
+    def sort(self, key):
+        self.descending = not self.descending if key == self.sort_mode else False
+        self.sort_mode = key
+        self.list.invalidate_sort()
+
+    def populate(self, folder, entries, selected):
+        self.location_ready = False
+        for child in self.list.get_children():
+            child.destroy()
+        for info in entries:
+            row = Gtk.ListBoxRow()
+            row.file = folder.get_child(info.get_name())
+            heading = SYSTEM_FOLDERS.get(info.get_name()) if folder.equal(self.root) else None
+            row.name = tr(*heading) if heading else info.get_display_name()
+            row.terms = f"{row.name} {info.get_name()}".casefold().replace("ё", "е")
+            row.is_directory = info.get_file_type() == Gio.FileType.DIRECTORY
+            modified = info.get_modification_date_time()
+            row.columns = {"name": row.name.casefold(), "size": info.get_size(),
+                           "date": modified.to_unix() if modified else 0}
+            line = Gtk.Box(spacing=11)
+            line.get_style_context().add_class("applecy-action-row")
+            if row.file.equal(INFO_ENTRY) or row.is_directory:
+                icon = image("mark" if row.file.equal(INFO_ENTRY) else "files", 34)
+            else:
+                icon = Gtk.Image.new_from_gicon(info.get_icon() or Gio.ThemedIcon.new("text-x-generic"),
+                                                Gtk.IconSize.MENU)
+            icon.set_pixel_size(34)
+            line.pack_start(icon, False, False, 0)
+            title = Gtk.Label(label=row.name, xalign=0, ellipsize=Pango.EllipsizeMode.END)
+            line.pack_start(title, True, True, 0)
+            if heading:
+                line.pack_end(label("/" + info.get_name(), subtitle=True), False, False, 0)
+            size = label(GLib.format_size(info.get_size()) if not row.is_directory else "—", subtitle=True)
+            size.set_size_request(85, -1)
+            date = label(modified.to_local().format("%d.%m.%Y") if modified else "—", subtitle=True)
+            date.set_size_request(104, -1)
+            line.add(date)
+            line.add(size)
+            row.add(line)
+            self.list.add(row)
+            if row.file.get_uri() in selected and self.matches(row):
+                self.list.select_row(row)
+        self.list.show_all()
+        self.loader.stop()
+        self.location_ready = True
+        self.update_paste()
+        self.selection_changed(self.list)
+        self.results.set_visible_child_name("files" if entries else "empty")
+
+    def matches(self, row):
+        return self.filter.get_text().strip().casefold().replace("ё", "е") in row.terms
+
+    def filter_changed(self, *_):
+        self.list.invalidate_filter()
+        for row in self.list.get_selected_rows():
+            if not self.matches(row):
+                self.list.unselect_row(row)
+        self.selection_changed(self.list)
+
+    def selection_changed(self, listing):
+        selected = len(listing.get_selected_rows())
+        self.copy_action.set_sensitive(selected > 0)
+        self.cut_action.set_sensitive(selected > 0)
+        self.rename_action.set_sensitive(selected == 1)
+        self.trash_action.set_sensitive(selected > 0)
+        if selected:
+            self.note(tr(f"Выбрано: {selected}", f"Selected: {selected}"))
+        elif self.location_ready:
+            count = sum(row.get_child_visible() for row in listing.get_children())
+            self.note(tr(f"Объектов: {count}", f"Items: {count}"))
+
+    def shortcuts(self, _widget, event):
+        key = Gdk.keyval_to_lower(event.keyval)
+        if event.state & Gdk.ModifierType.MOD1_MASK:
+            if key == Gdk.KEY_Left:
+                self.previous(None)
+                return True
+            if key == Gdk.KEY_Right:
+                self.next_folder(None)
+                return True
+            if key == Gdk.KEY_Up:
+                self.parent(None)
+                return True
+        editing = isinstance(self.window.get_focus(), Gtk.Entry)
+        if event.state & Gdk.ModifierType.CONTROL_MASK:
+            if key == Gdk.KEY_l:
+                self.show_address()
+            elif key == Gdk.KEY_f:
+                self.filter.grab_focus()
+            elif not editing and key == Gdk.KEY_c:
+                self.copy(None)
+            elif not editing and key == Gdk.KEY_x:
+                self.copy(None, cut=True)
+            elif not editing and key == Gdk.KEY_a:
+                self.list.select_all()
+            elif not editing and key == Gdk.KEY_v:
+                self.paste(None)
+            elif (event.state & Gdk.ModifierType.SHIFT_MASK) and key == Gdk.KEY_n:
+                self.new_folder(None)
+            else:
+                return False
+            return True
+        if key == Gdk.KEY_F5:
+            self.refresh()
+            return True
+        if not editing and key in (Gdk.KEY_F2, Gdk.KEY_Delete):
+            (self.rename if key == Gdk.KEY_F2 else self.trash)(None)
+            return True
+        return False
+
+    def copy(self, _button, cut=False):
+        sources = tuple(row.file for row in self.list.get_selected_rows())
+        if sources:
+            self.application.copy_source = sources
+            self.application.cut = cut
+            self.application.emit("clipboard-changed")
+            self.note(tr(f"В буфере: {len(sources)}", f"Clipboard: {len(sources)}"))
+
+    def paste(self, _button):
+        sources = self.application.copy_source
+        if not sources or self.copy_in_progress or not self.location_ready:
+            return
+        destination = self.location
+        cut = self.application.cut
+        self.copy_in_progress = True
+        self.update_paste()
+        self.note(tr("Перемещение…" if cut else "Копирование…", "Moving…" if cut else "Copying…"))
+        self.application.hold()
+
+        def complete(moved, failures):
+            if cut and self.application.copy_source is sources:
+                self.application.copy_source = tuple(item for item in sources if item not in moved)
+                self.application.emit("clipboard-changed")
+            self.application.release()
+            if not self.closed:
+                self.copy_in_progress = False
+                self.update_paste()
+                if failures:
+                    self.note(tr(f"Не удалось обработать: {failures}. Исходные файлы доступны.",
+                                 f"Could not finish {failures} items. Their originals are available."))
+                elif self.location.equal(destination):
+                    self.refresh()
+            return GLib.SOURCE_REMOVE
+
+        def transfer():
+            moved, failures = [], 0
+            for source in sources:
+                try:
+                    transfer_item(source, destination, cut)
+                except (OSError, GLib.Error, ValueError):
+                    failures += 1
+                else:
+                    if cut:
+                        moved.append(source)
+            GLib.idle_add(complete, moved, failures)
+
+        threading.Thread(target=transfer, daemon=True).start()
+
+    def previous(self, _button):
+        if self.back_stack and self.location_ready:
+            self.browse(self.back_stack[-1], remember=False, stepping_back=True)
+
+    def next_folder(self, _button):
+        if self.forward_stack and self.location_ready:
+            self.browse(self.forward_stack[-1], remember=False, stepping_forward=True)
+
+    def parent(self, _button):
+        parent = self.location.get_parent()
+        if parent:
+            self.browse(parent)
+
+    def open_address(self, field):
+        value = field.get_text().strip()
+        if value:
+            self.browse(Gio.File.parse_name(value))
+
+    def open_row(self, _list, row):
+        if row.is_directory:
+            self.browse(row.file)
+        elif self.archive_file(row):
+            self.archive([row])
+        elif row.file.equal(INFO_ENTRY) and self.location.equal(INFO_ENTRY.get_parent()):
+            try:
+                Gio.Subprocess.new((INFO_LAUNCHER,), Gio.SubprocessFlags.NONE)
+            except GLib.Error:
+                self.note(tr("Не удалось открыть INFO.", "Could not open INFO."))
+        else:
+            try:
+                Gio.AppInfo.launch_default_for_uri(row.file.get_uri(), None)
+            except GLib.Error:
+                self.note(tr("Для этого файла нет приложения.", "No application can open this file."))
+
+    def toggle_hidden(self, toggle):
+        self.show_hidden = toggle.get_active()
+        self.browse(self.location, remember=False)
+
+    def change_file(self, title, caption, current, action):
+        value = ask_text(self.window, title, caption, current)
+        if value is None:
+            return
+        if not value.strip() or value in {".", ".."} or "/" in value:
+            self.note(tr("Укажи допустимое имя.", "Enter a valid name."))
+            return
+        try:
+            action(value)
+        except GLib.Error:
+            self.note(tr("Не удалось сохранить изменение.", "Could not save the change."))
+        else:
+            self.browse(self.location, remember=False)
+
+    def new_folder(self, _button):
+        if not self.location_ready:
+            return
+        self.change_file("New Folder", tr("Имя папки", "Folder name"), "",
+                         lambda name: self.location.get_child(name).make_directory(None))
+
+    def rename(self, _button):
+        rows = self.list.get_selected_rows()
+        if len(rows) == 1:
+            row = rows[0]
+            self.change_file("Rename", tr("Новое имя", "New name"),
+                             row.file.get_basename(), lambda name: row.file.set_display_name(name, None))
+
+    def trash(self, _button):
+        failures = 0
+        for row in self.list.get_selected_rows():
+            try:
+                row.file.trash(None)
+            except GLib.Error:
+                failures += 1
+        if failures:
+            self.note(tr(f"Не удалось отправить в Корзину: {failures}.", f"Could not trash {failures} items."))
+        else:
+            self.refresh()
+
+
+def is_hidden(info):
+    if info.has_attribute("standard::is-hidden"):
+        return info.get_is_hidden()
+    return info.get_name().startswith(".")
+
+
+def children(folder):
+    listing = folder.enumerate_children("standard::name", Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, None)
+    try:
+        while info := listing.next_file(None):
+            yield info.get_name()
+    finally:
+        listing.close(None)
+
+
+def copy_item(source, destination):
+    kind = source.query_file_type(Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, None)
+    if kind == Gio.FileType.DIRECTORY:
+        destination.make_directory(None)
+        for name in children(source):
+            copy_item(source.get_child(name), destination.get_child(name))
+    else:
+        source.copy(destination, Gio.FileCopyFlags.NOFOLLOW_SYMLINKS, None, None, None)
+
+
+def transfer_item(source, destination, cut):
+    name = source.get_basename()
+    if not name or destination.equal(source) or destination.has_prefix(source):
+        raise ValueError("destination is inside source")
+    if source.is_native() and destination.is_native():
+        if Path(destination.get_path()).resolve().is_relative_to(Path(source.get_path()).resolve()):
+            raise ValueError("destination resolves inside source")
+    if cut and destination.equal(source.get_parent()):
+        return
+    target = destination.get_child(name)
+    if target.query_exists(None):
+        stem, suffix = (name, "") if source.query_file_type(Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, None) == Gio.FileType.DIRECTORY else (Path(name).stem, Path(name).suffix)
+        for index in range(2, 1000):
+            target = destination.get_child(f"{stem} ({index}){suffix}")
+            if not target.query_exists(None):
+                break
+        else:
+            raise ValueError("no available destination name")
+    flags = Gio.FileCopyFlags.NOFOLLOW_SYMLINKS | Gio.FileCopyFlags.NO_FALLBACK_FOR_MOVE
+    if cut:
+        try:
+            source.move(target, flags, None, None, None)
+            return
+        except GLib.Error as error:
+            if not error.matches(Gio.io_error_quark(), Gio.IOErrorEnum.NOT_SUPPORTED):
+                raise
+    staging = destination.get_child(".applecy-copy-" + uuid4().hex)
+    staging.make_directory(None)
+    try:
+        temporary = staging.get_child(name)
+        copy_item(source, temporary)
+        temporary.move(target, flags, None, None, None)
+    finally:
+        discard_tree(staging)
+    if cut:
+        source.trash(None)
+
+
+def discard_tree(file):
+    try:
+        if file.query_file_type(Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS, None) == Gio.FileType.DIRECTORY:
+            for name in children(file):
+                discard_tree(file.get_child(name))
+        file.delete(None)
+    except GLib.Error:
+        pass
+
+
+class FilesApp(Gtk.Application):
+    __gsignals__ = {"clipboard-changed": (GObject.SignalFlags.RUN_LAST, None, ())}
+
+    def __init__(self):
+        super().__init__(application_id="org.applecy.Files", flags=Gio.ApplicationFlags.HANDLES_OPEN)
+        self.copy_source = ()
+        self.cut = False
+
+
+def open_locations(application, locations, _count, _hint):
+    for location in locations:
+        if location.get_uri() == "trash:///":
+            Gio.Subprocess.new(("/usr/local/lib/applecy/applecy-trash",), Gio.SubprocessFlags.NONE)
+        else:
+            Files(location, application)
+
+
+if __name__ == "__main__":
+    application = FilesApp()
+    application.connect("activate", lambda app: Files(Gio.File.new_for_path(GLib.get_home_dir()), app))
+    application.connect("open", open_locations)
+    sys.exit(application.run(sys.argv))

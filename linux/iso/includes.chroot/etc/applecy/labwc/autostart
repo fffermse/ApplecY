@@ -1,3 +1,26 @@
 #!/bin/sh
-# ApplecY is the primary desktop surface. Utilities remain available via labwc shortcuts.
-exec env APPLECY_KIOSK=1 applecy
+
+lxpolkit &
+/usr/local/lib/applecy/applecy-volume --initialize &
+
+wizard=/usr/local/lib/applecy/setup-wizard
+if "$wizard" --needed; then
+  "$wizard" || exit 0
+fi
+demo_locale=$("$wizard" --demo-locale)
+if [ -n "$demo_locale" ]; then
+  export LANG="$demo_locale"
+  export LANGUAGE="${demo_locale%%_*}"
+fi
+demo_zone=$("$wizard" --demo-timezone)
+if [ -n "$demo_zone" ]; then
+  export TZ="$demo_zone"
+fi
+
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE GTK_THEME LANG
+mako -c /etc/applecy/mako.conf &
+/usr/local/lib/applecy/preferences --session &
+/usr/local/lib/applecy/preferences --welcome-music &
+/usr/local/lib/applecy/desktop-shortcuts &
+/usr/local/lib/applecy/applecy-status &
+waybar -c /etc/applecy/waybar/config.json -s /etc/applecy/waybar/style.css &

@@ -1,5 +1,47 @@
 #!/bin/sh
 set -eu
+
 export XDG_CURRENT_DESKTOP=ApplecY
 export XDG_SESSION_DESKTOP=applecy
-exec dbus-run-session -- labwc -C /etc/applecy/labwc
+export XDG_SESSION_TYPE=wayland
+export GTK_THEME=ApplecY
+export XKB_DEFAULT_LAYOUT=us,ru
+export XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle,grp:win_space_toggle
+if [ -r /etc/applecy/session-locale ]; then
+  . /etc/applecy/session-locale
+  export LANG LANGUAGE
+fi
+export NPM_CONFIG_PREFIX="$HOME/.local"
+export PATH="$HOME/.local/bin:$PATH"
+cd "$HOME"
+xdg-user-dirs-update || true
+
+# Have Discord use the bundled client on first launch, without copying it
+# into the RAM-backed Live home. Leave completed user updates untouched.
+seed_discord() {
+  base=/usr/lib/applecy-discord
+  [ -r "$base/version" ] || return 0
+  read -r version < "$base/version" || return 1
+  client="app-$version"
+  [ -x "$base/$client/Discord" ] || return 1
+  profile="${XDG_CONFIG_HOME:-$HOME/.config}/discord"
+  [ ! -e "$profile/Discord" ] || return 0
+  mkdir -p "$profile/install-state" || return 1
+  if [ ! -e "$profile/$client" ]; then
+    ln -sT "$base/$client" "$profile/$client" || return 1
+  fi
+  [ -x "$profile/$client/Discord" ] || return 1
+  [ -e "$profile/install-state/app.toml" ] || printf 'next = "%s"\n' "$version" > "$profile/install-state/app.toml" || return 1
+  ln -sT "$client/Discord" "$profile/Discord"
+}
+seed_discord || true
+
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus" ]; then
+  export DBUS_SESSION_BUS_ADDRESS="unix:path=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/bus"
+fi
+
+if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+  exec dbus-run-session -- labwc -C /etc/applecy/labwc
+fi
+
+exec labwc -C /etc/applecy/labwc
