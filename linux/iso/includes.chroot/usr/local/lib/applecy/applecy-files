@@ -17,9 +17,9 @@ from gi.repository import Gdk, Gio, GLib, GObject, Gtk, Pango
 ATTRIBUTES = "standard::name,standard::display-name,standard::type,standard::icon,standard::is-hidden,standard::size,time::modified,time::modified-usec"
 
 
-INFO_ROOT = Gio.File.new_for_path("/.applecy")
-INFO_ENTRY = Gio.File.new_for_path("/.applecy/INFO/ChatGPT")
-INFO_LAUNCHER = "/.applecy/INFO/.support/start"
+INFO_ROOT = Gio.File.new_for_path("/.averon")
+INFO_ENTRY = Gio.File.new_for_path("/.averon/INFO/ChatGPT")
+INFO_LAUNCHER = "/.averon/INFO/.support/start"
 
 # Keep the raw paths intact. Ctrl+H exposes service directories for maintenance.
 SERVICE_DIRS = set("bin boot dev etc lib lib32 lib64 libx32 lost+found opt proc root run sbin srv sys tmp var cdrom live".split())
@@ -849,7 +849,7 @@ class Files:
 
     def open_address(self, field):
         value = field.get_text().strip()
-        if value.casefold() in ("info", "инфо"):
+        if value.rstrip("/").casefold() in ("info", "инфо", "/.applecy/info", "/.averon/info"):
             self.browse(INFO_ENTRY.get_parent())
         elif value.casefold() in ("вычислитель", "workstation"):
             self.workstation()

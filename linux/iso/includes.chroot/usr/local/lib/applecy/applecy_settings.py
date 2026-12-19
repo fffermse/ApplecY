@@ -385,8 +385,10 @@ class ComputerSettings(Gtk.Application):
     def accounts(self, page):
         current = pwd.getpwuid(os.getuid())
         page.add(label(tr("Текущая учётная запись", "Current account"), subtitle=True))
-        page.add(label(f"{current.pw_gecos.split(',')[0] or current.pw_name}  ·  {current.pw_name}"))
-        if current.pw_name != "applecy":
+        if current.pw_name == "applecy":
+            page.add(label(tr("Гость · пробный сеанс Averon", "Guest · Averon live session")))
+        else:
+            page.add(label(f"{current.pw_gecos.split(',')[0] or current.pw_name}  ·  {current.pw_name}"))
             page.add(button(tr("Изменить отображаемое имя", "Change display name"), self.change_name))
             self.link(page, tr("Сменить пароль", "Change password"), ("foot", "--title=Change Password", "/usr/bin/passwd"))
             page.add(button(tr("Добавить локальную учётную запись", "Add a local account"), self.add_account))

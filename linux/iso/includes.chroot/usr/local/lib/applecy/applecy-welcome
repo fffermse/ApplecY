@@ -15,7 +15,7 @@ import gi
 gi.require_version("GtkLayerShell", "0.1")
 gi.require_version("Gdk", "3.0")
 gi.require_version("PangoCairo", "1.0")
-from applecy_ui import Gtk, GdkPixbuf, tr, animations_enabled
+from applecy_ui import Gtk, GdkPixbuf, tr, animations_enabled, icon_pixels
 from gi.repository import Gdk, GLib, GtkLayerShell, Pango, PangoCairo
 
 
@@ -98,7 +98,14 @@ class Welcome:
             layout.set_width(int(width * .86 * Pango.SCALE))
             layout.set_ellipsize(Pango.EllipsizeMode.END)
             layout.set_alignment(Pango.Alignment.CENTER)
-            text.move_to(width*.07, y - layout.get_pixel_size()[1]/2)
+            offset = 0
+            if line == "Averon":
+                mark = icon_pixels("mark", 48)
+                offset = 28
+                ink = layout.get_pixel_extents()[1]
+                Gdk.cairo_set_source_pixbuf(text, mark, (width - ink.width)/2 - offset, y - 24)
+                text.paint()
+            text.move_to(width*.07 + offset, y - layout.get_pixel_size()[1]/2)
             text.set_source_rgb(1, 1, 1)
             PangoCairo.show_layout(text, layout)
 
@@ -119,10 +126,10 @@ class Welcome:
         cr.paint_with_alpha(fade)
         cr.set_source_surface(self.type, 0, h*.46-104+int(12*(1-intro)))
         cr.paint_with_alpha(intro * fade)
-        for i in range(5):
+        for i in range(3):
             phase = (t*1.25-i*.13) % 1 if self.motion else .5
             cr.set_source_rgba(.82, 1, 1, intro*fade*(.32+.68*(1-abs(phase*2-1))))
-            cr.arc(w/2+(i-2)*15, h*.46+68, 3.2, 0, 6.284)
+            cr.arc(w/2+(i-1)*15, h*.46+68, 3.2, 0, 6.284)
             cr.fill()
         return True
 

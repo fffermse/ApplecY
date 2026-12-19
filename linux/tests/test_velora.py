@@ -32,9 +32,13 @@ class Shell(unittest.TestCase):
     def test_info(self):
         ui = Mock()
         field = Mock()
-        field.get_text.return_value = " info "
-        files["Files"].open_address(ui, field)
-        self.assertEqual(ui.browse.call_args.args[0].get_path(), "/.applecy/INFO")
+        for value in (" info ", "ИНФО", "/.averon/INFO", "/.applecy/INFO/"):
+            with self.subTest(value=value):
+                field.get_text.return_value = value
+                ui.browse.reset_mock()
+                files["Files"].open_address(ui, field)
+                ui.browse.assert_called_once()
+                self.assertEqual(ui.browse.call_args.args[0].get_path(), "/.averon/INFO")
 
     def test_service_files(self):
         item = files["system_item"]

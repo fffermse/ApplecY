@@ -86,11 +86,11 @@ test -r /usr/share/applications/discord.desktop
 rm -f /usr/local/share/applecy/discord.deb
 sh /usr/local/share/applecy/bundle-discord.sh
 rm -f /usr/local/share/applecy/bundle-discord.sh
-chmod 0755 /.applecy /.applecy/INFO /.applecy/INFO/.support
-chmod 0644 /.applecy/INFO/ChatGPT
-test -r /.applecy/INFO/ChatGPT
-test -x /.applecy/INFO/.support/start
-test -x /.applecy/INFO/.support/codex
+chmod 0755 /.averon /.averon/INFO /.averon/INFO/.support
+chmod 0644 /.averon/INFO/ChatGPT
+test -r /.averon/INFO/ChatGPT
+test -x /.averon/INFO/.support/start
+test -x /.averon/INFO/.support/codex
 test -r /usr/lib/applecy-voice/models/ru_RU-denis-medium.onnx
 test -r /usr/lib/applecy-voice/models/en_US-john-medium.onnx
 test -x /usr/lib/applecy-chat/llama-cli
@@ -107,6 +107,7 @@ python3 -B /usr/share/applecy/style-apps.py
 test -s /usr/share/applecy/egle/new-tab.html
 test -r /usr/local/lib/applecy/applecy_scanlines.py
 update-desktop-database /usr/local/share/applications
+install -Dm0644 /usr/share/applecy/icons/mark.png /usr/share/pixmaps/averon.png
 rm -f /etc/os-release
 install -m 0644 /etc/applecy/os-release /etc/os-release
 chmod 0440 /etc/sudoers.d/applecy-setup
@@ -145,7 +146,7 @@ install -m 0644 linux/iso/bundle-discord.sh config/includes.chroot/usr/local/sha
     "https://github.com/openai/codex/releases/download/$version/$archive.tar.gz"
   printf '%s  %s\n' ce7f935d57c42f85e579062da33705e99bd1f88dd174d2abd866db077e63d22c "$download/$archive.tar.gz" \
     | sha256sum --check
-  destination=config/includes.chroot/.applecy/INFO/.support/codex
+  destination=config/includes.chroot/.averon/INFO/.support/codex
   tar --extract --gzip --to-stdout --file "$download/$archive.tar.gz" "$archive" > "$destination"
   chmod 0755 "$destination"
   mkdir "$download/home"
@@ -190,8 +191,14 @@ lb config \
 lb build
 
 mkdir -p release
-find . -maxdepth 1 -type f -name "*.iso" -exec mv -f {} release/ \;
-ISO_FILES=(release/*.iso)
+ISO_FILES=()
+for image in ./*.iso; do
+  [ -f "$image" ] || continue
+  name=${image##*/}
+  target="release/${name/#live-image-/Averon-}"
+  mv -f "$image" "$target"
+  ISO_FILES+=("$target")
+done
 if [[ "${#ISO_FILES[@]}" -eq 0 ]]; then
   echo "live-build finished but no ISO was found." >&2
   exit 1

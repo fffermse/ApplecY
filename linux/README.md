@@ -15,7 +15,7 @@ To keep the account, home folder and settings across boots, use a Live USB with 
 - Click a desktop shortcut once to select it, or double-click it to open it. **Enter** opens the selected shortcut. File rows in Pathfinder use the same behavior.
 - **Super+D** opens the application launcher. Close it with Escape, by clicking away or by clicking Averon again. **Alt+Shift** and **Super+Space** switch between English and Russian. Click the tray triangle to see the available system indicators and drag them onto the taskbar.
 - **Workstation** is the desktop entry to folders and drives. Pathfinder is pinned to the taskbar and opens with **Super+E**. **Ctrl+N** duplicates a folder window. **Ctrl+H** reveals hidden and system entries.
-- In Pathfinder press **Ctrl+L**, type `INFO` and press Enter to visit `/.applecy/INFO`. Double-click ChatGPT to open the web chat or configure a separate Codex session.
+- In Pathfinder press **Ctrl+L**, type `INFO` and press Enter to visit `/.averon/INFO`. Double-click ChatGPT to open the web chat or configure a separate Codex session.
 - In Personalization turn off **Subtle CRT scanlines** for an unfiltered display. The effect uses a static noninteractive layer, with one faint line per four logical pixels.
 - **Velora** opens web links and is pinned to the taskbar. It uses WebKitGTK and keeps bookmarks in the user profile. The launcher also includes Averon Calculator, Photos, a PDF reader and Folio.
 - Right-click selected files or folders in **Pathfinder** to create an archive. Double-click a ZIP or 7z file to edit it in File Roller. RAR support is for extraction.
