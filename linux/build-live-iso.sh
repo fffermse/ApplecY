@@ -67,8 +67,11 @@ test -x /usr/local/lib/applecy/applecy-welcome
 test -x /usr/local/lib/applecy/applecy-office
 test -x /usr/local/lib/applecy/applecy-surf
 test -x /usr/local/lib/applecy/averon-tasks
-test -r /usr/share/applecy/bay/side-b.ogg
-test -r /usr/share/applecy/bay/masks.png
+for asset in friends.png bossa.ogg shore.ogg waves.ogg voice-0.ogg voice-1.ogg voice-2.ogg voice-3.ogg; do
+  test -r "/usr/share/applecy/bay/$asset"
+done
+test -x /usr/local/lib/applecy/applecy-applications
+test -x /usr/bin/pkcon
 python3 -B -c "import gi; gi.require_version('Gst','1.0'); from gi.repository import Gst; Gst.init(None); assert Gst.ElementFactory.find('playbin')"
 test -r /etc/applecy/night.css
 test -r /etc/applecy/waybar/night.css

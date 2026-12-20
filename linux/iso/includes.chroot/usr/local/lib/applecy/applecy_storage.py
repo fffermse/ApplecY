@@ -51,4 +51,4 @@ def download_folder():
     if mount:
         return drive_downloads(mount)
     directory = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_DOWNLOAD)
-    return Path(directory) if directory else Path.home() / "Downloads"
+    return Path(directory) if directory and Path(directory) != Path.home() else Path.home() / "Downloads"

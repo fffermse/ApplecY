@@ -313,7 +313,7 @@ class ComputerSettings(Gtk.Application):
         description.add(self.heading(tr("Пузырёк", "Bubble")))
         description.add(label(tr("Парит над панелью рабочего стола.", "Floats above the desktop taskbar."), subtitle=True))
         description.add(self.switch("mascot", tr("Включить маскота", "Enable the mascot")))
-        self.link(description, "Bubble Surf  ·  H-main  ·  16+", (LIB + "applecy-surf",))
+        self.link(description, "Bubble Surf  ·  H-main", (LIB + "applecy-surf",))
         bubble.pack_start(description, True, True, 0)
         page.pack_start(bubble, False, False, 0)
 

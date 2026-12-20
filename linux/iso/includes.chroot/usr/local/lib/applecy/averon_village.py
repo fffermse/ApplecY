@@ -3,9 +3,9 @@ from functools import lru_cache
 from math import sin
 from random import Random
 import cairo
-from averon_islands import PORTS, TREES, WALK, district, ground
+from averon_islands import PORTS, TREES, district, ground
 
-VISIBLE = tuple(WALK)
+
 
 D='221d3e'; S='553452'; W='fff5cf'; B='ab5350'; Y='ffcb53'; T='e66d43'
 G='318063'; C='66eee2'; R='ea4050'; L='344276'; O='e99755'
@@ -127,28 +127,27 @@ class Pen:
         b(x+3,y-8,2,2,Y)
         b(x-10,y,21,2,O)
 
-    def hero(self,x,y,dx,dy,step,shadow=False,blink=False):
+    def hero(self,x,y,dx,dy,step,blink=False):
         b,d=self.box,self.dot
-        dark='281533' if shadow else D
+        dark=D
         for sign in (-1,1):
             shoe=y+sign*step
             b(x+sign*5-4,shoe-4,8,5,dark)
-            b(x+sign*5-3,shoe-3,6,3,S if shadow else R)
+            b(x+sign*5-3,shoe-3,6,3,R)
             b(x+sign*5-3,shoe-1,6,1,W)
         y-=12+abs(step)
         d(x,y,10,dark)
-        d(x,y,9,'38213d' if shadow else '1787cf')
-        if not shadow:
-            d(x-1,y-1,8,'34d5e0')
-            d(x-2,y-3,6,'94f5ed')
-            b(x-6,y-6,4,2,W)
-            b(x-7,y-4,2,2,W)
-            b(x+5,y+4,2,2,C)
-        if dy!=-1 or shadow:
+        d(x,y,9,'1787cf')
+        d(x-1,y-1,8,'34d5e0')
+        d(x-2,y-3,6,'94f5ed')
+        b(x-6,y-6,4,2,W)
+        b(x-7,y-4,2,2,W)
+        b(x+5,y+4,2,2,C)
+        if dy!=-1:
             for a in (-1,1):
                 u=x+dx*3+a*4
-                b(u-1,y-2+2*blink,3,1 if blink else 5,W if shadow else D)
-                if not blink:b(u,y-1,1,1,R if shadow else W)
+                b(u-1,y-2+2*blink,3,1 if blink else 5,D)
+                if not blink:b(u,y-1,1,1,W)
             b(x-2+dx*3,y+4,5,1,D)
             b(x-3+dx*3,y+3,1,1,D)
             b(x+3+dx*3,y+3,1,1,D)
@@ -262,34 +261,7 @@ def draw_world(w,t,peers):
             d(u,v,6,Y)
             b(u-1,v-4,3,5,D)
             b(u-1,v+2,3,2,D)
-    if w.veil:
-        # Everything disappears except the strip of floor one can still cross.
-        # The smile stays in the camera while the shadow walks in world space.
-        b(left,top,320,180,'09070f')
-        for a,z in VISIBLE:
-            if left-16<a*16<left+320 and top-16<z*16<top+180 and (a,z) not in w.closed:
-                b(a*16+1,z*16+1,15,15,'271427' if (a+z)%2 else '211021')
-                b(a*16+3,z*16+2,6,1,'441d33')
-        centre=left+160+(w.target[0]-w.pos[0])*3
-        jaw=top+35+round(2*sin(t*2))
-        for j in range(-18,19):
-            u,v=centre+4*j,jaw+18-j*j//13
-            h=6-abs(j)//4
-            b(u,v,3,h,'dbc7a9')
-            b(u,v,2,1,W)
-            b(u,v+h+2+len(w.picked)*2,3,h,'997e78')
-        if w.picked:
-            for a in (-1,1):
-                u=centre+a*42
-                d(u,jaw-10,9,D)
-                d(u,jaw-10,7,'ba947d')
-                d(u-a*3,jaw-10,6,'09070f')
-                b(u-a*3-2,jaw-13,2,2,W)
-    guard=w.guard()
-    if guard:
-        a,z=guard
-        p.hero(a*16+8,z*16+8,0,1,int(t*8)%2,w.day>=7)
-    if w.scrap and not w.veil:
+    if w.scrap:
         a,z=w.scrap
         u,v=a*16+8,z*16+round(sin(t*4))
         b(u-7,v-4,15,11,D)
@@ -305,18 +277,14 @@ def draw_world(w,t,peers):
         p.badge(a*16+8,z*16+8,C)
     b(x-9,y-2,19,4,'594553')
     p.hero(x,y,*w.facing,(-1 if w.walked%2 else 1) if w.progress else 0,blink=t%4>3.83)
-    if w.fade and w.trail and not w.veil:
-        a,z=w.trail[0]
-        p.hero(a*16+8,z*16+8,0,1,0,True)
-    if not w.veil and (late or w.broken or w.slot%3==1):
-        c.set_source_rgba(*color('19091f' if w.broken else '271747' if late else 'ff7840'),
-                          .48 if w.broken else .29 if late else .13)
+    if late or w.slot%3==1:
+        c.set_source_rgba(*color('271747' if late else 'ff7840'),.29 if late else .13)
         c.paint()
-        if late or w.broken:
+        if late:
             for a,z in PORTS:
                 for k in (-4,4):
                     u,v=(a+k)*16+8,(z-1)*16-2
-                    d(u,v,3,'fa6962' if w.broken else Y)
+                    d(u,v,3,Y)
                     b(u-1,v-1,3,3,W)
     for j,(a,z) in enumerate(w.pieces):
         u,v=a*16+8,z*16+6+round(sin(t*4+j)*2)
@@ -346,7 +314,4 @@ def draw_world(w,t,peers):
             b(u+5,v+6,6,2,R)
         b(u-2,v-13,5,1,W)
         b(u,v-15,1,5,W)
-    if w.broken:
-        for j in range(55):
-            b(left+(31*j-int(t*23))%320,top+(11*j+int(t*45))%180,1,2,'ce9090')
     return im

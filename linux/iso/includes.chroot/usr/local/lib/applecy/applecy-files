@@ -708,7 +708,7 @@ class Files:
         self.location_ready = True
         self.update_paste()
         self.selection_changed(self.list)
-        self.results.set_visible_child_name("files" if entries else "empty")
+        self.results.set_visible_child_name("files" if self.list.get_children() else "empty")
 
     def matches(self, row):
         return self.filter_text in row.terms
@@ -737,6 +737,12 @@ class Files:
 
     def shortcuts(self, _widget, event):
         key = Gdk.keyval_to_lower(event.keyval)
+        # Match the physical shortcuts on both supported keyboard layouts.
+        if event.state & Gdk.ModifierType.CONTROL_MASK:
+            key = {Gdk.KEY_Cyrillic_es: Gdk.KEY_c,
+                   Gdk.KEY_Cyrillic_che: Gdk.KEY_x, Gdk.KEY_Cyrillic_em: Gdk.KEY_v,
+                   Gdk.KEY_Cyrillic_ef: Gdk.KEY_a, Gdk.KEY_Cyrillic_te: Gdk.KEY_n,
+                   Gdk.KEY_Cyrillic_er: Gdk.KEY_h, Gdk.KEY_Cyrillic_a: Gdk.KEY_f}.get(key, key)
         if event.state & Gdk.ModifierType.MOD1_MASK:
             if key in (Gdk.KEY_Return, Gdk.KEY_KP_Enter) and len(self.list.get_selected_rows()) == 1:
                 self.details(self.list.get_selected_rows()[0])
@@ -849,7 +855,11 @@ class Files:
 
     def open_address(self, field):
         value = field.get_text().strip()
-        if value.rstrip("/").casefold() in ("info", "инфо", "/.applecy/info", "/.averon/info"):
+        if value.casefold() in ("/", "системный диск", "system drive"):
+            self.browse(self.root)
+        elif value in ("~", "~/"):
+            self.browse(self.home)
+        elif value.rstrip("/").casefold() in ("info", "инфо", "/.applecy/info", "/.averon/info"):
             self.browse(INFO_ENTRY.get_parent())
         elif value.casefold() in ("вычислитель", "workstation"):
             self.workstation()

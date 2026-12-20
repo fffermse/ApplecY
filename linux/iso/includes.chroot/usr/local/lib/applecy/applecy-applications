@@ -29,6 +29,14 @@ CATALOG = (
     ("audacity", "Audacity", "music", "Запись и редактирование звука", "Record and edit audio"),
     ("evince", tr("Читалка PDF", "Document Viewer"), "pdf", "Просмотр PDF и других документов",
      "Read PDF and other documents"),
+    ("galculator", "Galculator", "calculator", "Научный калькулятор", "Scientific calculator"),
+    ("gimp", "GIMP", "photos", "Ретушь и монтаж фотографий", "Photo editing and retouching"),
+    ("inkscape", "Inkscape", "draw", "Векторная графика и иллюстрации", "Vector illustration"),
+    ("vlc", "VLC", "video", "Фильмы, музыка и сетевые потоки", "Videos, music and streams"),
+    ("thunderbird", "Thunderbird", "network", "Электронная почта и календарь", "Email and calendar"),
+    ("gnome-mines", tr("Сапёр", "Mines"), "arcade", "Логическая игра с минным полем", "Minesweeper puzzle"),
+    ("gnome-chess", tr("Шахматы", "Chess"), "arcade", "Партии за одной доской", "Local chess matches"),
+    ("gnome-mahjongg", tr("Маджонг", "Mahjongg"), "arcade", "Головоломка с парами плиток", "Tile matching puzzle"),
 )
 
 
@@ -144,8 +152,13 @@ class Applications(Gtk.Application):
             targets.add(button(tr("Обновить", "Refresh"), lambda *_: self.refresh_all()))
             manage.add(targets)
             self.status = label("", subtitle=True)
+            self.status.set_line_wrap(True)
+            self.status.set_max_width_chars(65)
             content.add(self.status)
             self.refresh_all()
+            if not self.status.get_text() and Path("/run/live/medium").exists():
+                self.status.set_text(tr("В режиме Live без сохранения приложения доступны до перезагрузки.",
+                                        "Without persistence, Live apps are available until restart."))
             self.view.show_all()
         self.view.present()
 
@@ -156,6 +169,7 @@ class Applications(Gtk.Application):
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
         store.pack_start(scroll, True, True, 0)
         cards = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
+        cards.set_placeholder(label(tr("В каталоге нет совпадений", "No matches in the catalog"), subtitle=True))
         cards.set_filter_func(lambda row: search.get_text().strip().casefold() in row.terms)
         search.connect("search-changed", lambda *_: cards.invalidate_filter())
         scroll.add(cards)
@@ -204,8 +218,14 @@ class Applications(Gtk.Application):
         self.refresh_catalog()
 
     def refresh_catalog(self):
+        # Read the package status in one pass so opening the catalog stays responsive.
+        try:
+            rows = output("/usr/bin/dpkg-query", "-W", "-f=${Package} ${db:Status-Abbrev}\n")
+            present_names = {row.split()[0] for row in rows.splitlines() if row.rstrip().endswith(" ii")}
+        except (OSError, subprocess.SubprocessError):
+            present_names = {name for name in self.catalog_actions if package_installed(name)}
         for package, action in self.catalog_actions.items():
-            present = package_installed(package)
+            present = package in present_names
             action.launcher = desktop_entry(package) if present else None
             caption = tr("Установлено", "Installed") if present else tr("Установить", "Install")
             action.set_label(tr("Открыть", "Open") if action.launcher else caption)

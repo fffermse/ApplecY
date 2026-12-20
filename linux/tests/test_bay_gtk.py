@@ -18,7 +18,6 @@ class Journey(unittest.TestCase):
         for choices in ([0]*12,[1]*12,[1]*11+[0]):
             with self.subTest(choices=choices), patch.object(game,'save',return_value=True), patch.object(game,'load',return_value={}), patch.object(game.Audio,'change'):
                 g=game.Bay(surf['Surf'],surf['title'])
-                g.soft=False
                 while Gtk.events_pending():
                     Gtk.main_iteration()
                 frame=cairo.ImageSurface(cairo.FORMAT_RGB24,960,540)
@@ -58,11 +57,6 @@ class Journey(unittest.TestCase):
                             step()
                             if g.mode!='game':
                                 break
-                    if g.mode=='interlude':
-                        g.elapsed=2
-                        render()
-                        g.elapsed=4.8
-                        step()
                     self.assertEqual(g.mode,'result')
                     render()
                     g.next()
@@ -75,20 +69,12 @@ class Journey(unittest.TestCase):
                 render()
                 g.hall.beacons.clear()
                 g.hall.x,g.hall.y=8,7
-                g.walk(1)
-                self.assertEqual(g.mode,'fault')
-                render()
                 g.pause()
                 elapsed=g.elapsed
                 step()
                 self.assertEqual(elapsed,g.elapsed)
                 g.pause()
-                g.elapsed=19.99
-                step()
-                render()
-                self.assertEqual(g.mode,'restart')
-                g.elapsed=3
-                step()
+                g.walk(1)
                 self.assertEqual(g.mode,'end')
                 render()
                 self.assertTrue(g.finished)

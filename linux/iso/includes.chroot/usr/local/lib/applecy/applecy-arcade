@@ -187,7 +187,7 @@ class Arcade(Gtk.Application):
             except GLib.Error:
                 notice.set_text(tr("Не удалось запустить игру.", "Game could not start."))
         for game, title, caption in (
-                ("applecy-surf", "Bubble Surf  ·  H-main", tr("Лето на стороне Б · 16+", "Ride the waves with Bubble")),
+                ("applecy-surf", "Bubble Surf  ·  H-main", tr("Праздник в бухте", "Ride the waves with Bubble")),
                 ("freedoom1", "Freedoom · Phase 1", tr("Научно-фантастический шутер", "Sci-fi shooter")),
                 ("freedoom2", "Freedoom · Phase 2", tr("Вторая кампания", "Second campaign")),
                 ("lbreakouthd", "LBreakoutHD", tr("Разбей все блоки", "Break the bricks")),

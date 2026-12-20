@@ -7,7 +7,7 @@ import cairo
 import gi
 gi.require_version("Gst","1.0")
 from applecy_ui import Gtk, icon_pixels, animations_enabled
-from gi.repository import Gdk, GdkPixbuf, GLib, Gst
+from gi.repository import Gdk, GLib, Gst
 from applecy_state import load, save
 from averon_coast import shore, corridor
 from averon_story import Hall, DAYS, NAMES, RULES, Shift, RESULTS
@@ -133,13 +133,11 @@ def stamp(c,im,x,y,w,h,source=None):
 
 
 @lru_cache(None)
-def portrait(i,broken):
+def portrait(i):
     # Rasterize once at cartridge resolution, then upscale with nearest-neighbour sampling.
     out=cairo.ImageSurface(cairo.FORMAT_ARGB32,96,96)
     source=[(0,0,625,607),(635,0,626,607),(0,624,626,623),(635,610,626,637)][i]
-    if broken:
-        source=(i%2*627,i//2*625,625,620)
-    stamp(cairo.Context(out),asset('masks.png' if broken else 'friends.png'),0,0,96,96,source)
+    stamp(cairo.Context(out),asset('friends.png'),0,0,96,96,source)
     return out
 
 
@@ -153,8 +151,8 @@ def pixel(c,im,x,y,w,h):
     c.restore()
 
 
-def friend(c,i,x,y,size,broken=False):
-    pixel(c,portrait(i,broken),x,y,size,size)
+def friend(c,i,x,y,size):
+    pixel(c,portrait(i),x,y,size,size)
 
 
 def bubble(c,x,y,size,mood='idle'):
@@ -165,9 +163,6 @@ class Bay:
     def __init__(self,arcade,arc_title):
         self.arc_title=arc_title
         self.arcade=arcade
-        self.pause_count=0
-        self.photo=None
-        self.event=None
         self.blip=None
         self.revealed=False
         self.audio=Audio()
@@ -209,7 +204,6 @@ class Bay:
                 and all(type(i)==int and 0<=i<=3 for i in scores)):
             self.slot,self.album,self.stars=slot,choices,scores
             self.finished=slot==36 and data.get('finished') is True
-        self.soft=data.get('soft') is True or not self.fast
         self.audio.muted=data.get('muted') is True
         self.mix()
         self.window.show_all()
@@ -225,19 +219,10 @@ class Bay:
 
     def store(self):
         self.failed=not save(SAVE,dict(slot=self.slot,album=self.album,stars=self.stars,
-                                       scraps=sorted(self.scraps),finished=self.finished,soft=self.soft,muted=self.audio.muted))
+                                       scraps=sorted(self.scraps),finished=self.finished,muted=self.audio.muted))
 
     def mix(self):
         a=self.audio
-        if self.mode=='fault':
-            a.clear()
-            if self.soft:
-                return
-            a.change('voice',ROOT/'side-b.ogg',.72,False)
-            return
-        if self.mode in ('restart','interlude'):
-            a.clear()
-            return
         music=ROOT.parent/'music'
         track=ROOT/'bossa.ogg'
         if self.mode not in ('home','confirm','credits','album','tape'):
@@ -245,10 +230,8 @@ class Bay:
                 track=music/'floating-cities.ogg'
             elif self.task[0]=='echo' and self.mode=='game':
                 track=None
-            elif self.day>=10:
-                track=None
             elif self.day>=8:
-                track=music/'dreams-become-real.ogg'
+                track=music/'floating-cities.ogg'
             elif self.day in (3,6):
                 track=music/'dream-culture.ogg'
             elif (self.task[0],self.mode) in (('pairs','game'),('route','coast')):
@@ -258,13 +241,11 @@ class Bay:
 
     def enter(self,mode,returning=False):
         self.dialog_time=0
-        self.event=None
         self.blip=None
         self.revealed=False
         self.audio.change('chatter')
-        self.audio.change('air')
         if mode=='coast' and not returning:
-            self.coast=Coast(self.slot,self.album,self.scraps,self.soft)
+            self.coast=Coast(self.slot,self.album,self.scraps)
         self.mode=mode
         self.controls=[]
         self.elapsed=self.idle=self.direction=self.cursor=0
@@ -290,8 +271,7 @@ class Bay:
         elif self.mode=='intro':
             self.enter('coast')
         elif self.mode=='coast':
-            if not self.coast.cut:
-                self.arrive(self.coast.use())
+            self.arrive(self.coast.use())
         elif self.mode=='brief':
             if self.task[0]=='route':
                 self.coast.stop()
@@ -324,8 +304,6 @@ class Bay:
         self.resume()
 
     def reset(self):
-        self.pause_count=0
-        self.photo=None
         self.scraps.clear()
         self.album,self.stars,self.slot,self.finished=[],[],0,False
         self.store()
@@ -346,8 +324,6 @@ class Bay:
         self.paused=not self.paused
         if self.mode=='coast':
             self.coast.stop()
-        if self.paused and self.mode in ('coast','game'):
-            self.pause_count+=1
         self.direction=self.idle=0
         self.audio.paused=self.paused
         self.audio.sync()
@@ -368,7 +344,7 @@ class Bay:
 
     def blur(self,*_):
         self.direction=0
-        if not self.paused and self.mode in ('coast','game','hall','interlude','fault'):
+        if not self.paused and self.mode in ('coast','game','hall'):
             self.pause()
         return False
 
@@ -382,30 +358,8 @@ class Bay:
             return True
         self.time+=dt
         self.elapsed+=dt
-        if self.mode=='interlude':
-            if not self.sounded and self.elapsed>=1.15:
-                self.sounded=True
-                if not self.soft:
-                    self.audio.change('effect',ROOT/(self.event[1]+'.ogg'),.25,False)
-            if self.elapsed>=4.8:
-                self.audio.clear()
-                self.enter('result')
-        elif self.mode=='coast':
-            w=self.coast
-            was=w.cut
-            veiled=w.veil
-            event=w.step(dt)
-            if veiled!=w.veil:
-                if w.veil:
-                    self.audio.clear()
-                    self.audio.change('air',ROOT/'wind.ogg',.22)
-                else:
-                    self.audio.change('air')
-                    self.mix()
-            if was and not w.cut:
-                self.audio.change('effect')
-                self.mix()
-            self.arrive(event)
+        if self.mode=='coast':
+            self.arrive(self.coast.step(dt))
         elif self.mode=='game':
             self.idle+=dt
             if self.idle>=15:
@@ -419,13 +373,7 @@ class Bay:
             r.note=note
             if r.score>=r.goal:
                 self.rating=3 if r.errors<=1 else 2 if r.errors<=5 else 1
-                self.aftermath()
-        elif self.mode=='fault' and self.elapsed>=20:
-            self.enter('restart')
-        elif self.mode=='restart' and self.elapsed>=3:
-            self.finished=True
-            self.store()
-            self.enter('end')
+                self.enter('result')
         self.view.queue_draw()
         return True
 
@@ -462,7 +410,7 @@ class Bay:
             if left<=x<=left+w and top<=y<=top+h:
                 action()
                 return
-        if not self.paused and self.mode=='coast' and not self.coast.cut and 0<=x<960 and 0<=y<540:
+        if not self.paused and self.mode=='coast' and 0<=x<960 and 0<=y<540:
             _,_,left,top=self.coast.camera()
             self.coast.click((int((left+x/3)//16),int((top+y/3)//16)))
         if not self.paused and self.mode=='game' and self.round.kind=='fish':
@@ -542,11 +490,10 @@ class Bay:
         room=RULES[self.task[0]][0]
         if mode in ('home','credits','confirm','end'):
             room=0 if mode!='end' or self.album[-1]==1 else 3
-        elif mode in ('choice','reply','fault','restart'):
+        elif mode in ('choice','reply'):
             room=3
-        altered=self.day>=10 and mode in ('game','brief','reply','choice','result') and not self.soft
-        if mode not in ('coast','fault','hall','restart'):
-            pixel(c,shore(room,altered,int(t*2)%4),0,0,960,540)
+        if mode not in ('coast','hall'):
+            pixel(c,shore(room,int(t*2)%4),0,0,960,540)
         if mode not in ('coast','hall') and room in (0,3):
             for i in range(30):
                 rect(c,210+(i*53+t*8)%337,300+(i*17)%90,9+i%9,2,'fffac3',.24+.19*sin(i+t*2))
@@ -561,10 +508,9 @@ class Bay:
             bubble(c,375,195+bob,204,'blink' if t%4>3.85 else 'idle')
             self.arc_title(c,'H-main',474,41,25,MINT,True)
             self.arc_title(c,'BUBBLE SURF',479,109,77,'ffad31',True)
-            self.arc_title(c,'ЛЕТО НА СТОРОНЕ Б',479,168,34,'6bffe2',True)
+            self.arc_title(c,'ПРАЗДНИК В БУХТЕ',479,168,34,'6bffe2',True)
             rect(c,0,417,960,123,INK,.91)
             self.btn(19,17,144,44,'Альбом',lambda:self.enter('album'))
-            self.btn(576,17,143,44,'Мягкий  ✓' if self.soft else 'Эффекты  ✓',self.toggle)
             self.btn(29,438,283,48,('Эпилог' if self.finished else f'Продолжить   •   {self.day+1}/12' if self.slot else 'Начать лето'),self.next,HONEY)
             self.btn(329,438,190,48,'Аркада',self.surf)
             self.btn(536,438,190,48,'Авторы',lambda:self.enter('credits'))
@@ -575,10 +521,10 @@ class Bay:
             if mode=='credits':
                 text(c,'Бухта «Мандарин»   /   H-main',480,119,29,HONEY,True)
                 for i,line in enumerate(('Музыка   •   Kevin MacLeod и Chance de la Soul',
-                    'Ветер   •   Sharm     /     Прибой   •   jasinski',
-                    'Голос   •   Piper, Денис     /     Иллюстрации   •   ИИ',
+                    'Прибой   •   jasinski',
+                    'Портреты друзей созданы с помощью ИИ',
                     'CC BY 4.0 и CC0   •   Ссылки в bay/CREDITS.txt',
-                    '16+   •   Тревожные темы, искажения звука и видео')):
+                    'Спасибо за путешествие по бухте!')):
                     text(c,line,480,172+i*42,18,CREAM,True)
                 self.btn(362,382,236,48,'На причал',self.menu)
             elif mode=='confirm':
@@ -587,23 +533,19 @@ class Bay:
                 self.btn(178,336,267,51,'Отмена',self.menu)
                 self.btn(512,336,267,51,'Начать заново',self.reset,HONEY)
             else:
-                release=not self.album[-1]
-                secret=release and not any(self.album[9:11]) and sum(self.album[:9])<=4
-                text(c,'Комнатный тон' if secret else 'Свободный эфир' if release else 'Первый паром  •  Дубль 43',480,121,31,HONEY,True)
-                friend(c,3 if release else 0,134,170,182)
-                kept=sum(1-x for x in self.album[:-1])
-                ending=('Мира молчала почти минуту. Потом попросила выключить запись и открыла окно. «Хочу, чтобы это было только моё».'
-                        if release else '«Пузырёк, лови! Это твой летний билет». На причале лежит знакомая коробка. На ней свежим карандашом выведено твоё имя.')
-                echo=('На плёнке остался смех.' if not self.album[1] else 'На плёнке три коротких гудка.')
-                if secret:
-                    ending='За стеной щёлкнул чайник. Мама постарела. Она выключила магнитофон сама. «Я не забыла тебя, Мира. Я просто не помню, как ты молчала».'
-                lines(c,ending+' '+echo,340,185,475,18)
-                text(c,f'Сохранено воспоминаний   {kept}/11    •    ★ {sum(self.stars)}/108',480,364,18,MINT,True)
+                concert=not self.album[-1]
+                ship='Мира' if not self.album[6] else 'Суббота'
+                text(c,'Концерт на воде' if concert else 'Парад фонариков',480,121,31,HONEY,True)
+                friend(c,3 if concert else 0,134,170,182)
+                ending=(f'С палубы парома «{ship}» Мира сыграла вашу мелодию. Сначала подпевали на причале, а потом и на всех шести островах!'
+                        if concert else f'Паром «{ship}» повёл за собой целую флотилию светящихся корабликов. Федя махал фуражкой с капитанского мостика.')
+                if len(self.scraps)==12:
+                    ending+=' Яков подарил тебе все двенадцать выпусков радио «Мандарин».'
+                lines(c,ending,340,185,475,18)
+                text(c,f'Открытки  {len(self.album)}/12      ♫  {len(self.scraps)}/12      ★  {sum(self.stars)}/108',480,364,18,MINT,True)
                 self.btn(356,388,248,48,'Конец',self.menu)
         elif mode=='coast':
             self.village(c,t)
-        elif mode=='interlude':
-            self.interlude(c)
         elif mode=='tape':
             panel(c,95,141,770,265)
             text(c,f'Катушка {self.reading+1:02}   •   Расшифровка',480,188,23,HONEY,True)
@@ -613,8 +555,6 @@ class Bay:
             self.pages(c)
         elif mode=='hall':
             self.maze(c)
-        elif mode in ('fault','restart'):
-            self.fault(c)
         else:
             if mode=='game':
                 self.board(c)
@@ -625,8 +565,8 @@ class Bay:
                     speaker=(0,3,1,3,3,3,0,2,1,3,3,3)[self.day]
                 if mode=='choice':
                     speaker=(3,3,1,0,3,3,0,3,3,2,3,3)[self.day]
-                friend(c,speaker,43,86+bob,300,altered and self.slot in (30,32,34))
-                bubble(c,676,149-bob,211,'sad' if self.day>=10 else 'blink' if t%4>3.8 else 'idle')
+                friend(c,speaker,43,86+bob,300)
+                bubble(c,676,149-bob,211,'blink' if t%4>3.8 else 'idle')
                 panel(c,36,329,888,183)
                 header=NAMES[speaker]
                 if mode=='intro':
@@ -638,9 +578,9 @@ class Bay:
                     if self.day==8:
                         message+=' Последний рейс парома «'+('Мира' if not self.album[6] else 'Суббота')+'» в девять.'
                     if self.day==9 and self.album[7]:
-                        message+=' Я попробую восстановить то, что ты вырезал в эфире.'
+                        message+=' Поставим в эфир наш чистый дубль.'
                     if self.day==10 and self.album[8]:
-                        message+=' Узнаёшь зимнее окно с твоего снимка?'
+                        message+=' На новом снимке даже видно, как блестит маяк!'
                 elif mode=='brief':
                     header+='   /   '+RULES[kind][1]
                     message=brief+'  '+RULES[kind][2]
@@ -674,14 +614,10 @@ class Bay:
             panel(c,19,17,495,44)
             text(c,f'{self.day+1:02} / 12    {day[0]}    •    {self.slot%3+1}/3',36,46,19,CREAM,False,460)
             self.btn(872,17,68,44,'II',self.pause)
-        if not self.soft and self.day>=9 and mode in ('brief','reply','game') and self.fast:
-            for i in range(0,540,5):
-                rect(c,0,i,960,1,'190a31',.2)
-            rect(c,0,(t*47)%550,960,3,CREAM,.12)
         if self.failed:
             text(c,'Не удалось сохранить игру',480,535,15,HONEY,True)
         if not self.paused:
-            if mode not in ('interlude','fault','restart','coast','hall'):
+            if mode not in ('coast','hall'):
                 self.btn(738,17,120,44,'Тихо' if self.audio.muted else 'Звук  ♫',self.mute)
         else:
             self.controls=[]
@@ -704,10 +640,6 @@ class Bay:
             self.tone(len(w.picked))
         elif event=='lost':
             self.tone(0)
-        elif event=='echo':
-            if w.cut:
-                self.audio.clear()
-            self.audio.change('effect',ROOT/('snow.ogg' if w.cut else 'wind.ogg'),.14,False)
         elif event=='scrap':
             self.scraps.add(self.day)
             self.store()
@@ -720,23 +652,16 @@ class Bay:
             self.tone(3)
             if self.task[0]=='route':
                 self.rating=3 if w.misses==0 else 2 if w.misses<3 else 1
-                self.aftermath()
+                self.enter('result')
             else:
                 self.enter('brief')
 
     def village(self,c,t):
         w=self.coast
-        if w.cut:
-            self.tape(c,{19:0,22:1,25:0,29:2,32:1,34:3,35:0}[self.slot],1.35-w.cut)
-            return
         def peer(i):
             person=self.task[1] if w.target==PORTS[i] and self.task[0]!='route' else (0,1,2,3,3,2)[i]
-            return portrait(person,w.broken and w.fade>0)
+            return portrait(person)
         pixel(c,draw_world(w,t,peer),0,0,960,540)
-        if w.veil:
-            cue=f'Не дай ему забрать плёнку.    {len(w.picked)} / 3'
-            text(c,w.message if w.message_time else cue,480,516,19,CREAM,True)
-            return
         destination,objective=w.trip[w.stage]
         collecting=w.pieces and district(w.pos)==destination
         if collecting:
@@ -771,28 +696,10 @@ class Bay:
         else:
             hint='Стрелки / WASD   •   Нажми на место на карте' if not self.slot else PLACES[district(w.pos)]
             if collecting:
-                hint='Обойди сторожа и собери катушки' if w.guard() else 'Пройди по предметам или нажми на них'
+                hint='Пройди по предметам или нажми на них'
             rect(c,0,493,960,47,INK,.89)
             text(c,hint,23,523,17,CREAM,False,485)
             text(c,f'{PLACES[destination]}    {w.stage+1}/{len(w.trip)}',731,523,18,HONEY,True,405)
-
-    def tape(self,c,i,t):
-        # Horizontal tape tracking varies independently of the picture. No flash frames.
-        im=asset('tape.png')
-        u,v=im.get_width()//2,im.get_height()//2
-        a,b=i%2*u+4,i//2*v+4
-        rect(c,0,0,960,540,'06040a')
-        phase=int(t*13) if self.fast else 0
-        slip=int(t*109+83*i)%604-42 if self.fast else -70
-        for y,h,dx in ((0,slip,0),(slip,9,13),(slip+9,4,-6),(slip+13,527-slip,0)):
-            if h<=0:
-                continue
-            stamp(c,im,dx,y,960,h,(a,b+y*(v-8)/540,u-8,h*(v-8)/540))
-        for j in range(0,540,4):
-            rect(c,0,j,960,1,'0e0010',.26)
-        for j in range(52):
-            rect(c,(j*237+phase*91)%960,(j*41+phase*81)%540,3+j%19,1,CREAM,.16)
-        rect(c,0,slip,960,3,CREAM,.12)
 
     def board(self,c):
         r=self.round
@@ -812,9 +719,9 @@ class Bay:
                 if flipped:
                     ident=r.cards[i]
                     if ident<4:
-                        friend(c,ident,x+22,y+7,85,self.day>=10 and not self.soft and ident==3)
+                        friend(c,ident,x+22,y+7,85)
                     else:
-                        pixel(c,shore(ident-4,False,0),x+11,y+12,108,76)
+                        pixel(c,shore(ident-4,0),x+11,y+12,108,76)
                     rect(c,x+39,y+99,52,4,'925768')
                 else:
                     for j in range(4):
@@ -899,36 +806,6 @@ class Bay:
         for i in range(r.goal):
             rect(c,164+i*63,389,45,13,HONEY if i<r.score else INK)
 
-    def fault(self,c):
-        rect(c,0,0,960,540,'080d20',.95)
-        t=self.elapsed
-        if self.mode=='restart':
-            bubble(c,408,125,144,'asleep' if t<1 else 'blink' if t<1.6 else 'idle')
-            text(c,'Пузырёк   /   Перезапуск',480,323,24,MINT,True)
-            rect(c,320,364,320*min(1,t/3),5,HONEY)
-            return
-        if not self.soft:
-            # Switch cameras on the voice's breaths. The last choice determines
-            # who is in the studio when playback stops.
-            for end,i in ((4.1,0),(7.7,1),(11.8,2),(15.8,0),(19.45,3 if not self.album[-1] else 2)):
-                if t<end:
-                    self.tape(c,i,t)
-                    break
-            rect(c,0,428,960,112,'050207',.65)
-        else:
-            bubble(c,352,110,256,'sad')
-        subtitles=['Ты опять нажал запись. Я помню, как мы смеялись.',
-                   'Потом ты стёр мой голос. Потом моё имя.',
-                   'Слышишь, как я дышу? У меня нет лёгких. Это она.',
-                   'Она всё ещё там, за стенкой. Мира, я слышу тебя.',
-                   'Не выключай. Не выключай. Не выключай меня.']
-        text(c,subtitles[min(4,int(t/4))],480,474,22,CREAM,True)
-
-
-    def toggle(self):
-        self.soft=not self.soft
-        self.store()
-
     def pages(self,c):
         panel(c,45,75,870,393)
         text(c,f'Открытки  {len(self.album)}/12      ♫  Записи  {len(self.scraps)}/12',73,115,23,HONEY)
@@ -942,102 +819,18 @@ class Bay:
             if i in self.scraps:
                 self.btn(x+264,y-19,47,32,'♫',lambda i=i:self.read_scrap(i))
         panel(c,734,122,147,154,CREAM)
-        if self.photo:
-            stamp(c,self.photo,742,130,131,131)
-        else:
-            bubble(c,743,135,128)
-        self.btn(713,300,182,45,'Убрать фото' if self.photo else 'Моё фото',self.attach)
+        bubble(c,743,135,128)
         self.btn(713,381,182,45,'В меню',self.menu,HONEY)
 
     def read_scrap(self,i):
         self.reading=i
         self.enter('tape')
 
-    def attach(self):
-        if self.photo:
-            self.photo=None
-            return
-        dialog=Gtk.FileChooserDialog(title='Album',transient_for=self.window,modal=True,
-                                     action=Gtk.FileChooserAction.OPEN)
-        dialog.set_local_only(True)
-        dialog.add_buttons('Отмена',Gtk.ResponseType.CANCEL,'Выбрать',Gtk.ResponseType.OK)
-        note=Gtk.Label(label='Снимок может появиться в страшной сцене. Только для этой игры.\nФайл не меняется и никуда не отправляется. PNG или JPEG до 10 МБ.')
-        note.show()
-        dialog.set_extra_widget(note)
-        filt=Gtk.FileFilter()
-        filt.set_name('PNG / JPEG')
-        for mime in ('image/jpeg','image/png'):
-            filt.add_mime_type(mime)
-        dialog.add_filter(filt)
-        reply=dialog.run()
-        path=dialog.get_filename()
-        dialog.destroy()
-        if reply!=Gtk.ResponseType.OK or not path:
-            return
-        try:
-            if not Path(path).is_file() or Path(path).stat().st_size>10*1024*1024:
-                raise ValueError()
-            pix=GdkPixbuf.Pixbuf.new_from_file_at_scale(path,320,320,True).apply_embedded_orientation()
-            dim=min(pix.get_width(),pix.get_height())
-            self.photo=cairo.ImageSurface(cairo.FORMAT_RGB24,dim,dim)
-            ctx=cairo.Context(self.photo)
-            Gdk.cairo_set_source_pixbuf(ctx,pix,(dim-pix.get_width())/2,(dim-pix.get_height())/2)
-            ctx.paint()
-        except (ValueError,OSError,GLib.Error):
-            d=Gtk.MessageDialog(transient_for=self.window,modal=True,buttons=Gtk.ButtonsType.OK,
-                                text='Не удалось открыть снимок. Выбери PNG или JPEG до 10 МБ.')
-            d.run()
-            d.destroy()
-
-    def aftermath(self):
-        # A few isolated tape intrusions. Story choices change what was recorded.
-        cues={8:(1,'wind','Кто оставил здесь второй рожок?'),
-              15:(2,'giggle','В наушниках смеётся тот, кто держит мышку.'),
-              23:(3,'snow','За стеклом ещё одно лицо. Ты тоже его видишь?'),
-              27:(0,'laugh','Федя доставил письмо на эту сторону экрана.'),
-              31:(0,'rip','Я вижу, когда ты ставишь меня на паузу.')}
-        if self.slot not in cues or self.soft:
-            self.enter('result')
-            return
-        who,sound,caption=cues[self.slot]
-        if self.slot==8 and self.album[0]:
-            caption='Сколько нас было на причале? Посчитай ещё раз.'
-        if self.slot==15 and self.album[1]:
-            sound,caption='wind','Третий гудок прозвучал в твоей комнате.'
-        if self.slot==31:
-            who=1 if self.album[2] else 2
-            if self.pause_count:
-                caption=f'Сколько раз ты останавливал время? Я считал.  {self.pause_count:02}.'
-            else:
-                caption='За всё это время ты ни разу не дал мне передохнуть.'
-        self.enter('interlude')
-        self.sounded=False
-        self.event=(who,sound,caption)
-
-    def interlude(self,c):
-        who,sound,caption=self.event
-        t=self.elapsed
-        if t<1.15:
-            rect(c,0,0,960,540,'0c0c19',.77)
-            text(c,'II   ПАУЗА' if self.slot==31 else '■   STOP',36,54,23)
-            return
-        if self.slot==23 and self.photo and t<3.6:
-            rect(c,0,0,960,540,'0b0b11')
-            stamp(c,self.photo,255,0,450,450)
-        elif self.slot==8:
-            # The first intrusion is just a missing actor in a familiar place.
-            pixel(c,shore(1,False,0),0,0,960,540)
-            rect(c,0,0,960,540,'190d33',.53)
-        else:
-            frame={15:0,23:2,27:1,31:3}[self.slot]
-            self.tape(c,frame,t)
-        if t>=2.1:
-            rect(c,0,452,960,88,'07050b',.85)
-            text(c,caption,480,500,22,CREAM,True)
-
     def walk(self,i):
         if self.hall.move(i):
-            self.enter('fault')
+            self.finished=True
+            self.store()
+            self.enter('end')
         else:
             self.tone(i)
 

@@ -34,34 +34,32 @@ TRIPS = (
     ((3,'Узнай время отплытия'),(1,'Открой последнее ведёрко')),
     ((0,'Забери промокшую почту'),(4,'Найди стёртый адрес'),(2,'Прочти письмо в эфире'),(5,'Верни конверт Мире')),
     ((4,'Прояви общий снимок'),),
-    ((3,'Вытащи плёнку'),),
+    ((3,'Собери ленточки'),),
     ((0,'Найди коробку № 41'),(2,'Восстанови запись')),
-    ((5,'Отключи передатчик'),(2,'Послушай тишину')),
+    ((5,'Настрой антенну'),(2,'Запиши шум моря')),
     ((4,'Найди разницу в снимках'),),
-    ((0,'Забери возвраты'),(3,'Проверь список пассажиров'),(1,'Спроси о девочке'),(0,'Верни письмо отправителю')),
+    ((0,'Забери приглашения'),(3,'Проверь список пассажиров'),(1,'Позови Ириску'),(0,'Вручи приглашение Феде')),
     ((1,'Вспомни вкус лета'),),
-    ((5,'Включи свет в пустой комнате'),(2,'Найди частоту кухни')),
+    ((5,'Включи праздничные огни'),(2,'Настрой эфир праздника')),
     ((3,'Возьми обратный билет'),(4,'Сравни два места')),
-    ((2,'Сними катушку'),(5,'Ответь на стук')),
+    ((2,'Сними катушку'),(5,'Сыграй на маяке')),
 )
-# The bell tower's clock is a day ahead. Optional tape scraps reconstruct a conversation.
+# Collect a short radio diary on each island visit.
 SCRAPS = (
-    'Мира, не дуй в микрофон. Слышно же море!',
-    'А если я уйду, море тоже останется?',
-    'Останется. Вот, я перематываю. Слушай.',
-    'Можно я тогда скажу кое-что себе большой?',
-    'Привет! Ты всё ещё боишься глубины?',
-    '…мам, ты забыла нажать красную кнопку.',
-    'Я нажала, солнышко. Просто скажи ещё раз.',
-    'Здесь надпись «лето». Под ней ещё одна. «Зима».',
-    'Давайте оставим только чистый голос. Без больничного шума.',
-    'Она просила сохранить море. Вы его вырезали.',
-    'Не могу найти, где у неё кончается смех и начинается кашель.',
-    'Мам, я отплываю. Ты можешь помахать мне обеими руками?',
+    'Федя в эфире! С утра полная сумка писем. Самое толстое прислала бабушка. Внутри пирог.',
+    'Мы с Мирой изобрели оркестр из бутылок. На басах выступает трёхлитровая банка.',
+    'Ириска просит вернуть ложечку. На ней написано «Собственность кафе».',
+    'Сводка с причала. Двадцать две рыбки и один очень любопытный краб.',
+    'Билетов в кино больше нет. Зато с холма видно весь экран!',
+    'Сегодня день рождения маяка. У него одна свечка, зато какая большая!',
+    'Рекорд на мостках поставила чайка. Судьи спорят, можно ли было лететь.',
+    'По заявке рыбака Василия ставим песню про рыбака Василия.',
+    'У парома нашли красную варежку. В июле. Ждём вторую к августу.',
+    'Итоги конкурса свиста. Первое место занял чайник на камбузе.',
+    'Федя придумал адрес для открыток без адреса. Бухта, почта, всем сразу.',
+    'Мира у микрофона. Пузырёк, эту песню мы все посвящаем тебе!',
 )
 
-# Physical puzzles share the terrain with the errands. Each opens one destination.
-# Letters are loose, lamps need an exact order, film reels respond to a shadow.
 FIELDS = {
     0:('letter','Подбери письма у кафе'), 2:('lamp','Зажги лампы по порядку'),
     3:('shell','Собери пробки на берегу'), 5:('letter','Собери билеты у кино'),
@@ -73,9 +71,9 @@ FIELDS = {
     21:('lamp','Включи микрофоны'), 22:('reel','Верни плёнки в кино'),
     24:('shell','Собери последние монеты'), 25:('letter','Найди адрес на маяке'),
     26:('reel','Достань три негатива'), 28:('lamp','Включи три дорожки'),
-    30:('reel','Унеси снимки от тени'), 31:('letter','Подбери возвраты'),
-    33:('lamp','Включи дорожки в студии'), 34:('reel','Унеси билеты от тени'),
-    35:('lamp','Ответь тремя ударами'),
+    30:('reel','Собери снимки Миры'), 31:('letter','Подбери возвраты'),
+    33:('lamp','Включи дорожки в студии'), 34:('reel','Собери билеты на парад'),
+    35:('lamp','Включи три фонарика'),
 }
 
 def district(p):
@@ -105,20 +103,18 @@ for y in range(27):
             WALK.add((x,y))
 
 class Coast:
-    def __init__(self,slot,album,found,soft):
+    def __init__(self,slot,album,found):
         self.slot=slot
         self.trip=TRIPS[slot]
         self.stage=0
         self.day=slot//3
-        self.broken=self.day>=9 and not soft
-        self.soft=soft
         self.pos=PORTS[TRIPS[slot-1][-1][0]] if slot else (4,9)
         self.dest=self.pos
         self.facing=(0,1)
         self.keys=[]
         self.path=deque()
         self.use_on_arrival=False
-        self.walked=self.progress=self.age=self.cut=self.message_time=0
+        self.walked=self.progress=self.age=self.message_time=0
         self.message=''
         self.scrap=None if self.day in found else (
             (11,10),(19,6),(26,23),(42,7),(4,20),(35,22),
@@ -127,10 +123,6 @@ class Coast:
         self.closed=set()
         if self.day>=3 and (self.day==3 or album[3]):
             self.closed={(7+16*(self.day%3)+i,13) for i in (0,1)}
-        self.trail=deque(maxlen=13)
-        self.seen=False
-        self.fade=0
-        self.veil=False
         self.misses=0
         self.picked=[]
         self.pieces=[]
@@ -147,18 +139,7 @@ class Coast:
             u,v=sites[(self.slot+2*i)%6]
             self.pieces.append((a+u,b+v))
 
-    def guard(self):
-        if not self.pieces or self.puzzle!='reel' or self.soft:
-            return None
-        a,b=self.target
-        return (a+abs(int(self.age*3)%16-8)-4,b+1)
-
     def collect(self):
-        if self.pos==self.guard() and self.picked:
-            self.pieces.append(self.picked.pop())
-            self.misses+=1
-            self.say('Тень забрала одну катушку. Обойди её по траве.')
-            return 'lost'
         if self.pos not in self.pieces:
             return
         if self.puzzle=='lamp' and self.pos!=self.pieces[0]:
@@ -166,8 +147,6 @@ class Coast:
             self.say('Сначала зажги фонарь с цифрой '+str(len(self.picked)+1)+'.',1.7)
             return 'lost'
         self.pieces.remove(self.pos)
-        if not self.pieces:
-            self.veil=False
         self.picked.append(self.pos)
         self.message_time=0
         return 'piece'
@@ -180,8 +159,6 @@ class Coast:
         return p and hypot(self.pos[0]-p[0],self.pos[1]-p[1])<1.6
 
     def accessible(self,p):
-        if self.veil and district(p)!=self.trip[self.stage][0]:
-            return False
         return p in WALK and p not in self.closed
 
     def route(self,point):
@@ -228,7 +205,7 @@ class Coast:
         if k not in self.keys:
             self.keys.append(k)
             # Even a key press shorter than one redraw advances a single tile.
-            if self.pos==self.dest and not self.cut:
+            if self.pos==self.dest:
                 self.step(0)
 
     def stop(self):
@@ -241,7 +218,7 @@ class Coast:
         self.message_time=seconds
 
     def use(self):
-        if not self.veil and self.near(self.scrap):
+        if self.near(self.scrap):
             self.scrap=None
             self.say(SCRAPS[self.day],5)
             return 'scrap'
@@ -259,17 +236,12 @@ class Coast:
             if self.near(p):
                 self.say(('Все письма сегодня пахнут солью.','Ложечки лежат под кассой.',
                           'На волне 104,1 передают погоду.','Вода тёплая. Ещё успеем искупаться.',
-                          'Сегодня два сеанса. Второй по просьбе Миры.','На двери шесть зарубок.')[i]
-                         if not self.broken else 'Изнутри кто-то дважды дёрнул ручку.')
+                          'Сегодня два сеанса. Второй по просьбе Миры.','На двери шесть зарубок.')[i])
                 break
 
     def step(self,dt):
         self.age+=dt
         self.message_time=max(0,self.message_time-dt)
-        self.fade=max(0,self.fade-dt)
-        if self.cut>0:
-            self.cut=max(0,self.cut-dt)
-            return
         if self.pos==self.dest:
             if self.path:
                 step=self.path.popleft()
@@ -295,19 +267,8 @@ class Coast:
         if self.progress>=1:
             self.progress=0
             self.walked+=1
-            self.trail.append(self.pos)
             self.pos=self.dest
-            if self.slot in (22,30,34) and not self.soft and self.pieces and not self.veil and self.near(self.target):
-                self.veil=True
-            result=self.collect()
-            if result:
-                return result
-            if not self.soft and not self.veil and not self.seen and self.walked>=8 and self.slot in (4,10,14,19,22,25,29,32,34,35):
-                self.seen=True
-                self.fade=2.8
-                if self.slot>=19:
-                    self.cut=1.35
-                return 'echo'
+            return self.collect()
 
     def camera(self):
         dx,dy=self.facing

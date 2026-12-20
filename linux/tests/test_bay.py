@@ -60,7 +60,7 @@ class BayTests(unittest.TestCase):
     def test_walk_every_trip(self):
         for slot in range(36):
             for choice in [0,1]:
-                w=Coast(slot,[choice]*(slot//3),[],False)
+                w=Coast(slot,[choice]*(slot//3),[])
                 self.assertIn(w.pos,WALK)
                 for target in [w.scrap]+[PORTS[i] for i,_ in w.trip]:
                     if target!=w.scrap:
@@ -81,7 +81,7 @@ class BayTests(unittest.TestCase):
                 self.assertEqual(event,'ready')
 
     def test_controls_and_wrong_order(self):
-        w=Coast(2,[],[],False)
+        w=Coast(2,[],[])
         w.press('Right')
         w.keys.clear()
         w.step(.1)
@@ -95,23 +95,14 @@ class BayTests(unittest.TestCase):
         w.pos=w.pieces[0]
         self.assertEqual(w.collect(),'piece')
 
-    def test_veil_and_soft_mode(self):
-        for soft in (True,False):
-            w=Coast(30,[0]*10,[],soft)
-            w.click(w.target)
-            for _ in range(160):
-                w.step(.1)
-            self.assertEqual(w.veil,not soft)
-            if soft:
-                self.assertIsNone(w.guard())
-                self.assertEqual(w.cut,0)
-            else:
-                self.assertIsNone(w.route(PORTS[0]))
-                w.pos=w.pieces[0]
-                w.collect()
-                w.pos=w.guard()
-                self.assertEqual(w.collect(),'lost')
-                self.assertEqual(len(w.pieces),3)
+    def test_postcards(self):
+        from averon_story import RESULTS
+        from averon_islands import SCRAPS
+        self.assertEqual(len(SCRAPS),len(DAYS))
+        self.assertEqual(len(RESULTS),len(TRIPS))
+        for slot in (22,30,34):
+            world=Coast(slot,[0]*(slot//3),[])
+            self.assertIsNotNone(world.route(PORTS[0]))
 
     def test_hall(self):
         for choice in [0,1]:

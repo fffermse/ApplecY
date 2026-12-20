@@ -24,6 +24,19 @@ BOOKMARKS = Path(GLib.get_user_config_dir()) / "applecy" / "egle-bookmarks.json"
 HOME = "/usr/share/applecy/egle/new-tab.html"
 
 
+def download_name(suggested):
+    # File system limits are in bytes. Leave room for " (2)" and WebKit's temporary suffix.
+    name = re.sub(r"[\x00-\x1f\x7f]", "_", (suggested or "").replace("\\", "/").split("/")[-1]).strip()
+    if name in ("", ".", ".."):
+        return "download"
+    name = name.lstrip(".") or "download"
+    ext = Path(name).suffix
+    if len(ext.encode()) > 40:
+        ext = ""
+    stem = name[:-len(ext)] if ext else name
+    return stem.encode()[:220-len(ext.encode())].decode(errors="ignore") + ext
+
+
 def is_web(uri):
     try:
         parts = urlsplit(uri or "")
@@ -324,6 +337,7 @@ class BrowserWindow:
         web.connect("load-failed", self.load_failed)
         web.connect("load-failed-with-tls-errors", self.tls_failed)
         web.connect("permission-request", self.permission)
+        web.connect("run-file-chooser", self.choose_upload)
         hit = Gtk.EventBox(visible_window=False)
         hit.add(tab)
         hit.show()
@@ -552,11 +566,46 @@ class BrowserWindow:
         download.connect("failed", self.download_failed)
         download.connect("finished", self.download_finished)
 
+    def choose_upload(self, web, request):
+        # Only pass files explicitly approved in this tab's modal chooser.
+        picker = Gtk.FileChooserDialog(title=tr("Выбрать файлы для сайта", "Select files for this site"),
+                                       transient_for=self.window, modal=True, destroy_with_parent=True,
+                                       action=Gtk.FileChooserAction.OPEN)
+        picker.add_buttons(tr("Отмена", "Cancel"), Gtk.ResponseType.CANCEL,
+                           tr("Выбрать", "Select"), Gtk.ResponseType.ACCEPT)
+        picker.set_local_only(True)
+        picker.set_select_multiple(request.get_select_multiple())
+        accepted = request.get_mime_types_filter()
+        if accepted:
+            accepted.set_name(tr("Подходящие файлы", "Matching files"))
+            picker.add_filter(accepted)
+            all_files = Gtk.FileFilter()
+            all_files.set_name(tr("Все файлы", "All files"))
+            all_files.add_pattern("*")
+            picker.add_filter(all_files)
+        try:
+            folder = download_folder()
+            if folder.is_dir():
+                picker.set_current_folder(str(folder))
+        except OSError:
+            pass
+        uri = web.get_uri()
+        handler = web.connect("load-changed", lambda *_: picker.response(Gtk.ResponseType.CANCEL))
+        try:
+            response = picker.run()
+            paths = picker.get_filenames() if response == Gtk.ResponseType.ACCEPT and uri == web.get_uri() else []
+        finally:
+            if web.handler_is_connected(handler):
+                web.disconnect(handler)
+            picker.destroy()
+        if paths:
+            request.select_files(paths)
+        else:
+            request.cancel()
+        return True
+
     def save_download(self, download, suggested):
-        name = Path(suggested or "download").name
-        if name in ("", ".", ".."):
-            name = "download"
-        name = name[:150]
+        name = download_name(suggested)
         try:
             folder = download_folder()
             folder.mkdir(parents=True, exist_ok=True)
