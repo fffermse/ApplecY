@@ -7,7 +7,8 @@ import unittest
 
 LIB=Path(__file__).resolve().parents[1]/'iso/includes.chroot/usr/local/lib/applecy'
 sys.path.insert(0,str(LIB))
-from averon_story import DAYS,SHIFT,GOALS,Hall,Shift
+from averon_story import DAYS,Hall,Shift
+from averon_islands import Coast, TRIPS, PORTS, WALK
 from averon_tasks import Monitor,process,terminate
 
 
@@ -26,14 +27,8 @@ def walk(start,goal,neighbors):
 
 
 def play(r):
-    if r.kind=='route':
-        def moves(pos):
-            for nxt in (pos+1,pos-1,pos-6,pos+6):
-                if 0<=nxt<24 and nxt not in r.blocks and abs(pos%6-nxt%6)<=1:
-                    yield nxt
-        r.hit(walk(r.pos,r.target,moves)[0])
-    elif r.kind=='fish':
-        if abs(r.pointer()-r.zone)<.12:
+    if r.kind=='fish':
+        if abs(r.pointer()-r.zone)<.09:
             r.hit()
     elif r.kind=='pairs':
         if not r.face:
@@ -50,15 +45,73 @@ def play(r):
 
 class BayTests(unittest.TestCase):
     def test_calendar(self):
-        self.assertGreater(len(DAYS)*3*SHIFT,1800)
+        self.assertEqual(len(DAYS)*3,len(TRIPS))
         for day,chapter in enumerate(DAYS):
             self.assertEqual(len(chapter),10)
             for kind,_,_ in chapter[2:5]:
+                if kind=='route':
+                    continue
                 r=Shift(kind,day,day)
-                while r.time<SHIFT:
+                while r.time<90 and r.score<r.goal:
                     r.step(.1)
                     play(r)
-                self.assertGreaterEqual(r.score,GOALS[kind],(day,kind))
+                self.assertGreaterEqual(r.score,r.goal,(day,kind))
+
+    def test_walk_every_trip(self):
+        for slot in range(36):
+            for choice in [0,1]:
+                w=Coast(slot,[choice]*(slot//3),[],False)
+                self.assertIn(w.pos,WALK)
+                for target in [w.scrap]+[PORTS[i] for i,_ in w.trip]:
+                    if target!=w.scrap:
+                        for _ in range(10):
+                            if not w.pieces:break
+                            w.click(w.pieces[0])
+                            for _ in range(300):
+                                w.step(.1)
+                                if not w.path and w.pos==w.dest:break
+                        self.assertFalse(w.pieces,slot)
+                    w.click(target)
+                    for _ in range(300):
+                        event=w.step(.1)
+                        self.assertNotIn(w.pos,w.closed)
+                        if event in ('scrap','ready','stamp'):
+                            break
+                    self.assertEqual(w.pos,target)
+                self.assertEqual(event,'ready')
+
+    def test_controls_and_wrong_order(self):
+        w=Coast(2,[],[],False)
+        w.press('Right')
+        w.keys.clear()
+        w.step(.1)
+        w.step(.1)
+        self.assertEqual(w.pos,(24,8))
+        w.stage=1
+        w.start_puzzle()
+        w.pos=w.pieces[1]
+        self.assertEqual(w.collect(),'lost')
+        self.assertEqual(len(w.pieces),3)
+        w.pos=w.pieces[0]
+        self.assertEqual(w.collect(),'piece')
+
+    def test_veil_and_soft_mode(self):
+        for soft in (True,False):
+            w=Coast(30,[0]*10,[],soft)
+            w.click(w.target)
+            for _ in range(160):
+                w.step(.1)
+            self.assertEqual(w.veil,not soft)
+            if soft:
+                self.assertIsNone(w.guard())
+                self.assertEqual(w.cut,0)
+            else:
+                self.assertIsNone(w.route(PORTS[0]))
+                w.pos=w.pieces[0]
+                w.collect()
+                w.pos=w.guard()
+                self.assertEqual(w.collect(),'lost')
+                self.assertEqual(len(w.pieces),3)
 
     def test_hall(self):
         for choice in [0,1]:

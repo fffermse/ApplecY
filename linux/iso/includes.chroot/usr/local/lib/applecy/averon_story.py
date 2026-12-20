@@ -1,8 +1,7 @@
-"""One summer in twelve postcards. Each shift is an active score attack."""
+"""One summer in twelve postcards. Errands on foot alternate with close-up activities."""
 from random import Random
 from math import sin
 
-SHIFT = 52
 NAMES = ("Федя", "Ириска", "Яков", "Мира")
 # Location is determined by the activity. A postcard has a front and two possible backs.
 DAYS = [
@@ -81,14 +80,14 @@ DAYS = [
 ]
 
 RULES = {
-    "route": (0, "Почтовый рейс", "Веди Пузырька к письму стрелками или нажимай соседнюю клетку. Обходи ящики."),
-    "cone": (1, "Летнее меню", "Повтори заказ слева направо. Нажимай на вкусы или клавиши 1–4. Ошибка сбросит рожок."),
-    "fish": (0, "С мостков", "Жми пробел или щёлкни, когда поплавок внутри зелёной полосы. За точность — звезда."),
+    "route": (0, "Почтовый рейс", "Иди по мосткам. У адресата нажми пробел или щёлкни по нему."),
+    "cone": (1, "Летнее меню", "Собери рожок по заказу слева направо. Нажимай на вкусы или клавиши 1–4. Ошибка сбросит рожок."),
+    "fish": (0, "С мостков", "Жми пробел или щёлкни, когда поплавок над золотой рыбкой. Промах сбивает серию."),
     "echo": (2, "Позывные", "Запомни вспышки и повтори их после сигнала. Нажимай клавиши 1–4 или цветные кнопки."),
     "signal": (2, "Радиоволна", "Держи стрелку в светлом секторе мышью или клавишами ← и →. Сектор движется."),
     "pairs": (3, "Альбом", "Открывай по две карточки и ищи одинаковые картинки. Клик или стрелки и пробел."),
 }
-GOALS = dict(route=4, cone=5, fish=4, echo=2, signal=5, pairs=4)
+GOALS = dict(cone=6, fish=7, echo=4, signal=7, pairs=6)
 
 
 class Shift:
@@ -96,9 +95,10 @@ class Shift:
         self.kind, self.day = kind, day
         self.rng = Random(seed)
         self.time = self.score = self.chain = self.cool = self.charge = 0
-        self.pos, self.needle = 0, .5
+        self.needle = .5
+        self.errors = 0
+        self.goal = GOALS[kind] + (day//4 if kind!="pairs" else 0)
         self.face, self.found = [], set()
-        self.blocks = set()
         self.note = -1
         self.shuffle()
 
@@ -108,22 +108,10 @@ class Shift:
             self.cards = list(range(6))*2
             r.shuffle(self.cards)
             self.found.clear()
-        if self.kind == 'route':
-            self.target = r.choice([i for i in range(24) if self.distance(i) >= 4])
-            # Reserve one guaranteed path before scattering obstacles.
-            a,b = self.pos, self.target
-            path = {a}
-            while a != b:
-                a += (1 if b%6 > a%6 else -1) if b%6 != a%6 else (6 if b>a else -6)
-                path.add(a)
-            self.blocks = set(r.sample(sorted(set(range(24))-path), 3+self.day//3))
-        self.recipe = [r.randrange(4) for _ in range(3+self.day//4)]
+        self.recipe = [r.randrange(4) for _ in range(min(6,3+self.day//5+self.score//3))]
         self.entered = 0
         self.start = self.time+.45
         self.zone = r.uniform(.22,.78)
-
-    def distance(self,i):
-        return abs(i%6-self.pos%6)+abs(i//6-self.pos//6)
 
     def pointer(self):
         return .5+.46*sin(self.time*(1.9+self.day*.09))
@@ -154,7 +142,11 @@ class Shift:
                 self.shuffle()
         if self.kind=='signal':
             self.needle = min(1,max(0,self.needle+direction*dt*.55))
-            self.charge = max(0,self.charge+dt*(1 if abs(self.band()-self.needle)<.1 else -.25))
+            locked = abs(self.band()-self.needle)<.1
+            if self.charge > .5 and not locked and self.chain:
+                self.errors += 1
+                self.chain = 0
+            self.charge = max(0,self.charge+dt*(.58 if locked else -.25))
             if self.charge>=1:
                 self.win()
                 self.charge -= 1
@@ -162,17 +154,13 @@ class Shift:
     def hit(self,i=0):
         if self.cool or self.playing():
             return
-        if self.kind=='route' and 0<=i<24 and i not in self.blocks and self.distance(i)==1:
-            self.pos = i
-            if i==self.target:
-                self.win()
-                self.shuffle()
-        elif self.kind=='fish':
-            if abs(self.pointer()-self.zone)<.13:
+        if self.kind=='fish':
+            if abs(self.pointer()-self.zone)<.10:
                 self.win()
                 self.cool = .68
                 self.shuffle()
             else:
+                self.errors += 1
                 self.chain = 0
                 self.cool = .52
         elif self.kind=='pairs' and 0<=i<12 and i not in self.found and i not in self.face:
@@ -183,6 +171,7 @@ class Shift:
                     self.found.update(self.face)
                     self.win()
                 else:
+                    self.errors += 1
                     self.chain = 0
                     self.cool = .72
         elif self.kind in ('cone','echo') and 0<=i<4:
@@ -192,6 +181,7 @@ class Shift:
                     self.win()
                     self.shuffle()
             else:
+                self.errors += 1
                 self.entered = self.chain = 0
                 self.start = self.time+.5
                 self.cool = .4
@@ -230,3 +220,43 @@ class Hall:
                 self.steps+=1
                 self.beacons.discard((x,y))
         return not self.beacons and (self.x,self.y)==self.end
+
+
+RESULTS = (
+    'Мира понюхала билет. «У тебя в сумке всё пахнет марками. Я тоже хочу быть почтальоном».',
+    'Ириска приклеила к окошку первую монетку. На счастье.',
+    'В динамике хрустнул песок. «Первый день лета объявляю открытым!»',
+    'В последней бутылке нашёлся крошечный корабль. Что-то никак не хотелось его открывать.',
+    'Яков снял наушники. Из пустой студии ему всё ещё кто-то свистел.',
+    'Остался билет без номера. Федя сунул его под фуражку.',
+    'Федя снял дуршлаг. Под ним оказалась ещё одна жёлтая шляпа.',
+    'На маяке холодно даже в июле. Здесь ничего не тает.',
+    'В уголке одного фантика кто-то нацарапал твоё имя.',
+    'Рыбка с одним усом попалась трижды. Запишем её один раз.',
+    'На том берегу Мира машет тебе обеими руками. Кто тогда держит микрофон?',
+    'Капитан прочёл открытку дважды и попросил карандаш.',
+    'Тени на простыне уже шевелятся, хотя лампу ещё не включили.',
+    'У чудовища вышли совсем маленькие шаги. Как у кого-то в домашних тапках.',
+    'На последнем ряду остался целый рожок. Ни капли на сиденье.',
+    'Вместо «спасибо» маяк два раза моргнул.',
+    'Красное стекло оказалось донышком бутылки. Если посмотреть сквозь него, сейчас закат.',
+    'В первый раз за лето свет маяка дошёл до самого берега.',
+    'Судья перевернул секундомер. Все стрелки в нём показывают на тебя.',
+    'Ириска выписывает чек. Сдача — одна вишенка.',
+    'Обратная сторона каждой медали совершенно гладкая. Хватит места для имени.',
+    'В аппаратной загорелась лампа. Звонит слушатель из квартиры над студией.',
+    'На билетах разный почерк. Номер телефона один и тот же.',
+    'Яков не успел убрать руку с кнопки. В эфир ушло ещё несколько секунд.',
+    'Ириска перевернула табличку «Закрыто». Мы ещё ни разу не видели её с этой стороны.',
+    'На месте адреса проступило одно слово. «Домой».',
+    'Снимок сохнет на верёвке. Ветер качает всех, кроме Миры.',
+    'Кусок плёнки тянется из воды прямо в щель между досками.',
+    'Сорок первая проба начинается с того же вдоха, что и первая.',
+    'Яков снял наушники и предложил тебе свои. Внутри они ещё тёплые.',
+    'На каждом снимке за спиной Миры становится на один стул меньше.',
+    'Конверт уже открывали. Под маркой прилип волосок с твоего шарфа.',
+    'Это был лимон. Она не помнила ни вкус, ни цвет. Только то, как щипало губы.',
+    'Из кухни зовут ужинать. На столе одна тарелка и магнитофон.',
+    'Место у окна. Билет сюда продан, обратно — нет.',
+    'Стук оборвался. Впервые за всё лето Мира заговорила без подсказки.',
+)

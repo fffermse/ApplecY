@@ -35,16 +35,29 @@ class Journey(unittest.TestCase):
                     if g.mode=='intro':
                         render()
                         g.next()
-                    render()
-                    g.next()
-                    render()
-                    self.assertEqual(g.mode,'game')
-                    for _ in range(550):
-                        g.idle=0
-                        play(g.round)
-                        step()
-                        if g.mode!='game':
+                    self.assertEqual(g.mode,'coast')
+                    w=g.coast
+                    for _ in range(18):
+                        render()
+                        w.click(w.pieces[0] if w.pieces else w.target)
+                        for _ in range(300):
+                            step()
+                            if g.mode!='coast' or (not w.path and not w.use_on_arrival):
+                                break
+                        if g.mode=='brief':
+                            render()
+                            g.next()
+                        if g.mode!='coast':
                             break
+                    if g.task[0]!='route':
+                        self.assertEqual(g.mode,'game')
+                        render()
+                        for _ in range(900):
+                            g.idle=0
+                            play(g.round)
+                            step()
+                            if g.mode!='game':
+                                break
                     if g.mode=='interlude':
                         g.elapsed=2
                         render()

@@ -1,6 +1,6 @@
 """Bubble Surf story mode. All effects stay inside this drawing area."""
 from pathlib import Path
-from math import sin, pi
+from math import sin
 from time import monotonic
 from functools import lru_cache
 import cairo
@@ -10,14 +10,15 @@ from applecy_ui import Gtk, icon_pixels, animations_enabled
 from gi.repository import Gdk, GdkPixbuf, GLib, Gst
 from applecy_state import load, save
 from averon_coast import shore, corridor
-from averon_story import Hall, DAYS, NAMES, RULES, GOALS, SHIFT, Shift
+from averon_story import Hall, DAYS, NAMES, RULES, Shift, RESULTS
+from averon_islands import Coast, DIRS, PLACES, PORTS, SCRAPS, district
+from averon_village import draw_world
 
 ROOT = Path('/usr/share/applecy/bay')
 SAVE = 'bay-postcards.json'
 INK, CREAM, MINT, HONEY = '122348','fff4ce','81f1dc','ffcb58'
 FLAVORS = ('ff7790','6ddbbb','f9c447','a489ff')
 LABELS = ('Ягода','Мята','Манго','Слива')
-SYMBOLS = ('★','♥','◆','☀','☂','♫')
 Gst.init(None)
 
 
@@ -197,6 +198,8 @@ class Bay:
         self.album=[]
         self.stars=[]
         data=load(SAVE,{})
+        marks=data.get('scraps',[])
+        self.scraps={i for i in marks if type(i)==int and 0<=i<12} if isinstance(marks,list) else set()
         slot=data.get('slot',0)
         choices=data.get('album',[])
         scores=data.get('stars',[])
@@ -222,7 +225,7 @@ class Bay:
 
     def store(self):
         self.failed=not save(SAVE,dict(slot=self.slot,album=self.album,stars=self.stars,
-                                       finished=self.finished,soft=self.soft,muted=self.audio.muted))
+                                       scraps=sorted(self.scraps),finished=self.finished,soft=self.soft,muted=self.audio.muted))
 
     def mix(self):
         a=self.audio
@@ -237,7 +240,7 @@ class Bay:
             return
         music=ROOT.parent/'music'
         track=ROOT/'bossa.ogg'
-        if self.mode not in ('home','confirm','credits','album'):
+        if self.mode not in ('home','confirm','credits','album','tape'):
             if self.mode=='end':
                 track=music/'floating-cities.ogg'
             elif self.task[0]=='echo' and self.mode=='game':
@@ -248,17 +251,20 @@ class Bay:
                 track=music/'dreams-become-real.ogg'
             elif self.day in (3,6):
                 track=music/'dream-culture.ogg'
-            elif self.task[0] in ('route','pairs') and self.mode=='game':
+            elif (self.task[0],self.mode) in (('pairs','game'),('route','coast')):
                 track=ROOT/'waves.ogg'
         a.change('music',track,.19)
         a.change('sea',ROOT/'shore.ogg',.13 if track else .26)
 
-    def enter(self,mode):
+    def enter(self,mode,returning=False):
         self.dialog_time=0
         self.event=None
         self.blip=None
         self.revealed=False
         self.audio.change('chatter')
+        self.audio.change('air')
+        if mode=='coast' and not returning:
+            self.coast=Coast(self.slot,self.album,self.scraps,self.soft)
         self.mode=mode
         self.controls=[]
         self.elapsed=self.idle=self.direction=self.cursor=0
@@ -273,7 +279,7 @@ class Bay:
             self.hall=Hall(self.album)
             self.enter('hall')
         else:
-            self.enter('intro' if self.slot%3==0 else 'brief')
+            self.enter('intro' if self.slot%3==0 else 'coast')
 
     def next(self):
         if self.mode=='home':
@@ -282,12 +288,17 @@ class Bay:
             self.revealed=True
             self.audio.change('chatter')
         elif self.mode=='intro':
-            self.enter('brief')
+            self.enter('coast')
+        elif self.mode=='coast':
+            if not self.coast.cut:
+                self.arrive(self.coast.use())
         elif self.mode=='brief':
-            self.round=Shift(self.task[0],self.day)
-            if self.round.kind=='route' and len(self.album)>3 and self.album[3]==0:
-                self.round.blocks.discard(min(self.round.blocks))
-            self.enter('game')
+            if self.task[0]=='route':
+                self.coast.stop()
+                self.enter('coast',returning=True)
+            else:
+                self.round=Shift(self.task[0],self.day)
+                self.enter('game')
         elif self.mode=='result':
             if self.slot%3==2:
                 self.enter('choice')
@@ -295,6 +306,8 @@ class Bay:
                 self.commit()
         elif self.mode=='reply':
             self.commit()
+        elif self.mode=='tape':
+            self.enter('album')
         elif self.mode in ('end','credits','confirm'):
             self.enter('home')
 
@@ -313,6 +326,7 @@ class Bay:
     def reset(self):
         self.pause_count=0
         self.photo=None
+        self.scraps.clear()
         self.album,self.stars,self.slot,self.finished=[],[],0,False
         self.store()
         self.resume()
@@ -330,7 +344,9 @@ class Bay:
 
     def pause(self):
         self.paused=not self.paused
-        if self.paused and self.mode=='game':
+        if self.mode=='coast':
+            self.coast.stop()
+        if self.paused and self.mode in ('coast','game'):
             self.pause_count+=1
         self.direction=self.idle=0
         self.audio.paused=self.paused
@@ -352,7 +368,7 @@ class Bay:
 
     def blur(self,*_):
         self.direction=0
-        if not self.paused and self.mode in ('game','hall','interlude','fault'):
+        if not self.paused and self.mode in ('coast','game','hall','interlude','fault'):
             self.pause()
         return False
 
@@ -374,6 +390,22 @@ class Bay:
             if self.elapsed>=4.8:
                 self.audio.clear()
                 self.enter('result')
+        elif self.mode=='coast':
+            w=self.coast
+            was=w.cut
+            veiled=w.veil
+            event=w.step(dt)
+            if veiled!=w.veil:
+                if w.veil:
+                    self.audio.clear()
+                    self.audio.change('air',ROOT/'wind.ogg',.22)
+                else:
+                    self.audio.change('air')
+                    self.mix()
+            if was and not w.cut:
+                self.audio.change('effect')
+                self.mix()
+            self.arrive(event)
         elif self.mode=='game':
             self.idle+=dt
             if self.idle>=15:
@@ -385,8 +417,8 @@ class Bay:
             if note!=r.note and note>=0:
                 self.tone(note)
             r.note=note
-            if r.time>=SHIFT and r.score>=GOALS[r.kind]:
-                self.rating=min(3,r.score//GOALS[r.kind])
+            if r.score>=r.goal:
+                self.rating=3 if r.errors<=1 else 2 if r.errors<=5 else 1
                 self.aftermath()
         elif self.mode=='fault' and self.elapsed>=20:
             self.enter('restart')
@@ -430,15 +462,27 @@ class Bay:
             if left<=x<=left+w and top<=y<=top+h:
                 action()
                 return
+        if not self.paused and self.mode=='coast' and not self.coast.cut and 0<=x<960 and 0<=y<540:
+            _,_,left,top=self.coast.camera()
+            self.coast.click((int((left+x/3)//16),int((top+y/3)//16)))
         if not self.paused and self.mode=='game' and self.round.kind=='fish':
             self.hit(0)
 
+    @staticmethod
+    def key_name(e):
+        k=Gdk.keyval_name(e.keyval) or ''
+        return dict(w='Up',a='Left',s='Down',d='Right',cyrillic_tse='Up',
+                    cyrillic_ef='Left',cyrillic_yeru='Down',cyrillic_ve='Right').get(k.lower(),k)
+
     def release(self,_,e):
-        if Gdk.keyval_name(e.keyval) in ('Left','Right'):
+        k=self.key_name(e)
+        if self.mode=='coast' and k in self.coast.keys:
+            self.coast.keys.remove(k)
+        if k in ('Left','Right'):
             self.direction=0
 
     def key(self,_,e):
-        k=Gdk.keyval_name(e.keyval)
+        k=self.key_name(e)
         if k=='F11':
             if self.window.get_window().get_state() & Gdk.WindowState.FULLSCREEN:
                 self.window.unfullscreen()
@@ -456,6 +500,8 @@ class Bay:
         elif self.paused:
             if k in ('Return','space'):
                 self.pause()
+        elif self.mode=='coast' and k in DIRS:
+            self.coast.press(k)
         elif self.mode=='hall' and k in ('Left','Up','Right','Down'):
             self.walk(('Left','Up','Right','Down').index(k))
         elif self.mode=='choice' and k in ('1','2'):
@@ -468,11 +514,9 @@ class Bay:
             if k in ('Return','space') and r.kind in ('fish','pairs'):
                 self.hit(self.cursor)
             if k in ('Left','Right','Up','Down'):
-                stride=6 if r.kind=='route' else 4
+                stride=4
                 delta=dict(Left=-1,Right=1,Up=-stride,Down=stride)[k]
-                if r.kind=='route':
-                    self.hit(r.pos+delta)
-                elif r.kind=='pairs':
+                if r.kind=='pairs':
                     self.cursor=(self.cursor+delta)%12
                 elif r.kind=='signal' and abs(delta)==1:
                     self.direction=delta
@@ -501,8 +545,9 @@ class Bay:
         elif mode in ('choice','reply','fault','restart'):
             room=3
         altered=self.day>=10 and mode in ('game','brief','reply','choice','result') and not self.soft
-        pixel(c,shore(room,altered,int(t*2)%4),0,0,960,540)
-        if room in (0,3):
+        if mode not in ('coast','fault','hall','restart'):
+            pixel(c,shore(room,altered,int(t*2)%4),0,0,960,540)
+        if mode not in ('coast','hall') and room in (0,3):
             for i in range(30):
                 rect(c,210+(i*53+t*8)%337,300+(i*17)%90,9+i%9,2,'fffac3',.24+.19*sin(i+t*2))
         if mode=='home':
@@ -555,8 +600,15 @@ class Bay:
                 lines(c,ending+' '+echo,340,185,475,18)
                 text(c,f'Сохранено воспоминаний   {kept}/11    •    ★ {sum(self.stars)}/108',480,364,18,MINT,True)
                 self.btn(356,388,248,48,'Конец',self.menu)
+        elif mode=='coast':
+            self.village(c,t)
         elif mode=='interlude':
             self.interlude(c)
+        elif mode=='tape':
+            panel(c,95,141,770,265)
+            text(c,f'Катушка {self.reading+1:02}   •   Расшифровка',480,188,23,HONEY,True)
+            lines(c,SCRAPS[self.reading],136,246,682,21)
+            self.btn(371,326,218,49,'К альбому',lambda:self.enter('album'))
         elif mode=='album':
             self.pages(c)
         elif mode=='hall':
@@ -594,8 +646,7 @@ class Bay:
                     message=brief+'  '+RULES[kind][2]
                 elif mode=='result':
                     header=RULES[kind][1]+'    '+'★'*self.rating
-                    message=f'За смену набрано {self.round.score}.  '+(
-                        'Открытку положили в альбом.' if self.slot%3==2 else 'Дальше — '+RULES[day[3+self.slot%3][0]][1].lower()+'.')
+                    message=RESULTS[self.slot]
                 elif mode=='choice':
                     header='Оборот открытки'
                     message=day[5]
@@ -630,7 +681,8 @@ class Bay:
         if self.failed:
             text(c,'Не удалось сохранить игру',480,535,15,HONEY,True)
         if not self.paused:
-            self.btn(738,17,120,44,'Тихо' if self.audio.muted else 'Звук  ♫',self.mute)
+            if mode not in ('interlude','fault','restart','coast','hall'):
+                self.btn(738,17,120,44,'Тихо' if self.audio.muted else 'Звук  ♫',self.mute)
         else:
             self.controls=[]
             rect(c,0,0,960,540,'050b24',.72)
@@ -646,77 +698,206 @@ class Bay:
         text(self.c,caption,x+w/2,y+h/2+6,18,INK,True,w-18)
         self.controls.append((x,y,w,h,fn))
 
+    def arrive(self,event):
+        w=self.coast
+        if event=='piece':
+            self.tone(len(w.picked))
+        elif event=='lost':
+            self.tone(0)
+        elif event=='echo':
+            if w.cut:
+                self.audio.clear()
+            self.audio.change('effect',ROOT/('snow.ogg' if w.cut else 'wind.ogg'),.14,False)
+        elif event=='scrap':
+            self.scraps.add(self.day)
+            self.store()
+            self.tone(2)
+        elif event=='stamp':
+            self.tone(1)
+            if self.task[0]=='route' and w.stage==1:
+                self.enter('brief')
+        elif event=='ready':
+            self.tone(3)
+            if self.task[0]=='route':
+                self.rating=3 if w.misses==0 else 2 if w.misses<3 else 1
+                self.aftermath()
+            else:
+                self.enter('brief')
+
+    def village(self,c,t):
+        w=self.coast
+        if w.cut:
+            self.tape(c,{19:0,22:1,25:0,29:2,32:1,34:3,35:0}[self.slot],1.35-w.cut)
+            return
+        def peer(i):
+            person=self.task[1] if w.target==PORTS[i] and self.task[0]!='route' else (0,1,2,3,3,2)[i]
+            return portrait(person,w.broken and w.fade>0)
+        pixel(c,draw_world(w,t,peer),0,0,960,540)
+        if w.veil:
+            cue=f'Не дай ему забрать плёнку.    {len(w.picked)} / 3'
+            text(c,w.message if w.message_time else cue,480,516,19,CREAM,True)
+            return
+        destination,objective=w.trip[w.stage]
+        collecting=w.pieces and district(w.pos)==destination
+        if collecting:
+            objective=f'{w.hint}  {len(w.picked)}/3'
+        panel(c,16,15,356,47)
+        text(c,f'{self.day+1:02}   {objective}',34,45,18,CREAM,False,323)
+        self.btn(888,15,54,46,'II',self.pause)
+        # A tiny chart is also a mouse navigation aid. Interrupted spans follow the tide.
+        panel(c,744,15,130,86)
+        for i,(a,z) in enumerate(PORTS):
+            x,y=766+i%3*43,39+i//3*38
+            if i<3 and (a,13) not in w.closed:
+                rect(c,x-2,y,4,38,'7d97ac')
+            if i%3!=2:
+                rect(c,x,y-2,43,4,'7d97ac')
+        for i,(a,z) in enumerate(PORTS):
+            x,y=766+i%3*43,39+i//3*38
+            panel(c,x-8,y-7,17,15,HONEY if i==destination else '587391',HONEY if i==destination else '7d97ac')
+            if i==destination:
+                text(c,'!',x,y+5,15,INK,True)
+            self.controls.append((x-17,y-15,34,30,lambda i=i:w.click(PORTS[i])))
+        x,y,_,_=w.camera()
+        u,v=766+(x-120)*43/256,39+(y-136)*38/208
+        rect(c,u-5,v-5,10,10,INK)
+        rect(c,u-3,v-3,6,6,MINT)
+        if w.message_time:
+            panel(c,55,449,850,73)
+            lines(c,w.message,78,479,802,17)
+        elif w.near(w.scrap) or (not w.pieces and w.near(w.target)):
+            label='Прочесть расшифровку' if w.near(w.scrap) else objective
+            self.btn(251,462,458,53,'Пробел    '+label,self.next,HONEY)
+        else:
+            hint='Стрелки / WASD   •   Нажми на место на карте' if not self.slot else PLACES[district(w.pos)]
+            if collecting:
+                hint='Обойди сторожа и собери катушки' if w.guard() else 'Пройди по предметам или нажми на них'
+            rect(c,0,493,960,47,INK,.89)
+            text(c,hint,23,523,17,CREAM,False,485)
+            text(c,f'{PLACES[destination]}    {w.stage+1}/{len(w.trip)}',731,523,18,HONEY,True,405)
+
+    def tape(self,c,i,t):
+        # Horizontal tape tracking varies independently of the picture. No flash frames.
+        im=asset('tape.png')
+        u,v=im.get_width()//2,im.get_height()//2
+        a,b=i%2*u+4,i//2*v+4
+        rect(c,0,0,960,540,'06040a')
+        phase=int(t*13) if self.fast else 0
+        slip=int(t*109+83*i)%604-42 if self.fast else -70
+        for y,h,dx in ((0,slip,0),(slip,9,13),(slip+9,4,-6),(slip+13,527-slip,0)):
+            if h<=0:
+                continue
+            stamp(c,im,dx,y,960,h,(a,b+y*(v-8)/540,u-8,h*(v-8)/540))
+        for j in range(0,540,4):
+            rect(c,0,j,960,1,'0e0010',.26)
+        for j in range(52):
+            rect(c,(j*237+phase*91)%960,(j*41+phase*81)%540,3+j%19,1,CREAM,.16)
+        rect(c,0,slip,960,3,CREAM,.12)
+
     def board(self,c):
         r=self.round
         kind=r.kind
-        goal=GOALS[kind]
+        t=r.time if self.fast else 0
         panel(c,529,17,193,44)
-        text(c,f'★ {r.score}/{goal}   {max(0,int(SHIFT-r.time+.99)):02} с',625,46,18,HONEY,True,174)
-        panel(c,48,446,864,76)
-        if r.time>=SHIFT:
-            caption=f'Ещё {goal-r.score} до конца смены. '+RULES[kind][2]
-        else:
-            caption=RULES[kind][2]
-        lines(c,caption,73,477,815,16)
-        rect(c,57,434,846,5,INK)
-        rect(c,57,434,846*min(1,r.time/SHIFT),5,MINT)
-        if kind in ('route','pairs'):
-            route=kind=='route'
-            cols=6 if route else 4
-            w,h=(96,83) if route else (127,110)
-            for i in range(cols*(4 if route else 3)):
-                x,y=480-cols*w/2+i%cols*w,89+i//cols*h
-                edge=HONEY if not route and i==self.cursor else CREAM
-                panel(c,x,y,w-9,h-9,'246493' if route else '4a448a',edge)
-                if route:
-                    if i==r.pos:
-                        bubble(c,x+10,y+3,68)
-                    elif i==r.target:
-                        text(c,'✉',x+43,y+51,43,HONEY,True)
-                    elif i in r.blocks:
-                        rect(c,x+14,y+10,58,54,'a35339')
-                        text(c,'×',x+43,y+54,52,'f9b062',True)
+        text(c,f'★   {r.score} / {r.goal}',625,46,19,HONEY,True)
+        rect(c,0,471,960,69,INK,.94)
+        text(c,RULES[kind][2],480,513,18,CREAM,True,889)
+        if kind=='pairs':
+            # Printed contact sheet. No font-dependent suit glyphs on the cards.
+            for i in range(12):
+                x,y=196+i%4*144,81+i//4*127
+                flipped=i in r.face or i in r.found
+                border=HONEY if i==self.cursor else MINT if i in r.found else CREAM
+                panel(c,x,y,130,114,'e8c89c' if flipped else '4a448a',border)
+                if flipped:
+                    ident=r.cards[i]
+                    if ident<4:
+                        friend(c,ident,x+22,y+7,85,self.day>=10 and not self.soft and ident==3)
                     else:
-                        rect(c,x+22,y+34,43,5,'53a9b0')
-                elif i in r.face or i in r.found:
-                    text(c,SYMBOLS[r.cards[i]],x+58,y+67,49,MINT if i in r.found else HONEY,True)
+                        pixel(c,shore(ident-4,False,0),x+11,y+12,108,76)
+                    rect(c,x+39,y+99,52,4,'925768')
                 else:
-                    text(c,'?',x+58,y+66,38,'bcaff4',True)
-                self.controls.append((x,y,w-9,h-9,lambda i=i:self.hit(i)))
-            friend(c, self.task[1],5,287,145)
+                    for j in range(4):
+                        rect(c,x+11,y+15+j*25,108,3,'7166ac')
+                    for j,col in enumerate((INK,CREAM,'db5460',CREAM,INK)):
+                        c.arc(x+65,y+57,37-6*j,0,6.284)
+                        paint(c,col)
+                        c.fill()
+                self.controls.append((x,y,130,114,lambda i=i:self.hit(i)))
             return
         if kind in ('echo','cone'):
-            friend(c,self.task[1],32,102,220)
-            panel(c,260,116,663,157)
-            caption='Слушай…' if r.playing() else 'Твоя очередь' if kind=='echo' else 'Заказ   •   снизу вверх'
-            text(c,caption,590,158,24,HONEY,True)
+            ice=kind=='cone'
+            friend(c,self.task[1],32,115,209)
+            panel(c,251,96,460,189,'593247' if ice else '132737')
+            caption='Заказ   •   снизу вверх' if ice else 'Слушай…' if r.playing() else 'Твоя очередь'
+            text(c,caption,480,143,23,HONEY,True)
             for i,num in enumerate(r.recipe):
-                known=kind=='cone' or i<r.entered
-                x=590+(i-(len(r.recipe)-1)/2)*93
-                panel(c,x-36,183,72,61,FLAVORS[num] if known else '334469',MINT if i<r.entered else CREAM)
-                text(c,'✓' if i<r.entered else str(num+1) if known else '?',x,224,28,INK if known else CREAM,True)
+                known=ice or i<r.entered
+                x=480+(i-(len(r.recipe)-1)/2)*67
+                panel(c,x-27,175,54,60,FLAVORS[num] if known else '334469',MINT if i<r.entered else CREAM)
+                text(c,'✓' if i<r.entered else str(num+1) if known else '·',x,216,25,INK if known else CREAM,True)
+            if ice:
+                for j in range(21):
+                    rect(c,803-j*2,298-j*4,4+j*4,5,'cf773b' if j%3 else HONEY)
+                for i,num in enumerate(r.recipe[:r.entered]):
+                    for rad,tint in ((39,INK),(35,FLAVORS[num])):
+                        paint(c,tint)
+                        c.arc(805,205-i*23,rad,0,6.284)
+                        c.fill()
+                    rect(c,787,185-i*23,15,6,CREAM)
+            else:
+                for i in range(8):
+                    h=12+int((1+sin(i+t*13))*(47 if r.playing() else 8))
+                    rect(c,755+i*19,263-h,13,h,MINT if i<6 else HONEY)
             for i,col in enumerate(FLAVORS):
                 active=r.flash()==i
-                self.btn(63+i*215,319-16*active,188,77,str(i+1)+'   '+(LABELS[i] if kind=='cone' else ['До','Ми','Соль','Ля'][i]),lambda i=i:self.hit(i),'ffffff' if active else col)
+                x=63+i*215
+                base=325+int(active)*13
+                panel(c,x,base,188,109-int(active)*13,CREAM if active else col)
+                rect(c,x+7,base+6,173,9,CREAM,.52)
+                text(c,str(i+1),x+94,base+46,27,INK,True)
+                text(c,LABELS[i] if ice else ['До','Ми','Соль','Ля'][i],x+94,base+77,20,INK,True)
+                self.controls.append((x,315,188,135,lambda i=i:self.hit(i)))
             return
-        panel(c,92,138,776,223)
-        fish=kind=='fish'
-        text(c,'Лови момент!' if fish else 'Частота   •   '+str(round(880+190*r.needle)/10)+' МГц',480,189,25,HONEY,True)
-        band=r.zone if fish else r.band()
-        needle=r.pointer() if fish else r.needle
-        size=.13 if fish else .1
-        rect(c,170,242,620,48,'334369')
-        rect(c,170+620*(band-size),242,1240*size,48,'2abb93')
-        for i in range(31):
-            rect(c,170+i*620/30,242,2,12 if i%5 else 23,CREAM,.75)
-        x=170+620*needle
-        rect(c,x-4,222,8,84,HONEY)
-        bubble(c,x-26,204,52)
-        if fish:
-            text(c,'•  •  •' if r.cool else 'ПРОБЕЛ',480,339,20,MINT,True)
-        else:
-            rect(c,170,323,620,10,'455285')
-            rect(c,170,323,620*r.charge,10,MINT)
+        if kind=='fish':
+            rect(c,0,291,960,180,'13508b')
+            for j in range(7):
+                rect(c,0,292+j*24,960,22,'1976a4',.94-j*.12)
+                for k in range(10):
+                    rect(c,(k*131+j*47+t*22)%968-15,294+j*24+k%3*5,18,3,'65d5d5',.65)
+            x=170+620*r.pointer()
+            z=170+620*r.zone
+            rect(c,z-62,302,124,159,MINT,.24)
+            for j in range(21):
+                h=round((100-(10-j)**2)**.5*1.6)
+                rect(c,z+j*3-30,399-h,3,2*h,HONEY)
+                if j<7:
+                    rect(c,z-50+j*3,381+j*2,4,36-4*j,'ef7748')
+            rect(c,z+12,392,6,6,INK)
+            rect(c,x-2,86,4,250,CREAM)
+            rect(c,x-11,277,22,37,INK)
+            rect(c,x-8,280,16,18,'ff5143')
+            rect(c,x-8,298,16,13,CREAM)
+            rect(c,x-2,338,18,4,CREAM)
+            rect(c,x+13,326,4,14,CREAM)
+            if r.cool:
+                panel(c,372,136,216,49)
+                text(c,'Поймал!' if r.chain else 'Мимо…',480,169,21,HONEY,True)
+            return
+        panel(c,94,105,772,319,'492f45','d78553')
+        panel(c,135,145,690,226,'102633','f0bb70')
+        text(c,f'МАНДАРИН     •     {88+19*r.needle:.1f} МГц',480,188,22,HONEY,True)
+        band=r.band()
+        rect(c,170+620*(band-.1),216,124,98,'2abb93',.6)
+        for i in range(124):
+            h=int(5+32*(1-min(1,abs(band-i/124)*6))*sin(i+t*12))
+            rect(c,170+i*5,252-abs(h),3,abs(h)*2,MINT)
+            if i%4==0:
+                rect(c,170+i*5,309,2,12 if i%20 else 23,CREAM)
+        rect(c,166+620*r.needle,205,8,125,'ff7353')
+        rect(c,170,345,620*r.charge,8,MINT)
+        for i in range(r.goal):
+            rect(c,164+i*63,389,45,13,HONEY if i<r.score else INK)
 
     def fault(self,c):
         rect(c,0,0,960,540,'080d20',.95)
@@ -726,27 +907,23 @@ class Bay:
             text(c,'Пузырёк   /   Перезапуск',480,323,24,MINT,True)
             rect(c,320,364,320*min(1,t/3),5,HONEY)
             return
-        # Simulated tape dropout. Never touch the actual mascot, save or OS.
-        im=asset('../mascot/'+('sad-open' if int(t*6)%3 else 'talk-blink')+'.png')
-        for i in range(22):
-            drift=sin(i*11+int(t*9))*min(30,t*2) if self.fast and not self.soft else 0
-            stamp(c,im,304+drift,74+i*16,352,16,(0,i*8,176,8))
-        for i in range(0,540,4):
-            rect(c,0,i,960,1,'120020',.58)
-        if self.fast and not self.soft:
-            text(c,'BUBBLE.EXE   /   '+('NO SIGNAL' if t%2<1 else 'PLAY  ►'),480,65,16,'ff8474',True)
-            for i in range(32):
-                u=(i*41+int(t*11)*73)%340
-                rect(c,u+291,93+(i*91+int(t*9)*33)%302,7+i%31,2,CREAM,.23)
-            rect(c,0,(t*83)%540,960,9,'b23b6b',.34)
-        text(c,'BUBBLE.SAV    /    CRC  00:00:'+str(int(t)).zfill(2),31,42,18,'f68b8a')
+        if not self.soft:
+            # Switch cameras on the voice's breaths. The last choice determines
+            # who is in the studio when playback stops.
+            for end,i in ((4.1,0),(7.7,1),(11.8,2),(15.8,0),(19.45,3 if not self.album[-1] else 2)):
+                if t<end:
+                    self.tape(c,i,t)
+                    break
+            rect(c,0,428,960,112,'050207',.65)
+        else:
+            bubble(c,352,110,256,'sad')
         subtitles=['Ты опять нажал запись. Я помню, как мы смеялись.',
                    'Потом ты стёр мой голос. Потом моё имя.',
                    'Слышишь, как я дышу? У меня нет лёгких. Это она.',
                    'Она всё ещё там, за стенкой. Мира, я слышу тебя.',
                    'Не выключай. Не выключай. Не выключай меня.']
         text(c,subtitles[min(4,int(t/4))],480,474,22,CREAM,True)
-        text(c,'SIDE B     ■     ESC  /  II',480,516,14,'da6b84',True)
+
 
     def toggle(self):
         self.soft=not self.soft
@@ -754,7 +931,7 @@ class Bay:
 
     def pages(self,c):
         panel(c,45,75,870,393)
-        text(c,'Альбом   /   '+str(len(self.album))+' из 12',73,115,23,HONEY)
+        text(c,f'Открытки  {len(self.album)}/12      ♫  Записи  {len(self.scraps)}/12',73,115,23,HONEY)
         for i,day in enumerate(DAYS):
             x=73+(i//6)*327
             y=164+i%6*52
@@ -762,6 +939,8 @@ class Bay:
             text(c,f'{i+1:02}   '+(day[0] if recorded else '• • •'),x,y,16,CREAM,False,310)
             if recorded:
                 text(c,day[6+self.album[i]],x+33,y+19,13,MINT)
+            if i in self.scraps:
+                self.btn(x+264,y-19,47,32,'♫',lambda i=i:self.read_scrap(i))
         panel(c,734,122,147,154,CREAM)
         if self.photo:
             stamp(c,self.photo,742,130,131,131)
@@ -769,6 +948,10 @@ class Bay:
             bubble(c,743,135,128)
         self.btn(713,300,182,45,'Убрать фото' if self.photo else 'Моё фото',self.attach)
         self.btn(713,381,182,45,'В меню',self.menu,HONEY)
+
+    def read_scrap(self,i):
+        self.reading=i
+        self.enter('tape')
 
     def attach(self):
         if self.photo:
@@ -838,43 +1021,19 @@ class Bay:
             rect(c,0,0,960,540,'0c0c19',.77)
             text(c,'II   ПАУЗА' if self.slot==31 else '■   STOP',36,54,23)
             return
-        severe=self.slot>=27
-        room=RULES[self.task[0]][0]
-        if self.slot>=23:
-            pixel(c,shore(room,True,int(t*2)%4),0,0,960,540)
-        rect(c,0,0,960,540,'100617',.48)
-        if self.slot==23 and self.photo:
-            stamp(c,self.photo,290,45,380,380)
-        elif self.slot!=8:
-            size=506 if severe else 350
-            if sound=='rip' and self.fast:
-                size+=int(max(0,1.58-t)*515)
-            x,y=480-size//2,248-size//2
-            friend(c,who,x,y,size,severe)
-            if severe:
-                eyes=(((284,166),(372,136)),((254,169),(399,143)),
-                      ((293,144),(390,124)),((273,285),(405,240)))[who]
-                for a,b in eyes:
-                    ex,ey=x+a*size/625,y+b*size/620
-                    for j in range(3):
-                        rect(c,ex-9+j*6,ey,3,min(94,15+(t-1)*(24-j*6)),'8b0d1e')
-                    for rad,col in [(17,'400917'),(14,'e9d4b8'),(9,'62221c'),(6,'120916')]:
-                        paint(c,col)
-                        c.arc(ex,ey,rad,0,pi*2)
-                        c.fill()
-                    rect(c,ex-4,ey-4,4,4,'ffffff')
-        if self.fast and sound=='rip':
-            # Small rolling bands of interference, never a full-screen flash.
-            offset=int(145*t)%590-45
-            for j in range(0,40,2):
-                start=(j*31+int(74*t)*71)%230
-                rect(c,start,offset+j,570+(j*39)%170,2,'be3045' if j%4 else CREAM,.22)
-        if self.fast:
-            for j in range(64):
-                rect(c,(j*237+int(t*19)*91)%960,(j*41+int(t*8)*11)%540,
-                     13+j%101,1+j%3,CREAM,.16)
-        rect(c,0,452,960,88,INK,.95)
-        text(c,caption,480,500,22,CREAM,True)
+        if self.slot==23 and self.photo and t<3.6:
+            rect(c,0,0,960,540,'0b0b11')
+            stamp(c,self.photo,255,0,450,450)
+        elif self.slot==8:
+            # The first intrusion is just a missing actor in a familiar place.
+            pixel(c,shore(1,False,0),0,0,960,540)
+            rect(c,0,0,960,540,'190d33',.53)
+        else:
+            frame={15:0,23:2,27:1,31:3}[self.slot]
+            self.tape(c,frame,t)
+        if t>=2.1:
+            rect(c,0,452,960,88,'07050b',.85)
+            text(c,caption,480,500,22,CREAM,True)
 
     def walk(self,i):
         if self.hall.move(i):
