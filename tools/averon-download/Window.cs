@@ -34,7 +34,7 @@ class Window : Form {
         Controls.Add(control);
     }
     public Window() {
-        Text = "Averon  •  Загрузка образа";
+        Text = "Averon Download 1.2  •  Загрузка образа";
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;

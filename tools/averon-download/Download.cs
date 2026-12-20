@@ -6,7 +6,6 @@ using System.Net;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 
@@ -36,7 +35,7 @@ internal sealed class Download {
     static HttpWebRequest Request(string url) {
         var req = (HttpWebRequest)WebRequest.Create(url);
         req.AllowAutoRedirect = false;
-        req.UserAgent = "Averon-Download/1.1";
+        req.UserAgent = "Averon-Download/1.2";
         req.Timeout = req.ReadWriteTimeout = 25000;
         req.Headers[HttpRequestHeader.CacheControl] = "no-cache";
         return req;
@@ -106,31 +105,37 @@ internal sealed class Download {
         // Keep only a contiguous prefix on disk so older .part files still work.
         // Recycle a bounded window of blocks in file order, regardless of arrival order.
         long next = received = file.Position;
-        var pending = new Queue<Task<byte[]>>();
+        if (Connections < 1 || Connections > 8) throw new ArgumentOutOfRangeException("Connections");
+        var pending = new Task<byte[]>[Connections];
+        int head = 0, count = 0;
         byte[] reusable = null;
         using (var group = CancellationTokenSource.CreateLinkedTokenSource(token)) {
             try {
                 while (file.Position < Length) {
                     token.ThrowIfCancellationRequested();
-                    while (next < Length && pending.Count < Connections) {
+                    while (next < Length && count < pending.Length) {
                         long first = next;
                         int size = (int)Math.Min(Chunk, Length - first);
                         byte[] block = reusable != null && reusable.Length == size ? reusable : new byte[size];
                         reusable = null;
-                        pending.Enqueue(Task.Factory.StartNew(() => {
+                        pending[(head + count) % pending.Length] = Task.Factory.StartNew(() => {
                             Fill(first, block, group.Token);
                             return block;
-                        }, group.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default));
+                        }, group.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                        count++;
                         next += size;
                     }
-                    reusable = pending.Dequeue().GetAwaiter().GetResult();
+                    reusable = pending[head].GetAwaiter().GetResult();
+                    pending[head] = null;
+                    head = (head + 1) % pending.Length;
+                    count--;
                     file.Write(reusable, 0, reusable.Length);
                     file.Flush();
                 }
             } finally {
                 group.Cancel();
                 foreach (var task in pending) {
-                    try { task.Wait(); } catch (AggregateException) { /* preserve original failure */ }
+                    try { if (task != null) task.Wait(); } catch (AggregateException) { /* preserve original failure */ }
                 }
             }
         }
