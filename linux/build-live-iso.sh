@@ -63,6 +63,7 @@ apt-get install -y /usr/local/share/applecy/applecy-desktop.deb
 apt-get install -y --no-install-recommends /usr/local/share/applecy/discord.deb
 LC_ALL=C.UTF-8 PYTHONPATH=/usr/local/lib/applecy python3 -B /usr/local/share/applecy/test_archives.py
 rm -f /usr/local/share/applecy/test_archives.py
+test -x /usr/local/lib/applecy/graphics-session
 test -x /usr/local/lib/applecy/applecy-welcome
 test -x /usr/local/lib/applecy/applecy-office
 test -x /usr/local/lib/applecy/applecy-surf
@@ -193,9 +194,15 @@ lb config \
   --iso-publisher "H-main" \
   --iso-volume "AVERON" \
   --bootappend-live "$LIVE_BOOT_ARGS quiet splash plymouth.use-simpledrm=1 loglevel=0 systemd.show_status=false rd.systemd.show_status=false vt.global_cursor_default=0" \
-  --bootappend-live-failsafe "$LIVE_BOOT_ARGS nosplash nomodeset noapic nolapic"
+  --bootappend-live-failsafe "$LIVE_BOOT_ARGS quiet nosplash averon.graphics=safe systemd.show_status=false vt.global_cursor_default=0"
 
 lb build
+# Check the expanded templates, not only the source configuration.
+grep -Fq "averon.graphics=safe" binary/boot/grub/grub.cfg
+if grep -Eq "@[A-Z_]+@" binary/boot/grub/grub.cfg; then
+  echo "Unexpanded boot menu placeholder" >&2
+  exit 1
+fi
 
 mkdir -p release
 ISO_FILES=()

@@ -38,13 +38,19 @@ fun fit_to_screen ()
 {
     global.screen_width = Window.GetWidth();
     global.screen_height = Window.GetHeight();
-    global.center_x = Window.GetX() + screen_width / 2;
-    global.center_y = Window.GetY() + screen_height / 2;
-    global.scale = screen_width / 1280.0;
-    if (screen_height / 720.0 < scale)
-        global.scale = screen_height / 720.0;
+    # Plymouth centres each output inside one shared canvas. GetX/Y report
+    # the largest crop, not the canvas origin. Use it only to fit small screens.
+    global.crop_x = Window.GetX();
+    global.crop_y = Window.GetY();
+    global.center_x = screen_width / 2;
+    global.center_y = screen_height / 2;
+    global.scale = (screen_width - 2*crop_x) / 1280.0;
+    height_scale = (screen_height - 2*crop_y) / 720.0;
+    if (height_scale < scale)
+        global.scale = height_scale;
+    if (scale < 0.1) global.scale = 0.1;
     background.SetImage(art.Scale(screen_width,screen_height));
-    background.SetPosition(Window.GetX(),Window.GetY(),0);
+    background.SetPosition(0,0,0);
     title.SetImage(headline.Scale(Math.Int(660*scale),Math.Int(108*scale)));
     if (!leaving) {
         logo.SetImage(badge.Scale(Math.Int(148*scale),Math.Int(148*scale)));
@@ -69,7 +75,8 @@ fun fit_to_screen ()
 frame = 0;
 fun animate ()
 {
-    if (screen_width != Window.GetWidth() || screen_height != Window.GetHeight())
+    if (screen_width != Window.GetWidth() || screen_height != Window.GetHeight() ||
+        crop_x != Window.GetX() || crop_y != Window.GetY())
         fit_to_screen();
     t = frame / 30.0;
     global.frame = frame + 1;
@@ -80,19 +87,19 @@ fun animate ()
     background.SetOpacity(reveal);
     title.SetOpacity(0.94+0.06*Math.Cos(t*4.4));
     if (!leaving) {
-        title.SetPosition(center_x+(-330+77*reveal)*scale,center_y+(-54-38*reveal)*scale,4);
-        logo.SetPosition(center_x+(-225-13*(1-reveal))*scale,center_y-112*scale,4);
+        title.SetPosition(center_x+(-325.5+74.5*reveal)*scale,center_y+(-53-19*reveal)*scale,4);
+        logo.SetPosition(center_x+(-231-13*(1-reveal))*scale,center_y-94*scale,4);
         logo.SetOpacity(reveal*reveal*reveal);
         phase = (frame+48)%96;
         if (phase < 42) {
             shine.SetImage(scaled[phase]);
-            shine.SetPosition(center_x+(-225-13*(1-reveal))*scale,center_y-112*scale,5);
+            shine.SetPosition(center_x+(-231-13*(1-reveal))*scale,center_y-94*scale,5);
             shine.SetOpacity(reveal*reveal*reveal);
         } else {
             shine.SetOpacity(0);
         }
         for (i=0; i<3; i++) {
-            trail[i].SetPosition(center_x+((i-1)*25-5.5)*scale,center_y+65*scale,3);
+            trail[i].SetPosition(center_x+((i-1)*25-5.5)*scale,center_y+58*scale,3);
             trail[i].SetOpacity(reveal*(0.6+0.4*Math.Cos(t*4.2-i*1.24)));
         }
         return;
@@ -104,8 +111,8 @@ fun animate ()
         v = 1-u;
         gx = -10*v*v*v + 978*v*v*u + 2700*v*u*u + 1290*u*u*u;
         gy = (466+135*i)*v*v*v + 2010*v*v*u + 1761*v*u*u + (421+136*i)*u*u*u;
-        glints[i].SetPosition(Window.GetX()+gx*screen_width/1280-79*scale,
-                              Window.GetY()+gy*screen_height/720-13*scale,2);
+        glints[i].SetPosition(gx*screen_width/1280-79*scale,
+                              gy*screen_height/720-13*scale,2);
         glints[i].SetOpacity(reveal*0.94*Math.Sin(u*3.14159));
     }
     title.SetPosition(center_x-330*scale,center_y-74*scale,4);

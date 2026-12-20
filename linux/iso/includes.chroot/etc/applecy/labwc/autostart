@@ -1,11 +1,32 @@
 #!/bin/sh
 
+touch "$AVERON_STARTUP/started"
 lxpolkit &
 /usr/local/lib/applecy/applecy-volume --initialize &
 
 wizard=/usr/local/lib/applecy/setup-wizard
 if "$wizard" --needed; then
-  "$wizard" || exit 0
+  touch "$AVERON_STARTUP/setup"
+  until "$wizard"; do
+    # A compositor shutdown (including the transition to personal login)
+    # is not a request to start another wizard.
+    kill -0 "$LABWC_PID" 2>/dev/null || exit 0
+    [ -f "$AVERON_STARTUP/retry" ] && exit 0
+    "$wizard" --needed || exit 0
+    if [ -f "$AVERON_STARTUP/setup" ] && [ "$AVERON_GRAPHICS" != safe ]; then
+      /usr/local/lib/applecy/graphics-session --recover && exit 0
+    fi
+    /usr/bin/python3 - <<'PYTHON' || exit 0
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+dialog = Gtk.MessageDialog(text="Не удалось открыть настройку Averon",
+                           message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.NONE)
+dialog.add_button("Повторить", Gtk.ResponseType.OK)
+dialog.run()
+PYTHON
+  done
+  unlink "$AVERON_STARTUP/setup" 2>/dev/null || true
 fi
 demo_locale=$("$wizard" --demo-locale)
 if [ -n "$demo_locale" ]; then

@@ -60,13 +60,13 @@ class Scene:
             c.restore()
 
         if boot:
-            sprite(self.badge,-225-13*(1-a),-112,148,a**3)
+            sprite(self.badge,-231-13*(1-a),-94,148,a**3)
             phase=(round(t*30)+48)%96
             if phase<42:
-                sprite(self.shine[phase],-225-13*(1-a),-112,148,a**3)
+                sprite(self.shine[phase],-231-13*(1-a),-94,148,a**3)
             for i in range(3):
-                sprite(self.dot,(i-1)*25-5.5,65,11,a*(.6+.4*cos(t*4.2-i*1.24)))
-            sprite(self.title,-330+77*a,-54-38*a,660,.94+.06*cos(t*4.4))
+                sprite(self.dot,(i-1)*25-5.5,58,11,a*(.6+.4*cos(t*4.2-i*1.24)))
+            sprite(self.title,-325.5+74.5*a,-53-19*a,660,.94+.06*cos(t*4.4))
             c.restore()
             return
         for i in range(12):

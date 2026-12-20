@@ -77,12 +77,16 @@ if sys.argv[1:] in (["--demo-locale"], ["--demo-timezone"]):
 if not available() or DEMO_SETUP.is_file():
     sys.exit(1)
 
+if os.environ.get("WAYLAND_DISPLAY"):
+    os.environ["GDK_BACKEND"] = "wayland"
+
 import gi
+gi.require_version("GtkLayerShell", "0.1")
 
 gi.require_version("Gdk", "3.0")
 gi.require_version("GdkPixbuf", "2.0")
 gi.require_version("Gtk", "3.0")
-from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk
+from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell
 
 from applecy_network import NetworkPane
 from applecy_privacy import show as show_privacy
@@ -107,17 +111,17 @@ class Wizard:
         self.window = Gtk.Window()
         self.window.set_name("applecy-setup")
         self.window.set_decorated(False)
-        self.window.set_default_size(850, 620)
+        self.window.set_default_size(620, 420)
         self.window.set_icon_from_file(MARK)
         self.window.connect("delete-event", lambda *_args: True)
         self.window.connect("destroy", self.destroyed)
         self.audio = SetupAudio()
         self.audio.on_error = self.audio_error
-        self.motion = animations_enabled()
-        display = self.window.get_display()
-        monitor = display.get_primary_monitor() or display.get_monitor(0)
-        available_height = monitor.get_geometry().height if monitor else 620
-        self.panel_height = min(555, max(360, available_height - 40))
+        self.motion = animations_enabled() and os.environ.get("AVERON_GRAPHICS") != "safe"
+        self.display = self.window.get_display()
+        self.screens = {}
+        self.target = self.display.get_primary_monitor() or self.display.get_monitor(0)
+        self.panel_size = (650, 400)
         provider = Gtk.CssProvider()
         provider.load_from_path("/etc/applecy/setup.css")
         Gtk.StyleContext.add_provider_for_screen(
@@ -134,15 +138,100 @@ class Wizard:
         self.pages.set_hhomogeneous(False)
         self.pages.set_vhomogeneous(False)
         surface.add_overlay(self.pages)
-        self.start_audio = GLib.timeout_add(450, self.begin_audio)
+        self.start_audio = 0
+        self.first_frame = self.window.connect_after("draw", self.drawn)
+        self.timeout = GLib.timeout_add_seconds(15, self.missing_frame)
+        if GtkLayerShell.is_supported():
+            self.display.connect("monitor-added", self.monitors_changed)
+            self.display.connect("monitor-removed", self.monitors_changed)
+            self.monitors_changed()
+        self.move_here(self.target)
         self.show_page()
+
+    def drawn(self, *_):
+        self.window.disconnect(self.first_frame)
+        # Request another frame after painting. A draw callback alone does
+        # not tell us that a stalled Wayland compositor is still responding.
+        self.window.add_tick_callback(self.frame_ready)
+        return False
+
+    def frame_ready(self, *_):
+        GLib.source_remove(self.timeout)
+        self.timeout = 0
+        self.start_audio = GLib.timeout_add(450, self.begin_audio)
+        return False
+
+    def missing_frame(self):
+        self.timeout = 0
+        self.window.destroy()  # autostart retries with the software compositor
+        return GLib.SOURCE_REMOVE
+
+    def monitors_changed(self, *_):
+        # A separate background per output leaves a way back if the wizard
+        # was sent to an inactive HDMI port, a dock or a closed laptop lid.
+        monitors = [self.display.get_monitor(i) for i in range(self.display.get_n_monitors())]
+        for monitor in list(self.screens):
+            if monitor not in monitors:
+                self.screens.pop(monitor).destroy()
+        for monitor in monitors:
+            if monitor in self.screens:
+                continue
+            screen = Gtk.Window()
+            self.screens[monitor] = screen
+            monitor.connect("notify::geometry", self.fit_monitor)
+            GtkLayerShell.init_for_window(screen)
+            GtkLayerShell.set_layer(screen, GtkLayerShell.Layer.BACKGROUND)
+            GtkLayerShell.set_monitor(screen, monitor)
+            for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM,
+                         GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT):
+                GtkLayerShell.set_anchor(screen, edge, True)
+            screen.set_name("applecy-setup")
+            screen.get_style_context().add_class("wizard-display")
+            panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18,
+                            halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+            panel.add(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(MARK, 96, 96, True)))
+            panel.add(self.button(self.tr("Открыть настройку здесь", "Set up on this screen"),
+                                  lambda _, m=monitor: self.move_here(m), True))
+            screen.add(panel)
+            screen.show_all()
+        if monitors and self.target not in monitors:
+            self.move_here(monitors[0])
+
+    def move_here(self, monitor):
+        for index in range(self.display.get_n_monitors()):
+            if self.display.get_monitor(index) != monitor:
+                continue
+            self.target = monitor
+            self.fit_monitor(monitor)
+            if self.pages.get_visible_child():
+                self.window.unfullscreen()
+            self.window.fullscreen_on_monitor(self.window.get_screen(), index)
+            if self.window.get_visible():
+                self.window.present()
+            return
         self.window.fullscreen()
+
+    def fit_monitor(self, monitor, *_):
+        if monitor == self.target:
+            bounds = monitor.get_geometry()
+            self.panel_size = (min(715, max(420, bounds.width - 40)),
+                               min(555, max(305, bounds.height - 40)))
+            if self.pages.get_visible_child():
+                self.resize_page()
+
+    def resize_page(self):
+        self.pages.get_visible_child().set_size_request(*self.panel_size)
+        self.sidebar_scroll.set_visible(self.panel_size[0] >= 670)
 
     def begin_audio(self):
         self.start_audio = 0
         return self.audio.start()
 
     def destroyed(self, *_args):
+        for screen in self.screens.values():
+            screen.destroy()
+        if self.timeout:
+            GLib.source_remove(self.timeout)
         if self.start_audio:
             GLib.source_remove(self.start_audio)
         self.audio.close()
@@ -271,7 +360,6 @@ class Wizard:
         layout.set_margin_top(14)
         layout.set_margin_bottom(14)
         layout.set_halign(Gtk.Align.CENTER)
-        layout.set_size_request(715, self.panel_height)
 
         header = Gtk.Box(spacing=13)
         header.get_style_context().add_class("wizard-header")
@@ -305,6 +393,7 @@ class Wizard:
             row.add(mark)
             row.pack_start(self.text(self.tr(ru, en)), True, True, 0)
             sidebar.pack_start(row, False, False, 0)
+        self.sidebar_scroll = sidebar_scroll
         sidebar_scroll.add(sidebar)
         central.pack_start(sidebar_scroll, False, False, 0)
 
@@ -338,6 +427,7 @@ class Wizard:
         layout.show_all()
         self.pages.set_visible_child(layout)
         self.window.show_all()
+        self.resize_page()
         if self.index == len(STEPS) - 1:
             self.forward.grab_focus()
         if old is not None:
@@ -546,6 +636,9 @@ class Wizard:
             self.show_page()
 
     def apply(self):
+        startup = os.environ.get("AVERON_STARTUP")
+        if startup:
+            (Path(startup) / "setup").unlink(missing_ok=True)
         if self.data["account"] == "demo":
             try:
                 DEMO_SETUP.parent.mkdir(parents=True, exist_ok=True)

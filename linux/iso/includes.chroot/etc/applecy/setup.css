@@ -133,3 +133,11 @@
   color: #183e52;
   background-image: linear-gradient(to bottom, #ffffff, #eff9fa);
 }
+
+#applecy-setup.wizard-display {
+  background-image: url("/usr/share/applecy/glass-waves.png"),
+    radial-gradient(ellipse at center, #348abb, #174a81 60%, #092854);
+  background-repeat: no-repeat;
+  background-size: 100% 32%, 100% 100%;
+  background-position: center bottom, center;
+}

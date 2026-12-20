@@ -16,6 +16,7 @@
   </desktops>
   <keyboard layoutScope="global">
     <default/>
+    <keybind key="C-A-g"><action name="Execute" command="/usr/local/lib/applecy/graphics-session --recover"/></keybind>
     <keybind key="C-A-t"><action name="Execute" command="foot --config=/etc/applecy/foot/foot.ini"/></keybind>
     <keybind key="C-Escape"><action name="Execute" command="/usr/local/lib/applecy/control applications"/></keybind>
     <keybind key="C-S-Escape"><action name="Execute" command="/usr/local/lib/applecy/averon-tasks"/></keybind>

@@ -79,7 +79,7 @@ The Live image is built from Debian 13 (Trixie) packages with Debian Live toolin
 
 ## Boot options
 
-Averon boots automatically with its splash screen. To show the recovery menu, press Esc when the bootloader starts. The safe graphics entry displays diagnostic messages and starts with basic graphics settings.
+Averon starts automatically. Press Esc during the bootloader countdown and select **Averon (safe graphics)** to use software rendering while keeping display detection active. This applies to one boot. During first setup, **Ctrl+Alt+G** restarts setup with software rendering, discarding unsubmitted form entries. The shortcut is disabled while creating an account and on the desktop. On additional displays, click **Set up on this screen** to move the form without restarting it.
 
 ### Night, Office and Bubble Surf
 

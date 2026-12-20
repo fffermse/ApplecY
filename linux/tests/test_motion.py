@@ -25,6 +25,25 @@ class Motion(unittest.TestCase):
                     frames.add(bytes(image.get_data()))
         self.assertEqual(len(frames), 18)
 
+    def test_boot_ink_and_dots_share_center(self):
+        scene = Scene("boot", THEME)
+        for width, height in ((640, 480), (1366, 768), (1440, 900), (2048, 864), (768, 1024)):
+            with self.subTest(width=width, height=height):
+                image = cairo.ImageSurface(cairo.FORMAT_RGB24, width, height)
+                scene.draw(cairo.Context(image), width, height, 1.79)
+                data = bytes(image.get_data())
+                red, blue = data[2::4], data[::4]
+                scale = min(width / 1280, height / 720)
+                split = round(height / 2 + 40 * scale)
+                # Sample the orange orbit as well as the blue glass, at
+                # a phase with equal brightness on the two outside dots.
+                for start, end in ((0, split), (split, height)):
+                    columns = [x for x in range(width)
+                               if any(max(channel[start * width + x:end * width:width]) > 104
+                                      for channel in (red, blue))]
+                    self.assertTrue(columns)
+                    self.assertAlmostEqual((columns[0] + columns[-1] + 1) / 2, width / 2, delta=2)
+
     def test_shine_follows_ribbon(self):
         scene = Scene("boot", THEME)
         positions = []

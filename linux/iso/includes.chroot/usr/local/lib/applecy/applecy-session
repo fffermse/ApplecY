@@ -41,7 +41,7 @@ if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ] && [ -S "${XDG_RUNTIME_DIR:-/run/user/
 fi
 
 if [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
-  exec dbus-run-session -- labwc -C /etc/applecy/labwc
+  exec dbus-run-session -- /usr/local/lib/applecy/graphics-session
 fi
 
-exec labwc -C /etc/applecy/labwc
+exec /usr/local/lib/applecy/graphics-session

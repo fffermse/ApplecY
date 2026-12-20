@@ -85,6 +85,9 @@ adwaita-icon-theme
 fonts-noto-cjk
 firmware-linux
 firmware-linux-nonfree
+firmware-intel-graphics
+firmware-amd-graphics
+firmware-nvidia-graphics
 mesa-vulkan-drivers
 libgl1-mesa-dri
 pcmanfm

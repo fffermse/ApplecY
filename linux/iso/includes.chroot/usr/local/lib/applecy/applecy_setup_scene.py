@@ -77,11 +77,16 @@ class Lagoon(Gtk.DrawingArea):
         if self.landscape:
             original_w, original_h = self.landscape.get_width(), self.landscape.get_height()
             scale = max(width / original_w, height / original_h)
-            scaled = self.landscape.scale_simple(max(1, round(original_w * scale)),
-                                                      max(1, round(original_h * scale)), GdkPixbuf.InterpType.BILINEAR)
-            Gdk.cairo_set_source_pixbuf(canvas, scaled,
-                                       (width - scaled.get_width()) / 2, (height - scaled.get_height()) / 2)
+            # Scale into the cached target directly. A second full-size
+            # panorama can exhaust the Live session on a 4K or portrait output.
+            canvas.save()
+            canvas.translate((width - original_w * scale) / 2, (height - original_h * scale) / 2)
+            canvas.scale(scale, scale)
+            Gdk.cairo_set_source_pixbuf(canvas, self.landscape, 0, 0)
+            canvas.get_source().set_extend(cairo.EXTEND_PAD)
+            canvas.get_source().set_filter(cairo.FILTER_BILINEAR)
             canvas.paint()
+            canvas.restore()
         wash = cairo.LinearGradient(0, 0, width * .72, height)
         wash.add_color_stop_rgba(0, .11, .13, .36, .31)
         wash.add_color_stop_rgba(.46, .06, .37, .49, .20)
