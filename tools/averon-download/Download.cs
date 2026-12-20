@@ -35,7 +35,7 @@ internal sealed class Download {
     static HttpWebRequest Request(string url) {
         var req = (HttpWebRequest)WebRequest.Create(url);
         req.AllowAutoRedirect = false;
-        req.UserAgent = "Averon-Download/1.2";
+        req.UserAgent = "Averon-Download/1.3";
         req.Timeout = req.ReadWriteTimeout = 25000;
         req.Headers[HttpRequestHeader.CacheControl] = "no-cache";
         return req;
@@ -102,42 +102,62 @@ internal sealed class Download {
         }
     }
     void Resume(FileStream file) {
-        // Keep only a contiguous prefix on disk so older .part files still work.
-        // Recycle a bounded window of blocks in file order, regardless of arrival order.
-        long next = received = file.Position;
         if (Connections < 1 || Connections > 8) throw new ArgumentOutOfRangeException("Connections");
-        var pending = new Task<byte[]>[Connections];
-        int head = 0, count = 0;
-        byte[] reusable = null;
+        received = file.Position;
+        if (received == Length) return;
+        long origin = received;
+        int blocks = (int)((Length - origin + Chunk - 1) / Chunk);
+        // Keep requesting ranges past a slow one, up to 48 MiB in total.
+        // Only the contiguous prefix is committed to the resumable file.
+        int capacity = Math.Min(blocks, Connections * 3);
+        var slots = new byte[capacity][];
+        var ready = new bool[capacity];
+        int next = 0, head = 0;
+        var workers = new Task[Math.Min(Connections, blocks)];
+        Exception failure = null;
         using (var group = CancellationTokenSource.CreateLinkedTokenSource(token)) {
-            try {
-                while (file.Position < Length) {
-                    token.ThrowIfCancellationRequested();
-                    while (next < Length && count < pending.Length) {
-                        long first = next;
-                        int size = (int)Math.Min(Chunk, Length - first);
-                        byte[] block = reusable != null && reusable.Length == size ? reusable : new byte[size];
-                        reusable = null;
-                        pending[(head + count) % pending.Length] = Task.Factory.StartNew(() => {
-                            Fill(first, block, group.Token);
-                            return block;
-                        }, group.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
-                        count++;
-                        next += size;
+            Action worker = () => {
+                try {
+                    while (true) {
+                        int index;
+                        lock (slots) {
+                            while (next < blocks && next - head == capacity && !group.IsCancellationRequested)
+                                Monitor.Wait(slots, 250);
+                            if (next == blocks || group.IsCancellationRequested) return;
+                            index = next++;
+                        }
+                        int slot = index % capacity;
+                        long start = origin + (long)index * Chunk;
+                        int size = (int)Math.Min(Chunk, Length - start);
+                        if (slots[slot] == null || slots[slot].Length != size) slots[slot] = new byte[size];
+                        Fill(start, slots[slot], group.Token);
+                        lock (slots) {
+                            if (failure != null) return;
+                            ready[slot] = true;
+                            while (head < next && ready[head % capacity]) {
+                                int pos = head % capacity;
+                                file.Write(slots[pos], 0, slots[pos].Length);
+                                ready[pos] = false;
+                                head++;
+                            }
+                            Monitor.PulseAll(slots);
+                        }
                     }
-                    reusable = pending[head].GetAwaiter().GetResult();
-                    pending[head] = null;
-                    head = (head + 1) % pending.Length;
-                    count--;
-                    file.Write(reusable, 0, reusable.Length);
-                    file.Flush();
+                } catch (Exception ex) {
+                    lock (slots) {
+                        if (failure == null) failure = ex;
+                        Monitor.PulseAll(slots);
+                    }
+                    group.Cancel();
                 }
-            } finally {
-                group.Cancel();
-                foreach (var task in pending) {
-                    try { if (task != null) task.Wait(); } catch (AggregateException) { /* preserve original failure */ }
-                }
-            }
+            };
+            for (int i=0; i<workers.Length; i++)
+                workers[i] = Task.Factory.StartNew(worker, CancellationToken.None,
+                    TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            Task.WaitAll(workers);
+            token.ThrowIfCancellationRequested();
+            if (failure != null) throw failure;
+            file.Flush();
         }
     }
     // Chromium can preallocate the whole ZIP. Stop before a sparse gap.

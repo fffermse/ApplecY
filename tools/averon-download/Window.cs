@@ -22,6 +22,7 @@ class Window : Form {
     readonly Stopwatch clock = Stopwatch.StartNew();
     long lastTime, lastSize;
     string rate = "";
+    double speed;
     [STAThread] static void Main() {
         ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
         Application.EnableVisualStyles();
@@ -34,7 +35,7 @@ class Window : Form {
         Controls.Add(control);
     }
     public Window() {
-        Text = "Averon Download 1.2  •  Загрузка образа";
+        Text = "Averon Download 1.3  •  Загрузка образа";
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -124,12 +125,15 @@ class Window : Form {
     }
     void UpdateStatus(string stage,long done,long total) {
         if (active==null || active.IsCancellationRequested) return;
-        if (stage!=state.Text) { rate=""; lastSize=done; lastTime=clock.ElapsedMilliseconds; }
+        if (stage!=state.Text) { rate=""; speed=0; lastSize=done; lastTime=clock.ElapsedMilliseconds; }
         long ms=clock.ElapsedMilliseconds-lastTime;
         if(ms>=1000) {
-            rate=string.Format("     •     {0:0.00} МБ/с",(done-lastSize)/1000d/ms);
-            if (done>lastSize && stage=="Скачиваем Averon") {
-                double seconds=(total-done)*ms/1000d/(done-lastSize);
+            double sample=(done-lastSize)/1000d/ms;
+            double weight=1-Math.Exp(-ms/5000d);
+            speed=speed==0 ? sample : speed + weight*(sample-speed);
+            rate=string.Format("     •     {0:0.00} МБ/с",speed);
+            if (speed>0 && stage=="Скачиваем Averon") {
+                double seconds=(total-done)/1e6/speed;
                 if (seconds < 86400) rate += "     •     осталось ≈ " + TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss");
             }
             lastSize=done; lastTime=clock.ElapsedMilliseconds;
