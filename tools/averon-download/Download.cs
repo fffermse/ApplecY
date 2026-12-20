@@ -5,6 +5,8 @@ using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 using System.Threading;
+using System.Threading.Tasks;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Text.RegularExpressions;
 
@@ -13,7 +15,7 @@ internal sealed class Download {
     public const long Length = 3035003378L;
     public const string Digest = "f1a1e832a6980a8ae971f30ba44641dd98ef42b551a109a58e11b1193a1e37c5";
     const string Link = "https://nightly.link/fffermse/ApplecY/actions/artifacts/17376021705.zip";
-    const int Chunk = 16 * 1024 * 1024;
+    const int Chunk = 2 * 1024 * 1024;
     public const string Image = "Averon-" + Build + ".iso";
     public const string Part = "Averon-" + Build + ".zip.part";
     readonly byte[] buffer = new byte[128 * 1024];
@@ -34,7 +36,7 @@ internal sealed class Download {
     static HttpWebRequest Request(string url) {
         var req = (HttpWebRequest)WebRequest.Create(url);
         req.AllowAutoRedirect = false;
-        req.UserAgent = "Averon-Download/1.0";
+        req.UserAgent = "Averon-Download/1.1";
         req.Timeout = req.ReadWriteTimeout = 25000;
         req.Headers[HttpRequestHeader.CacheControl] = "no-cache";
         return req;
@@ -50,46 +52,86 @@ internal sealed class Download {
             return uri;
         }
     }
-    void Fetch(FileStream file) {
-        if (signed == null) signed = Resolve();
-        long first = file.Position, end = Math.Min(Length, first + Chunk) - 1;
-        var req = Request(signed.AbsoluteUri);
-        req.AddRange(first, end);
-        using (token.Register(req.Abort))
+    readonly object linkLock = new object(), progressLock = new object();
+    long received;
+    public int Connections = 4;
+    void Fetch(long first, byte[] block, ref int filled, CancellationToken stop) {
+        Uri url;
+        lock (linkLock) {
+            stop.ThrowIfCancellationRequested();
+            url = signed ?? (signed = Resolve());
+        }
+        long end = first + block.Length - 1;
+        var req = Request(url.AbsoluteUri);
+        req.ServicePoint.ConnectionLimit = Math.Max(Connections, req.ServicePoint.ConnectionLimit);
+        req.AddRange(first + filled, end);
+        using (stop.Register(req.Abort))
         using (var response = (HttpWebResponse)req.GetResponse())
         using (Stream input = response.GetResponseStream()) {
-            string range = "bytes " + first + "-" + end + "/" + Length;
+            string range = "bytes " + (first + filled) + "-" + end + "/" + Length;
             if ((int)response.StatusCode != 206 || response.Headers["Content-Range"] != range)
                 throw new InvalidDataException("Сервер не подтвердил нужную часть архива. Докачка остановлена.");
-            while (file.Position <= end) {
-                token.ThrowIfCancellationRequested();
+            while (filled < block.Length) {
+                stop.ThrowIfCancellationRequested();
                 int n;
-                try { n = input.Read(buffer, 0, (int)Math.Min(buffer.Length, end+1-file.Position)); }
+                try { n = input.Read(block, filled, block.Length - filled); }
                 catch (IOException) { throw new WebException(); }
                 if (n == 0) throw new WebException();
-                file.Write(buffer, 0, n);
-                Progress("Скачиваем Averon", file.Position, Length);
+                filled += n;
+                lock (progressLock) Progress("Скачиваем Averon", received += n, Length);
             }
-            file.Flush();
         }
     }
-    void Resume(FileStream file) {
-        int failures = 0;
-        while (file.Position < Length) {
-            token.ThrowIfCancellationRequested();
-            long previous = file.Position;
-            try { Fetch(file); failures = 0; }
+    void Fill(long first, byte[] block, CancellationToken stop) {
+        int failures = 0, filled = 0;
+        while (filled < block.Length) {
+            stop.ThrowIfCancellationRequested();
+            int previous = filled;
+            try { Fetch(first, block, ref filled, stop); }
             catch (WebException e) {
                 using (var response = e.Response as HttpWebResponse) {
                     if (response != null && (int)response.StatusCode == 404)
                         throw new InvalidDataException("Сборка больше не доступна на GitHub.");
                 }
-                signed = null;
-                token.ThrowIfCancellationRequested();
-                if (file.Position > previous) failures = 0;
+                stop.ThrowIfCancellationRequested();
+                lock (linkLock) signed = null;
+                if (filled > previous) failures = 0;
                 if (++failures > 8) throw new IOException("Нет соединения. Прогресс сохранён. Нажмите «Продолжить» позже.");
-                report("Нет связи. Повтор " + failures + " из 8", file.Position, Length);
-                token.WaitHandle.WaitOne(1000 * Math.Min(20, failures * 2));
+                lock (progressLock) report("Повтор подключения " + failures + " из 8", received, Length);
+                stop.WaitHandle.WaitOne(1000 * Math.Min(20, failures * 2));
+            }
+        }
+    }
+    void Resume(FileStream file) {
+        // Keep only a contiguous prefix on disk so older .part files still work.
+        // Recycle a bounded window of blocks in file order, regardless of arrival order.
+        long next = received = file.Position;
+        var pending = new Queue<Task<byte[]>>();
+        byte[] reusable = null;
+        using (var group = CancellationTokenSource.CreateLinkedTokenSource(token)) {
+            try {
+                while (file.Position < Length) {
+                    token.ThrowIfCancellationRequested();
+                    while (next < Length && pending.Count < Connections) {
+                        long first = next;
+                        int size = (int)Math.Min(Chunk, Length - first);
+                        byte[] block = reusable != null && reusable.Length == size ? reusable : new byte[size];
+                        reusable = null;
+                        pending.Enqueue(Task.Factory.StartNew(() => {
+                            Fill(first, block, group.Token);
+                            return block;
+                        }, group.Token, TaskCreationOptions.LongRunning, TaskScheduler.Default));
+                        next += size;
+                    }
+                    reusable = pending.Dequeue().GetAwaiter().GetResult();
+                    file.Write(reusable, 0, reusable.Length);
+                    file.Flush();
+                }
+            } finally {
+                group.Cancel();
+                foreach (var task in pending) {
+                    try { task.Wait(); } catch (AggregateException) { /* preserve original failure */ }
+                }
             }
         }
     }

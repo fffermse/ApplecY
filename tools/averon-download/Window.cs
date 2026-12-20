@@ -10,6 +10,7 @@ using System.Net;
 using System.Reflection;
 
 class Window : Form {
+    readonly ComboBox channels = new ComboBox();
     readonly TextBox path = new TextBox();
     readonly Button choose = new Button(), start = new Button(), import = new Button();
     readonly Label state = new Label(), count = new Label();
@@ -59,6 +60,10 @@ class Window : Form {
         Place(count,"",24,236,530,43);
         count.ForeColor = Color.FromArgb(49,92,121);
         Place(import,"Продолжить из файла…",24,298,214,41);
+        channels.DropDownStyle=ComboBoxStyle.DropDownList;
+        channels.Items.AddRange(new object[]{"1 поток","4 потока","8 потоков"});
+        Place(channels,"",248,305,103,30);
+        channels.SelectedIndex=1;
         Place(start,"Скачать ISO",361,298,193,41);
         start.BackColor = Color.FromArgb(198,238,167);
         start.Font = new Font(Font,FontStyle.Bold);
@@ -123,6 +128,10 @@ class Window : Form {
         long ms=clock.ElapsedMilliseconds-lastTime;
         if(ms>=1000) {
             rate=string.Format("     •     {0:0.00} МБ/с",(done-lastSize)/1000d/ms);
+            if (done>lastSize && stage=="Скачиваем Averon") {
+                double seconds=(total-done)*ms/1000d/(done-lastSize);
+                if (seconds < 86400) rate += "     •     осталось ≈ " + TimeSpan.FromSeconds(seconds).ToString(@"hh\:mm\:ss");
+            }
             lastSize=done; lastTime=clock.ElapsedMilliseconds;
         }
         state.Text=stage;
@@ -131,10 +140,11 @@ class Window : Form {
     }
     async void Begin() {
         active=new CancellationTokenSource();
-        choose.Enabled=import.Enabled=false;
+        channels.Enabled=choose.Enabled=import.Enabled=false;
         start.Text="Пауза";
         string folder=path.Text;
         var job=new Download(active.Token,(msg,n,size)=>BeginInvoke(new Action(()=>UpdateStatus(msg,n,size))));
+        job.Connections = new int[]{1,4,8}[channels.SelectedIndex];
         try {
             await Task.Run(()=> {
                 // Check local Windows drives only. Some network shares cannot report free space.
@@ -154,7 +164,7 @@ class Window : Form {
             count.Text="Выберите «"+Download.Image+"» в Rufus.";
             start.Text="Показать ISO";
         } catch(Exception ex) {
-            choose.Enabled=true;
+            channels.Enabled=choose.Enabled=true;
             RefreshStatus();
             if (active.IsCancellationRequested) state.Text="Пауза. Нажмите «Продолжить», когда будете готовы.";
             else {
