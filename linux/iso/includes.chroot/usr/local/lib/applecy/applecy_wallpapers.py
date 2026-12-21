@@ -5,6 +5,7 @@ ROOT = Path("/usr/share/backgrounds/applecy")
 PICTURES = Path("/usr/share/applecy/pictures")
 GALLERY = (
     (ROOT / "aero-lagoon.jpg", "Лагуна", "Lagoon"),
+    (ROOT / "riviera.png", "Ривьера", "Riviera"),
     (ROOT / "azure-leap.png", "Лазурный прыжок", "Azure leap"),
     (ROOT / "moonwater.png", "Лунная вода", "Moonwater"),
     (ROOT / "polar-current.svg", "Полярный поток", "Polar current"),

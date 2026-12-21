@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Riviera
+Name[ru]=Riviera
+Comment=Focus timer and live wallpaper
+Comment[ru]=Таймер фокусировки и живые обои
+Icon=/usr/share/applecy/icons/photos.png
+Exec=/usr/local/lib/applecy/averon-riviera
+Type=Application
+Categories=Utility;Clock;
+Terminal=false
+StartupWMClass=org.averon.Riviera

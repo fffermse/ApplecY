@@ -321,6 +321,7 @@ class ComputerSettings(Gtk.Application):
         gallery = Gtk.FlowBox(min_children_per_line=2, max_children_per_line=3,
                               selection_mode=Gtk.SelectionMode.NONE, row_spacing=4, column_spacing=4)
         page.add(self.heading(tr("Дневной фон", "Daytime wallpaper")))
+        self.link(page, tr("Riviera  ·  Живые обои и таймер", "Riviera  ·  Live wallpaper and timer"), (LIB + "averon-riviera",))
         page.add(gallery)
         options = {}
         def select(path):
