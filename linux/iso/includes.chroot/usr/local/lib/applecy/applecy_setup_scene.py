@@ -208,3 +208,47 @@ class SetupAudio:
             if bus:
                 bus.remove_signal_watch()
         self.on_error = None
+
+
+class Horizon(Lagoon):
+    """Resolution-independent curved glass, shared by all setup outputs."""
+    def __init__(self):
+        Gtk.DrawingArea.__init__(self)
+        self.backdrop = None
+        self.bounds = (0, 0)
+        self.timer = 0
+        self.frame = monotonic()
+        self.connect("draw", self.paint)
+        self.connect("destroy", lambda *_: self.motion(False))
+
+    def paint_backdrop(self, c):
+        w, h = self.bounds
+        c.scale(w, h)
+        sky = cairo.RadialGradient(.45, .35, .01, .48, .48, .8)
+        for pos, rgb in [(0, (.04,.72,.92)), (.42,(.02,.52,.86)), (1,(.015,.135,.48))]:
+            sky.add_color_stop_rgb(pos, *rgb)
+        c.set_source(sky)
+        c.paint()
+        for i in range(6):
+            glow = cairo.LinearGradient(.08,0,.7,.76)
+            glow.add_color_stop_rgba(0,.82,1,1,.115)
+            glow.add_color_stop_rgba(.75,.82,1,1,0)
+            c.set_source(glow)
+            c.move_to(.04*i-.15,0)
+            c.line_to(.07*i+.05,0)
+            c.line_to(.95,.86)
+            c.fill()
+        for i in range(9):
+            y = .71+i*.026
+            c.move_to(-.05,y+.17)
+            c.curve_to(.45,.28+.06*i,.54,1.22-.02*i,1.05,.55+i*.04)
+            c.line_to(1.05,1)
+            c.line_to(-.05,1)
+            tint = cairo.LinearGradient(0,.65,0,1.04)
+            tint.add_color_stop_rgba(0,.29,1,.95,.16)
+            tint.add_color_stop_rgba(1,.01,.25,.68,.38)
+            c.set_source(tint)
+            c.fill_preserve()
+            c.set_line_width((3 if i in (0,4) else 1)/h)
+            c.set_source_rgba(.73,1,1,.58 if i in (0,4) else .25)
+            c.stroke()

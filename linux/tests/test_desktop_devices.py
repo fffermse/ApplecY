@@ -6,7 +6,7 @@ import unittest
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'iso/includes.chroot/usr/local/lib/applecy'))
-from applecy_network import available, profile_for, GLib, NM, SECURITY_FLAGS
+from applecy_network import wifi_issue, NetworkPane, retain_scan, available, profile_for, GLib, NM, SECURITY_FLAGS
 from averon_games import command
 
 
@@ -39,6 +39,61 @@ class DesktopDevices(unittest.TestCase):
         self.assertFalse(next(iter(available([usb]).values()))[2])
         usb.get_state.return_value = NM.DeviceState.ACTIVATED
         self.assertTrue(next(iter(available([usb]).values()))[2])
+
+    def test_route_and_dns(self):
+        def tr(ru, en):
+            return en
+        device = Mock()
+        device.get_state.return_value = NM.DeviceState.ACTIVATED
+        active = device.get_active_connection.return_value
+        active.get_default.return_value = active.get_default6.return_value = False
+        self.assertIn('default route', wifi_issue([device], tr))
+        active.get_default.return_value = True
+        active.get_ip6_config.return_value = None
+        config = active.get_ip4_config.return_value
+        config.get_nameservers.return_value = []
+        self.assertIn('DNS', wifi_issue([device], tr))
+        config.get_nameservers.return_value = ['192.168.1.1']
+        self.assertFalse(wifi_issue([device], tr))
+
+    def test_scan_gap(self):
+        cache = {}
+        key = (b'AP', None, 'wlx123')
+        live = {key: (Mock(), Mock(), True)}
+        self.assertEqual(retain_scan(cache, live, 2), (live, set()))
+        shown, stale = retain_scan(cache, {}, 12)
+        self.assertEqual(stale, {key})
+        self.assertFalse(shown[key][2])
+        self.assertEqual(retain_scan(cache, live, 14), (live, set()))
+        self.assertEqual(retain_scan(cache, {}, 30), ({}, set()))
+
+    def test_activation_timeout_and_late_result(self):
+        panel = Mock()
+        panel.tr = lambda ru, en: ru
+        panel.request.is_cancelled.return_value = False
+        panel.end_attempt = lambda: NetworkPane.end_attempt(panel)
+        NetworkPane.start_attempt(panel, Mock(), Mock(), Mock(), ('AP', None, 'wlx'))
+        token = panel.pending
+        active = panel.activation
+        active.get_state.return_value = NM.ActiveConnectionState.ACTIVATING
+        NetworkPane.cancel_attempt(panel, True)
+        self.assertTrue(token.is_cancelled())
+        self.assertFalse(panel.busy)
+        self.assertIn("35", panel.error)
+        panel.client.deactivate_connection_async.assert_called_once_with(active, None, None)
+        late = Mock()
+        NetworkPane.finished(panel, late, Mock(), 'AP', token)
+        late.assert_not_called()
+
+    def test_windowed_games(self):
+        with tempfile.TemporaryDirectory() as folder:
+            home = Path(folder)
+            command('neverball', 1280, 720, home, True)
+            self.assertEqual((home / '.neverball/neverballrc').read_text().splitlines(),
+                             ['fullscreen 0', 'width 1024', 'height 540'])
+            command('lbreakouthd', 1280, 720, home, True)
+            self.assertIn('mode=1', (home / '.lbreakouthd/lbreakouthd.conf').read_text())
+            self.assertIn('-window', command('freedoom1', 1280, 720, home, True))
 
     def test_personal_networks(self):
         for mode in ('wpa-psk', 'sae', 'owe', None):

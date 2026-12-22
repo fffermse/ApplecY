@@ -26,21 +26,40 @@ def settings(path, values, separator):
         Path(f.name).replace(path)
 
 
-def command(game, width, height, home):
+def game_display(display):
+    count = display.get_n_monitors()
+    index = int(os.getenv("AVERON_GAME_MONITOR", "0"))
+    if not 0 <= index < count:
+        index = 0
+    windowed = os.getenv("AVERON_GAME_WINDOWED", "1" if count > 1 else "0") == "1"
+    return index, display.get_monitor(index).get_geometry(), windowed
+
+
+def present_game(window):
+    index, rect, windowed = game_display(window.get_display())
+    if windowed:
+        window.set_default_size(min(960, rect.width * 4 // 5), min(540, rect.height * 3 // 4))
+    else:
+        window.fullscreen_on_monitor(window.get_screen(), index)
+
+
+def command(game, width, height, home, windowed=False):
+    if windowed:
+        width, height = min(1280, width * 4 // 5), min(720, height * 3 // 4)
     if game not in GAMES:
         raise ValueError(game)
     if game.startswith("freedoom"):
         (home / ".local/share/dsda-doom").mkdir(parents=True, exist_ok=True)
         return ["/usr/games/dsda-doom", "-iwad", "/usr/share/games/doom/" + game + ".wad",
-                "-fullscreen", "-width", str(width), "-height", str(height)]
+                "-window" if windowed else "-fullscreen", "-width", str(width), "-height", str(height)]
     if game == "neverball":
         settings(home / ".neverball/neverballrc",
-                 {"fullscreen": 1, "width": width, "height": height}, " ")
+                 {"fullscreen": int(not windowed), "width": width, "height": height}, " ")
     else:
         folder = home / ".lbreakouthd"
         for name in ("themes", "levels"):
             (folder / name).mkdir(parents=True, exist_ok=True)
-        settings(folder / "lbreakouthd.conf", {"mode": 0}, "=")
+        settings(folder / "lbreakouthd.conf", {"mode": (2 if width >= 1280 and height >= 720 else 1) if windowed else 0}, "=")
     return ["/usr/games/" + game]
 
 
@@ -50,16 +69,16 @@ def main(game):
     from gi.repository import Gtk, Gdk
     from applecy_ui import tr
     display = Gdk.Display.get_default()
-    monitor = display.get_primary_monitor() or display.get_monitor(0)
-    rect = monitor.get_geometry()
+    index, rect, windowed = game_display(display)
     try:
-        args = command(game, rect.width, rect.height, Path.home())
+        args = command(game, rect.width, rect.height, Path.home(), windowed)
         drivers = [d for d, key in (("wayland", "WAYLAND_DISPLAY"), ("x11", "DISPLAY")) if os.getenv(key)]
         for driver in drivers or [None]:
             env = os.environ.copy()
             if driver:
                 env["SDL_VIDEODRIVER"] = driver
             env["SDL_VIDEO_HIGHDPI_DISABLED"] = "1"
+            env["SDL_VIDEO_FULLSCREEN_DISPLAY"] = str(index)
             process = subprocess.Popen(args, env=env)
             try:
                 if process.wait(timeout=5) == 0:

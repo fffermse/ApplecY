@@ -90,7 +90,7 @@ from gi.repository import Gdk, GdkPixbuf, Gio, GLib, Gtk, GtkLayerShell
 
 from applecy_network import NetworkPane
 from applecy_privacy import show as show_privacy
-from applecy_setup_scene import AMBIENT, Lagoon, SetupAudio
+from applecy_setup_scene import AMBIENT, Lagoon, SetupAudio, Horizon
 from applecy_ui import animations_enabled
 
 
@@ -131,7 +131,11 @@ class Wizard:
         self.lagoon = Lagoon()
         self.lagoon.motion(self.motion)
         surface.add(self.lagoon)
-        self.window.add(surface)
+        self.stage = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE,
+                               transition_duration=360 if self.motion else 0)
+        self.stage.add_named(self.welcome_screen(None), "intro")
+        self.stage.add_named(surface, "setup")
+        self.window.add(self.stage)
         self.pages = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE,
                                transition_duration=210 if self.motion else 0,
                                valign=Gtk.Align.CENTER, halign=Gtk.Align.FILL)
@@ -147,6 +151,39 @@ class Wizard:
             self.monitors_changed()
         self.move_here(self.target)
         self.show_page()
+        self.stage.set_visible_child_name("intro")
+        self.enter.grab_focus()
+
+    def welcome_screen(self, monitor):
+        surface = Gtk.Overlay()
+        backdrop = Horizon()
+        surface.add(backdrop)
+        backdrop.connect("map", lambda *_: backdrop.motion(self.motion and monitor is None))
+        backdrop.connect("unmap", lambda *_: backdrop.motion(False))
+        panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=13,
+                        halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        panel.add(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(MARK, 104, 104, True)))
+        title = Gtk.Label(label="Welcome!")
+        title.get_style_context().add_class("arrival-title")
+        panel.add(title)
+        caption = Gtk.Label(label=self.tr("Начнём настройку Averon", "Let's set up Averon"))
+        caption.get_style_context().add_class("arrival-caption")
+        panel.add(caption)
+        arrow = Gtk.Button(label="→", halign=Gtk.Align.CENTER, margin_top=16)
+        arrow.get_style_context().add_class("arrival-next")
+        arrow.get_accessible().set_name(self.tr("Продолжить на этом экране", "Continue on this display"))
+        def enter(*_):
+            self.audio.pulse()
+            if monitor is not None:
+                self.move_here(monitor)
+            self.stage.set_visible_child_name("setup")
+            self.forward.grab_focus()
+        arrow.connect("clicked", enter)
+        if monitor is None:
+            self.enter = arrow
+        panel.add(arrow)
+        surface.add_overlay(panel)
+        return surface
 
     def drawn(self, *_):
         self.window.disconnect(self.first_frame)
@@ -187,12 +224,7 @@ class Wizard:
                 GtkLayerShell.set_anchor(screen, edge, True)
             screen.set_name("applecy-setup")
             screen.get_style_context().add_class("wizard-display")
-            panel = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=18,
-                            halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
-            panel.add(Gtk.Image.new_from_pixbuf(GdkPixbuf.Pixbuf.new_from_file_at_scale(MARK, 96, 96, True)))
-            panel.add(self.button(self.tr("Открыть настройку здесь", "Set up on this screen"),
-                                  lambda _, m=monitor: self.move_here(m), True))
-            screen.add(panel)
+            screen.add(self.welcome_screen(monitor))
             screen.show_all()
         if monitors and self.target not in monitors:
             self.move_here(monitors[0])

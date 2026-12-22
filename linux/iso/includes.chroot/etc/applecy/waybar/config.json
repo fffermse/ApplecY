@@ -44,7 +44,7 @@
     "on-click": "minimize-raise",
     "on-click-middle": "close",
     "on-click-right": "close",
-    "all-outputs": false
+    "all-outputs": true
   },
   "tray": {
     "spacing": 10

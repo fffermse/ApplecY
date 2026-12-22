@@ -206,7 +206,8 @@ class Bay:
             self.finished=slot==36 and data.get('finished') is True
         self.audio.muted=data.get('muted') is True
         self.mix()
-        self.window.fullscreen()
+        from averon_games import present_game
+        present_game(self.window)
         self.window.show_all()
         GLib.timeout_add(33,self.tick)
 

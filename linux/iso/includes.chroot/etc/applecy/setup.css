@@ -134,10 +134,19 @@
   background-image: linear-gradient(to bottom, #ffffff, #eff9fa);
 }
 
-#applecy-setup.wizard-display {
-  background-image: url("/usr/share/applecy/glass-waves.png"),
-    radial-gradient(ellipse at center, #348abb, #174a81 60%, #092854);
-  background-repeat: no-repeat;
-  background-size: 100% 32%, 100% 100%;
-  background-position: center bottom, center;
+#applecy-setup label.arrival-title {
+  color: white; font: 300 68px "Segoe UI Light", "Segoe UI", "Noto Sans", sans-serif;
+  letter-spacing: -2px; text-shadow: 0 2px 6px rgba(0,55,132,.35);
 }
+#applecy-setup label.arrival-caption {
+  font: 20px "Segoe UI", "Noto Sans", sans-serif; color: #ebffff;
+}
+#applecy-setup button.arrival-next {
+  padding: 0; min-height: 64px; min-width: 64px; border-radius: 50%;
+  border: 2px solid white; font: 35px "DejaVu Sans";
+  background: linear-gradient(rgba(255,255,255,.38),rgba(189,241,255,.08));
+  box-shadow: 0 4px 13px rgba(0,53,119,.26);
+}
+#applecy-setup button.arrival-next label { color: white; text-shadow: none; }
+#applecy-setup button.arrival-next:hover { background: rgba(215,255,255,.46); }
+#applecy-setup button.arrival-next:active { background: rgba(0,88,171,.6); }

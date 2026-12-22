@@ -183,14 +183,46 @@ class Arcade(Gtk.Application):
         library = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
         games.prepend_page(library, label(tr("Коллекция", "Library")))
         notice = label("", subtitle=True)
-        def launch(_, name):
+        windowed = Gtk.CheckButton.new_with_label(tr("Запускать в окне", "Launch in a window"))
+        windowed.set_active(view.get_display().get_n_monitors() > 1)
+        library.add(windowed)
+
+        def restore(failed):
+            if failed:
+                notice.set_text(tr("Игра завершилась с ошибкой. Попробуйте другой режим экрана.",
+                                   "Game exited with an error. Try another display mode."))
+            view.show()
+            view.present()
+
+        def exited(process, result):
             try:
-                lib = "/usr/local/lib/applecy/"
-                argv = (lib + name,) if name == "applecy-surf" else (sys.executable, lib + "averon_games.py", name)
-                Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE)
-                notice.set_text("")
+                process.wait_check_finish(result)
             except GLib.Error:
-                notice.set_text(tr("Не удалось запустить игру.", "Game could not start."))
+                restore(True)
+            else:
+                restore(False)
+
+        def start(argv, launcher):
+            try:
+                process = launcher.spawnv(argv)
+                process.wait_check_async(None, exited)
+            except GLib.Error:
+                restore(True)
+            return GLib.SOURCE_REMOVE
+
+        def launch(_, name):
+            lib = "/usr/local/lib/applecy/"
+            argv = (lib + name,) if name == "applecy-surf" else (sys.executable, lib + "averon_games.py", name)
+            display = view.get_display()
+            monitor = display.get_monitor_at_window(view.get_window())
+            index = next((i for i in range(display.get_n_monitors()) if display.get_monitor(i) == monitor), 0)
+            launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.NONE)
+            launcher.setenv("AVERON_GAME_MONITOR", str(index), True)
+            launcher.setenv("AVERON_GAME_WINDOWED", "1" if windowed.get_active() else "0", True)
+            notice.set_text("")
+            view.hide()
+            GLib.timeout_add(100, start, argv, launcher)
+
         for game, title, caption in (
                 ("applecy-surf", "Bubble Surf  ·  H-main", tr("Праздник в бухте", "Ride the waves with Bubble")),
                 ("freedoom1", "Freedoom · Phase 1", tr("Научно-фантастический шутер", "Sci-fi shooter")),
@@ -230,7 +262,7 @@ class Arcade(Gtk.Application):
                 view.fullscreen()
             return True
         view.connect("key-press-event", fullscreen)
-        view.fullscreen()
+        view.maximize()
         view.show_all()
         games.set_current_page(0)
         view.present()

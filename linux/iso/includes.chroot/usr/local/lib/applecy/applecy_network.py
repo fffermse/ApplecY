@@ -1,4 +1,5 @@
 """Averon's Wi-Fi panel, shared by first-run setup and the desktop."""
+import time
 import uuid
 import getpass
 from pathlib import Path
@@ -61,12 +62,41 @@ def available(choices):
     return points
 
 
+def wifi_issue(devices, tr):
+    for device in devices:
+        active = device.get_active_connection()
+        if not active or device.get_state() != NM.DeviceState.ACTIVATED:
+            continue
+        if not (active.get_default() or active.get_default6()):
+            return tr("Wi-Fi подключён, но не используется как основной маршрут.",
+                      "Wi-Fi is connected but is not the default route.")
+        configs = (active.get_ip4_config(), active.get_ip6_config())
+        if not any(conf and conf.get_nameservers() for conf in configs):
+            return tr("В профиле Wi-Fi нет DNS-серверов. Проверьте настройки DHCP на роутере.",
+                      "No DNS servers in the Wi-Fi profile. Check the router's DHCP settings.")
+    return ""
+
+
+def retain_scan(cache, live, now):
+    """Bridge short gaps during scans. Cached rows are display-only."""
+    for key, record in live.items():
+        cache[key] = (now, record)
+    points = live.copy()
+    for key, (seen, record) in list(cache.items()):
+        if now - seen >= 16:
+            del cache[key]
+        elif key not in live:
+            points[key] = (*record[:2], False)
+    return points, points.keys() - live.keys()
+
+
 def profile_for(network_name, raw, protection, password):
     connection = NM.SimpleConnection.new()
     details = NM.SettingConnection.new()
     details.props.id = network_name
     details.props.uuid = str(uuid.uuid4())
     details.props.type = "802-11-wireless"
+    details.props.autoconnect_retries = 1
     details.add_permission("user", getpass.getuser(), None)
     connection.add_setting(details)
     wifi = NM.SettingWireless.new()
@@ -91,6 +121,9 @@ class NetworkPane(Gtk.Box):
         self.busy = False
         self.activation = None
         self.failed_key = None
+        self.cache = {}
+        self.last_scan = -20
+        self.pending = None
         self.request = Gio.Cancellable()
         self.timer = None
         self.status = label()
@@ -119,7 +152,7 @@ class NetworkPane(Gtk.Box):
         scroll.get_style_context().add_class("applecy-list")
         scroll.add(self.networks)
         self.pack_start(scroll, True, True, 0)
-        self.action = button(self.tr("Подключиться", "Connect"), lambda _button: self.connect_selected(), True)
+        self.action = button(self.tr("Подключиться", "Connect"), lambda _button: self.cancel_attempt() if self.pending else self.connect_selected(), True)
         self.action.set_halign(Gtk.Align.END)
         self.pack_start(self.action, False, False, 0)
         self.connect("destroy", self.dispose_panel)
@@ -132,8 +165,7 @@ class NetworkPane(Gtk.Box):
 
     def dispose_panel(self, _widget):
         self.request.cancel()
-        if self.activation:
-            self.activation.disconnect(self.activation_handler)
+        self.cancel_attempt()
         if self.timer:
             GLib.source_remove(self.timer)
 
@@ -159,10 +191,14 @@ class NetworkPane(Gtk.Box):
         return True
 
     def scan(self, _button=None):
-        if not self.client or not self.client.wireless_get_enabled():
+        if self.busy or not self.client or not self.client.wireless_get_enabled():
             return
-        self.error = ""
+        self.last_scan = time.monotonic()
+        if _button:
+            self.error = ""
         for device in self.devices():
+            if not device.get_managed() or device.get_state() < NM.DeviceState.DISCONNECTED:
+                continue
             device.request_scan_async(self.request, self.scanned)
 
     def scanned(self, device, result):
@@ -182,13 +218,17 @@ class NetworkPane(Gtk.Box):
         self.wifi.set_state(enabled)
         self.wifi.set_active(enabled)
         self.wifi.handler_unblock(self.wifi_handler)
-        self.wifi.set_sensitive(bool(choices) and self.client.wireless_hardware_get_enabled())
-        self.rescan.set_sensitive(bool(choices) and enabled)
+        self.wifi.set_sensitive(not self.busy and bool(choices) and self.client.wireless_hardware_get_enabled())
+        self.rescan.set_sensitive(not self.busy and bool(choices) and enabled)
 
         connectivity = self.client.get_connectivity()
         status = self.client.get_state()
         if not self.client.get_nm_running():
             message = self.tr("Сетевые настройки недоступны.", "Network settings are unavailable.")
+        elif status == NM.State.CONNECTING:
+            message = self.tr("Настройка сети…", "Setting up network…")
+        elif status in (NM.State.CONNECTED_LOCAL, NM.State.CONNECTED_SITE, NM.State.CONNECTED_GLOBAL) and not self.client.connectivity_check_get_enabled():
+            message = self.tr("Сеть подключена. Проверка интернета отключена.", "Connected. Internet checks are disabled.")
         elif connectivity == NM.ConnectivityState.FULL:
             message = self.tr("Интернет подключён.", "Internet connected.")
         elif connectivity == NM.ConnectivityState.PORTAL:
@@ -200,9 +240,12 @@ class NetworkPane(Gtk.Box):
             message = self.tr("Активного подключения пока нет.", "There is no active connection.")
         self.status.set_text(message)
 
-        notice = self.error
-        if self.busy:
-            notice = self.tr("Подключаюсь к сети…", "Connecting to the network…")
+        notice = self.error or wifi_issue(choices, self.tr)
+        if self.pending:
+            left = max(0, int(self.deadline - time.monotonic() + 0.99))
+            notice = self.tr(f"Подключение · осталось до {left} с", f"Connecting · up to {left} s left")
+        elif self.busy:
+            notice = self.tr("Отключение…", "Disconnecting…")
         self.notice.set_text(notice)
         self.notice.set_visible(bool(notice))
         if not choices:
@@ -213,13 +256,19 @@ class NetworkPane(Gtk.Box):
             empty = self.tr("Нет доступных сетей Wi-Fi.", "No Wi-Fi networks are available.")
         self.placeholder.set_text(empty)
 
-        points = available(choices) if enabled else {}
+        if not enabled:
+            self.cache.clear()
+        now = time.monotonic()
+        live = available(choices) if enabled else {}
+        if enabled and choices and not live and not self.busy and now - self.last_scan >= 15:
+            self.scan()
+        points, stale = retain_scan(self.cache, live, now)
         selected = self.networks.get_selected_row()
         selection = selected.key if selected else None
         records = sorted(points.items(), key=lambda item: (
-            not item[1][2], -item[1][1].get_strength(), item[0][0]
+            not item[1][2], -((item[1][1].get_strength() + 24) // 25), item[0][0], item[0][2]
         ))
-        signature = tuple((key, device.get_path(), point.get_path(), connected, (point.get_strength() + 24) // 25)
+        signature = tuple((key, key in stale, device.get_path(), point.get_path(), connected, (point.get_strength() + 24) // 25)
                           for key, (device, point, connected) in records)
         if signature != getattr(self, "signature", None):
             self.signature = signature
@@ -242,7 +291,10 @@ class NetworkPane(Gtk.Box):
                      "network-wireless-signal-excellent-symbolic")[strength],
                     Gtk.IconSize.MENU
                 )
-                if connected:
+                if key in stale:
+                    row.set_sensitive(False)
+                    content.pack_end(label(self.tr("Поиск…", "Searching…"), subtitle=True), False, False, 0)
+                elif connected:
                     content.pack_end(label(self.tr("Подключено", "Connected"), subtitle=True), False, False, 0)
                 content.pack_end(signal, False, False, 0)
                 if key[1]:
@@ -257,7 +309,11 @@ class NetworkPane(Gtk.Box):
         return GLib.SOURCE_CONTINUE
 
     def selection_changed(self, _list, row):
-        self.action.set_sensitive(row is not None and not self.busy)
+        if self.pending:
+            self.action.set_sensitive(True)
+            self.action.set_label(self.tr("Отменить", "Cancel"))
+            return
+        self.action.set_sensitive(row is not None and row.get_sensitive() and not self.busy)
         self.action.set_label(self.tr("Отключиться", "Disconnect") if row and row.connected else
                               self.tr("Подключиться", "Connect"))
 
@@ -265,13 +321,47 @@ class NetworkPane(Gtk.Box):
         self.error = self.tr("Не удалось изменить подключение. Проверь пароль и параметры сети.",
                              "Could not change the connection. Check its password and settings.")
 
-    def finished(self, finish, result, key=None):
-        if self.request.is_cancelled():
+    def start_attempt(self, profile, device, point, key, new=False):
+        token = self.pending = Gio.Cancellable()
+        self.busy = True
+        self.deadline = time.monotonic() + 35
+        self.timeout_id = GLib.timeout_add(35000, self.cancel_attempt, True)
+        start = self.client.add_and_activate_connection_async if new else self.client.activate_connection_async
+        finish = self.client.add_and_activate_connection_finish if new else self.client.activate_connection_finish
+        start(profile, device, point.get_path(), token,
+              lambda client, result: self.finished(finish, result, key, token))
+        self.refresh()
+
+    def end_attempt(self):
+        if self.activation:
+            self.activation.handler_disconnect(self.activation_handler)
+            self.activation = None
+        if self.pending:
+            GLib.source_remove(self.timeout_id)
+            self.pending = None
+        self.busy = False
+
+    def cancel_attempt(self, expired=False):
+        if self.pending:
+            active, token = self.activation, self.pending
+            self.end_attempt()
+            token.cancel()
+            if active and active.get_state() == NM.ActiveConnectionState.ACTIVATING:
+                self.client.deactivate_connection_async(active, None, None)
+            if expired:
+                self.error = self.tr("За 35 секунд сеть не ответила. Повторите подключение.",
+                                     "Network did not respond within 35 seconds. Retry the connection.")
+            if not self.request.is_cancelled():
+                self.refresh()
+        return GLib.SOURCE_REMOVE
+
+    def finished(self, finish, result, key=None, token=None):
+        if self.request.is_cancelled() or token is not self.pending:
             return
         try:
             active = finish(result)
         except GLib.Error as exc:
-            self.busy = False
+            self.end_attempt()
             self.failed_key = key
             self.connection_error()
             self.error += " " + exc.message
@@ -281,7 +371,7 @@ class NetworkPane(Gtk.Box):
                 self.activation_handler = active.connect("notify::state", self.activation_changed, key)
                 self.activation_changed(active, None, key)
             else:
-                self.busy = False
+                self.end_attempt()
         self.refresh()
 
     def activation_changed(self, active, _property, key):
@@ -297,20 +387,28 @@ class NetworkPane(Gtk.Box):
                 self.error = self.tr("Проверьте пароль и подключитесь снова.", "Check the password and reconnect.")
             elif reason == reasons.IP_CONFIG_INVALID:
                 self.error = self.tr("Роутер не выдал IP-адрес.", "Router did not assign an IP address.")
-            elif reason in (reasons.DEVICE_REMOVED, reasons.DEVICE_DISCONNECTED, reasons.CONNECT_TIMEOUT):
-                self.error = self.tr("Проверьте адаптер или выберите другую строку этой сети.",
-                                     "Check the adapter or select another entry for this network.")
+            elif reason == reasons.DEVICE_REMOVED:
+                self.error = self.tr("Адаптер отключён.", "Adapter removed.")
+            else:
+                dev = self.client.get_device_by_iface(key[2])
+                code = dev.get_state_reason() if dev else None
+                if code == NM.DeviceStateReason.SSID_NOT_FOUND:
+                    self.error = self.tr("Точка доступа исчезла из зоны видимости.", "Access point out of range.")
+                elif code in (NM.DeviceStateReason.IP_CONFIG_UNAVAILABLE, NM.DeviceStateReason.DHCP_FAILED):
+                    self.error = self.tr("Не удалось получить IP по DHCP.", "DHCP address unavailable.")
+                elif code == NM.DeviceStateReason.SUPPLICANT_TIMEOUT:
+                    self.error = self.tr("Точка доступа не ответила при авторизации.", "Authentication timed out.")
+                else:
+                    self.error = self.tr("Соединение прервано", "Connection interrupted") + f" (NM {int(reason)}/{int(code or 0)})"
             self.error += " · " + key[2]
         else:
             return
-        active.handler_disconnect(self.activation_handler)
-        self.activation = None
-        self.busy = False
+        self.end_attempt()
         self.refresh()
 
     def connect_selected(self):
         row = self.networks.get_selected_row()
-        if not row or self.busy:
+        if not row or not row.get_sensitive() or self.busy:
             return
 
         self.error = ""
@@ -329,10 +427,7 @@ class NetworkPane(Gtk.Box):
             if (row.key != self.failed_key or protection == "profile") and (
                 setting and row.point.connection_valid(profile) and setting.get_ssid() and setting.get_ssid().get_data() == raw
             ):
-                self.busy = True
-                self.client.activate_connection_async(profile, row.device, row.point.get_path(), self.request,
-                    lambda client, result: self.finished(client.activate_connection_finish, result, row.key))
-                self.refresh()
+                self.start_attempt(profile, row.device, row.point, row.key)
                 return
 
         if protection == "profile":
@@ -368,7 +463,6 @@ class NetworkPane(Gtk.Box):
         if connected:
             self.refresh()
             return
-        self.busy = True
-        self.client.add_and_activate_connection_async(connection, device, point.get_path(), self.request,
-            lambda client, result: self.finished(client.add_and_activate_connection_finish, result, row.key))
-        self.refresh()
+        if adapter_label(device).startswith("USB"):
+            connection.get_setting_wireless().props.powersave = NM.SettingWirelessPowersave.DISABLE
+        self.start_attempt(connection, device, point, row.key, new=True)

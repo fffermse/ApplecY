@@ -125,7 +125,8 @@ class Surf:
         self.night = None
         self.reset()
         watch(self.theme)
-        self.view.fullscreen()
+        from averon_games import present_game
+        present_game(self.view)
         self.view.show_all()
 
     def theme(self,prefs):
