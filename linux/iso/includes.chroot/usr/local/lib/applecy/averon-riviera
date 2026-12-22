@@ -1,0 +1,212 @@
+#!/usr/bin/python3
+import math
+import subprocess
+import sys
+import time
+
+import cairo
+from applecy_ui import Gtk, button, tr, window
+from applecy_state import load, save
+from applecy_theme import current
+from gi.repository import GLib, Gdk, Gio
+from averon_riviera import Pool, WALL, transform
+
+
+class Riviera(Gtk.Application):
+    view = None
+
+    def __init__(self):
+        super().__init__(application_id="org.averon.Riviera")
+
+    def do_activate(self):
+        if self.view:
+            self.view.present()
+            return
+        self.view, body = window("Riviera", "riviera", 850, 554, self)
+        self.pool = Pool()
+        self.start = self.pulse = time.monotonic()
+        self.plate = cairo.ImageSurface.create_from_png(WALL)
+        self.cache = None
+        self.canvas = Gtk.DrawingArea(height_request=265)
+        self.canvas.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.canvas.connect("draw", self.draw)
+        self.canvas.connect("button-press-event", self.touch)
+        body.pack_start(self.canvas, True, True, 0)
+        row = Gtk.Box(spacing=8)
+        body.add(row)
+        self.duration = Gtk.ComboBoxText()
+        for minutes in (5, 15, 25, 45, 60):
+            self.duration.append(str(minutes), str(minutes)+tr(" минут"," min"))
+        self.duration.set_active_id("25")
+        self.duration.connect("changed", self.reset)
+        row.add(self.duration)
+        self.go = button("", self.toggle, True)
+        row.add(self.go)
+        row.add(button(tr("Сброс","Reset"), self.reset))
+        self.sound = Gtk.CheckButton(label=tr("Звук","Sound"))
+        self.sound.set_active(load("riviera.json",{}).get("sound",True) is True)
+        self.sound.connect("toggled",lambda b: save("riviera.json",{"sound":b.get_active()}))
+        row.add(self.sound)
+        row.pack_end(button(tr("На рабочий стол","Set wallpaper"),self.apply),False,False,0)
+        self.note = Gtk.Label(xalign=0, wrap=True)
+        self.note.set_text(tr("Коснись воды, чтобы пустить волну.","Tap the water to make ripples."))
+        body.add(self.note)
+        self.reset()
+        self.tick_id = GLib.timeout_add(100, self.tick)
+        self.canvas.add_tick_callback(self.frame)
+        self.last = 0
+        self.view.connect("destroy", self.closed)
+        self.view.show_all()
+
+    def closed(self, *_):
+        GLib.source_remove(self.tick_id)
+        self.view = None
+
+    def apply(self, *_):
+        prefs = load("preferences.json", {})
+        prefs.update(wallpaper=WALL, rotation="0", placement="fill")
+        if not save("preferences.json",prefs):
+            msg = tr("Не удалось сохранить обои.","Could not save wallpaper.")
+        elif prefs.get("night"):
+            msg = tr("Обои появятся при переходе на дневную тему.","Wallpaper saved for daytime.")
+        elif not prefs.get("animations",True):
+            msg = tr("Обои установлены. Анимации выключены в параметрах.","Wallpaper applied. Motion is disabled in Settings.")
+        else:
+            msg = tr("Живые обои установлены. Смена по таймеру отключена.","Live wallpaper applied. Wallpaper rotation is off.")
+        self.note.set_text(msg)
+        self.play("drop")
+
+    def play(self, name):
+        if self.sound.get_active() and not current.get("quiet"):
+            if name == "drop":
+                now = time.monotonic()
+                if now-getattr(self, "last_drop", -1) < .15:
+                    return
+                self.last_drop = now
+            try:
+                subprocess.Popen(["pw-play","/usr/share/applecy/sounds/riviera-"+name+".wav"],
+                                 stderr=subprocess.DEVNULL)
+            except OSError:
+                pass
+
+    def reset(self, *_):
+        self.deadline = None
+        self.remaining = self.total = int(self.duration.get_active_id())*60
+        self.duration.set_sensitive(True)
+        self.go.set_label(tr("Начать","Start"))
+        self.canvas.queue_draw()
+
+    def toggle(self, *_):
+        self.pulse = time.monotonic()
+        if self.deadline is None:
+            if not self.remaining:
+                self.reset()
+            self.deadline = time.monotonic()+self.remaining
+            self.go.set_label(tr("Пауза","Pause"))
+            self.duration.set_sensitive(False)
+            self.play("start")
+        else:
+            if not self.advance():
+                self.deadline = None
+                self.go.set_label(tr("Продолжить","Resume"))
+                self.play("pause")
+        self.canvas.queue_draw()
+
+    def advance(self):
+        self.remaining = max(0,self.deadline-time.monotonic())
+        if self.remaining:
+            return False
+        self.deadline = None
+        self.duration.set_sensitive(True)
+        self.go.set_label(tr("Ещё раз","Again"))
+        self.pulse = time.monotonic()
+        self.play("finish")
+        self.send_notification("riviera", Gio.Notification.new(tr("Riviera · Время вышло","Riviera · Time is up")))
+        return True
+
+    def tick(self):
+        if self.deadline is not None:
+            prev = math.ceil(self.remaining)
+            self.advance()
+            if math.ceil(self.remaining) != prev:
+                self.canvas.queue_draw()
+        return True
+
+    def touch(self, widget, event):
+        if (event.button == 1 and current.get("animations",True) and
+                self.pool.touch(widget.get_allocated_width(),widget.get_allocated_height(),
+                                event.x,event.y,time.monotonic()-self.start)):
+            self.play("drop")
+
+    def frame(self, widget, clock):
+        now = clock.get_frame_time()
+        if current.get("animations", True) and now-self.last >= 31000:
+            self.last = now
+            widget.queue_draw()
+        return True
+
+    def draw(self, widget, c):
+        w,h = widget.get_allocated_width(),widget.get_allocated_height()
+        moving = current.get("animations", True)
+        t = time.monotonic()-self.start if moving else 0
+        if not self.cache or self.cache.get_width()!=w or self.cache.get_height()!=h:
+            self.cache = cairo.ImageSurface(cairo.FORMAT_RGB24,w,h)
+            ctx = cairo.Context(self.cache)
+            s,x,y = transform(w,h)
+            ctx.translate(x,y)
+            ctx.scale(s,s)
+            ctx.set_source_surface(self.plate)
+            ctx.get_source().set_extend(cairo.EXTEND_PAD)
+            ctx.paint()
+        c.set_source_surface(self.cache)
+        c.paint()
+        self.pool.draw(c,w,h,t)
+        # A glass chronometer suspended above the horizon.
+        c.save()
+        c.translate(w*.5,h*.285)
+        scale = min(1.3,h/440)*(1-.11*math.exp(-6*t) if moving else 1)
+        if moving:
+            age = time.monotonic()-self.pulse
+            scale *= 1-.065*math.exp(-7*age)*math.sin(13*age)
+        c.scale(scale,scale)
+        if moving and self.deadline:
+            for phase in (0,.5):
+                step = (t/3+phase)%1
+                c.arc(0,0,92+step*24,0,math.tau)
+                c.set_line_width(2)
+                c.set_source_rgba(.8,1,1,.6*(1-step)**2)
+                c.stroke()
+        c.arc(0,0,92,0,math.tau)
+        glass = cairo.LinearGradient(0,-92,0,92)
+        glass.add_color_stop_rgba(0,.64,.94,1,.84)
+        glass.add_color_stop_rgba(.43,.025,.40,.74,.85)
+        glass.add_color_stop_rgba(.44,.015,.22,.52,.9)
+        glass.add_color_stop_rgba(1,.01,.68,.85,.85)
+        c.set_source(glass)
+        c.fill_preserve()
+        c.set_source_rgba(1,1,1,.85)
+        c.set_line_width(1.6)
+        c.stroke()
+        c.arc(0,0,84,0,math.tau)
+        c.set_line_width(4)
+        c.set_source_rgba(1,1,1,.32)
+        c.stroke()
+        c.arc(0,0,84,-math.pi/2,math.tau*(1-self.remaining/self.total)-math.pi/2)
+        c.set_source_rgb(.81,1,.28)
+        c.stroke()
+        def text(value, size, y):
+            c.select_font_face("DejaVu Sans",0,1)
+            c.set_font_size(size)
+            c.set_source_rgb(1,1,1)
+            c.move_to(-c.text_extents(value)[4]/2,y)
+            c.show_text(value)
+        text("R I V I E R A",13,-31)
+        text("%02d:%02d" % divmod(math.ceil(self.remaining),60),42,16)
+        text(tr("Готово","Done") if not self.remaining else
+             tr("Время идёт","Running") if self.deadline else
+             tr("Пауза","Paused") if self.remaining<self.total else tr("Таймер","Timer"),13,45)
+        c.restore()
+
+
+if __name__ == "__main__":
+    sys.exit(Riviera().run(sys.argv))

@@ -1,0 +1,105 @@
+#!/usr/bin/python3
+"""Open a user-initiated ChatGPT or Codex session from Averon INFO."""
+from pathlib import Path
+import sys
+
+sys.path.insert(0, "/usr/local/lib/applecy")
+
+from applecy_ui import Gtk, button, image, label, tr, window
+from gi.repository import Gio, GLib
+
+BINARY = Path(__file__).resolve().with_name("codex")
+TERMINAL = "/usr/bin/foot"
+EGLE = "/usr/local/lib/applecy/applecy-egle"
+
+
+class Info(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.applecy.Info")
+        self.view = None
+        legacy = Path.home() / "ApplecY Workspace"
+        self.workspace = legacy if legacy.is_dir() else Path.home() / "Averon Workspace"
+
+    def do_activate(self):
+        if self.view:
+            self.view.present()
+            return
+        self.view, content = window("INFO · ChatGPT", "mark", 545, 430, self)
+        self.view.connect("destroy", self.closed)
+        banner = Gtk.Box(spacing=10)
+        banner.get_style_context().add_class("aero-banner")
+        banner.add(image("mark", 45))
+        caption = label("INFO · ChatGPT")
+        caption.get_style_context().add_class("applecy-heading")
+        banner.pack_start(caption, True, True, 0)
+        content.add(banner)
+        content.add(button(tr("Открыть ChatGPT в Velora", "Open ChatGPT in Velora"),
+                           lambda *_: self.launch((EGLE, "https://chatgpt.com/"))))
+        content.add(Gtk.Separator())
+        title = label(tr("Codex на этом компьютере", "Codex on this computer"))
+        title.get_style_context().add_class("applecy-heading")
+        content.add(title)
+        content.add(label(tr("Отдельный сеанс для работы с файлами и командами Averon. Нужен интернет.",
+                             "A separate session for working with Averon files and commands. Internet access is required."),
+                          subtitle=True))
+        tools = Gtk.Box(spacing=8)
+        tools.add(button(tr("Выбрать папку…", "Choose folder…"), self.choose))
+        self.location = label(str(self.workspace), subtitle=True)
+        self.location.set_selectable(True)
+        tools.pack_start(self.location, True, True, 0)
+        content.add(tools)
+        self.write = Gtk.CheckButton(label=tr("Разрешить запись в выбранной папке", "Allow writes in the selected folder"))
+        content.add(self.write)
+        actions = Gtk.Box(spacing=8)
+        actions.add(button(tr("Войти по коду", "Sign in with a device code"), self.login))
+        actions.pack_start(button(tr("Запустить Codex", "Start Codex"), self.start, primary=True), True, True, 0)
+        content.add(actions)
+        self.status = label("", subtitle=True)
+        content.add(self.status)
+        self.view.show_all()
+        self.view.present()
+
+    def closed(self, *_):
+        self.view = None
+
+    def choose(self, _button):
+        picker = Gtk.FileChooserNative.new("Codex Workspace", self.view, Gtk.FileChooserAction.SELECT_FOLDER,
+                                           tr("Выбрать", "Choose"), tr("Отмена", "Cancel"))
+        picker.set_local_only(True)
+        picker.set_current_folder(str(self.workspace if self.workspace.is_dir() else Path.home()))
+        if picker.run() == Gtk.ResponseType.ACCEPT:
+            source = picker.get_filename()
+            if source:
+                self.workspace = Path(source)
+                self.location.set_text(str(self.workspace))
+                self.status.set_text("")
+        picker.destroy()
+
+    def launch(self, argv):
+        try:
+            Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE)
+        except GLib.Error:
+            self.status.set_text(tr("Не удалось запустить приложение.", "Could not start the application."))
+
+    def terminal(self, args):
+        if not BINARY.is_file():
+            self.status.set_text(tr("Codex отсутствует в этом образе.", "Codex is missing from this image."))
+            return
+        self.launch((TERMINAL, "--hold", "--title=Averon INFO · Codex", str(BINARY), *args))
+
+    def login(self, _button):
+        self.terminal(("login", "--device-auth"))
+
+    def start(self, _button):
+        try:
+            self.workspace.mkdir(parents=True, exist_ok=True)
+            folder = self.workspace.resolve(strict=True)
+        except OSError:
+            self.status.set_text(tr("Не удалось открыть рабочую папку.", "Could not open the workspace folder."))
+            return
+        sandbox = "workspace-write" if self.write.get_active() else "read-only"
+        self.terminal(("--cd", str(folder), "--sandbox", sandbox, "--ask-for-approval", "on-request"))
+
+
+if __name__ == "__main__":
+    sys.exit(Info().run(sys.argv))

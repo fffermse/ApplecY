@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Bubble Surf · Bay Festival
+Name[ru]=Bubble Surf · Праздник в бухте
+Comment=H-main • Ride the waves with Bubble
+Comment[ru]=H-main • Летняя история и аркада с Пузырьком
+Exec=/usr/local/lib/applecy/applecy-surf
+Icon=/usr/share/applecy/icons/surf.png
+Categories=Game;ArcadeGame;
+Terminal=false

@@ -1,0 +1,152 @@
+#applecy-setup {
+  background: #23446d;
+  color: #173d51;
+  font: 14px "Segoe UI", "Noto Sans", sans-serif;
+}
+
+#applecy-setup .wizard-header,
+#applecy-setup .wizard-footer {
+  background-image: url("/usr/share/applecy/glass-waves.png"),
+    linear-gradient(to bottom, rgba(247, 255, 255, .97), rgba(211, 226, 252, .94));
+  background-position: right center, center;
+  background-repeat: no-repeat;
+  background-size: 390px 86px, 100% 100%;
+  border: 1px solid rgba(236, 255, 255, .97);
+  border-radius: 21px;
+  padding: 8px 13px;
+  box-shadow: inset 0 0 0 1px rgba(111, 178, 191, .58);
+}
+#applecy-setup .wizard-title {
+  color: #173f56;
+  font: 600 24px "Segoe UI", "Noto Sans", sans-serif;
+  letter-spacing: -.3px;
+  margin-bottom: 4px;
+}
+#applecy-setup progressbar trough {
+  min-height: 5px;
+  border-radius: 7px;
+  border: 1px solid #8ebdc4;
+  background: #e7f6f7;
+}
+#applecy-setup progressbar progress {
+  min-height: 5px;
+  border-radius: 7px;
+  border-color: #7ab87e;
+  background-image: linear-gradient(to bottom, #d5faff, #87bfdc);
+}
+
+#applecy-setup .wizard-sidebar {
+  background: rgba(230, 243, 255, .92);
+  border: 1px solid #d5f8fb;
+  border-radius: 16px;
+  box-shadow: inset 0 0 0 1px rgba(104, 173, 192, .54);
+  padding: 6px;
+}
+#applecy-setup viewport { background: transparent; }
+#applecy-setup .step, #applecy-setup .step-current {
+  color: #264e60;
+  font-size: 12px;
+  padding: 5px 6px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+}
+#applecy-setup .step-current {
+  background-image: linear-gradient(to bottom, #fbfff4, #ccebd8);
+  border-color: #a4d0b9;
+  color: #22534b;
+  font-weight: 800;
+}
+#applecy-setup .step-mark {
+  background: rgba(255, 255, 255, .77);
+  border: 1px solid #b2d8de;
+  border-radius: 10px;
+  min-width: 20px;
+  min-height: 20px;
+  color: #275568;
+  font-size: 10px;
+}
+
+#applecy-setup .wizard-panel {
+  background-image: linear-gradient(to bottom, rgba(251, 255, 255, .98), rgba(226, 238, 251, .96));
+  border: 1px solid #cff2f5;
+  border-radius: 22px;
+  color: #173d51;
+  box-shadow: inset 0 0 0 1px rgba(116, 179, 197, .4);
+}
+#applecy-setup .wizard-welcome {
+  background-image: url("/usr/share/applecy/glass-waves.png"),
+    linear-gradient(132deg, rgba(248, 255, 255, .98), rgba(190, 219, 251, .95), rgba(223, 239, 251, .93));
+  background-position: right bottom, center;
+  background-size: 360px 90px, 100% 100%;
+  background-repeat: no-repeat;
+  border: 1px solid #b6dce1;
+  border-radius: 17px;
+  padding: 14px 16px;
+  box-shadow: inset 0 1px #fff;
+}
+#applecy-setup .page-title {
+  color: #204860;
+  font: 600 27px "Segoe UI", "Noto Sans", sans-serif;
+  letter-spacing: -.35px;
+  margin-bottom: 4px;
+}
+#applecy-setup .field-title { color: #284f64; font-weight: 700; }
+#applecy-setup .wizard-note, #applecy-setup .license-text {
+  background: #edf9fa;
+  border: 1px solid #b8dce2;
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+#applecy-setup .wizard-message { color: #244b62; font-weight: 700; }
+#applecy-setup .wizard-track { color: #285671; font-size: 12px; }
+#applecy-setup popover.wizard-audio { background: #ecfafa; color: #244b62; border: 1px solid #83b9cc; border-radius: 14px; }
+
+#applecy-setup button {
+  background-image: linear-gradient(to bottom, #ffffff, #eefbfd 49%, #d0edf2 50%, #e4f6f7);
+  border: 1px solid #99c4d2;
+  border-radius: 15px;
+  color: #214e63;
+  padding: 5px 13px;
+  box-shadow: inset 0 1px #fff;
+  text-shadow: none;
+  transition: background-image 110ms ease, border-color 110ms ease;
+}
+#applecy-setup button.wizard-primary {
+  background-image: linear-gradient(to bottom, #f8ffed, #e1f4d0 49%, #bbdfae 50%, #d9eec7);
+  border-color: #92bd97;
+  color: #244f3e;
+  font-weight: 800;
+  min-width: 85px;
+}
+#applecy-setup button:hover { background-image: linear-gradient(to bottom, #ffffff, #d5f2f5); border-color: #71acb9; }
+#applecy-setup button.wizard-primary:hover { background-image: linear-gradient(to bottom, #fbfff0, #c8e6ab); }
+#applecy-setup button:active { background-image: linear-gradient(to bottom, #cde8ed, #f2fbfb); box-shadow: inset 0 1px #8db4bc; }
+#applecy-setup button:focus, #applecy-setup entry:focus {
+  outline: 2px solid #287294;
+  outline-offset: -2px;
+}
+#applecy-setup button:disabled { opacity: .53; }
+#applecy-setup entry {
+  min-height: 25px;
+  border-radius: 11px;
+  border-color: #9dcbd3;
+  color: #183e52;
+  background-image: linear-gradient(to bottom, #ffffff, #eff9fa);
+}
+
+#applecy-setup label.arrival-title {
+  color: white; font: 300 68px "Segoe UI Light", "Segoe UI", "Noto Sans", sans-serif;
+  letter-spacing: -2px; text-shadow: 0 2px 6px rgba(0,55,132,.35);
+}
+#applecy-setup label.arrival-caption {
+  font: 20px "Segoe UI", "Noto Sans", sans-serif; color: #ebffff;
+}
+#applecy-setup button.arrival-next {
+  padding: 0; min-height: 64px; min-width: 64px; border-radius: 50%;
+  border: 2px solid white; font: 35px "DejaVu Sans";
+  background: linear-gradient(rgba(255,255,255,.38),rgba(189,241,255,.08));
+  box-shadow: 0 4px 13px rgba(0,53,119,.26);
+}
+#applecy-setup button.arrival-next label { color: white; text-shadow: none; }
+#applecy-setup button.arrival-next:hover { background: rgba(215,255,255,.46); }
+#applecy-setup button.arrival-next:active { background: rgba(0,88,171,.6); }

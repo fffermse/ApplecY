@@ -1,0 +1,282 @@
+#!/usr/bin/python3
+"""Averon's original, offline puzzle games."""
+from collections import deque
+import random
+import sys
+
+from applecy_ui import Gtk, button, image, label, tr, window
+from gi.repository import Gdk, Gio, GLib
+
+DIRECTIONS = ((0, -1), (1, 0), (0, 1), (-1, 0))
+PIPES = ("·", "╵", "╶", "└", "╷", "│", "┌", "├", "╴", "┘", "─", "┴", "┐", "┤", "┬", "┼")
+MAP = (
+    "#######",
+    "#·◇···#",
+    "#·#·#◇#",
+    "#·◇···#",
+    "##·#··#",
+    "#◇····#",
+    "#######",
+)
+
+
+def neighbors(cell, width):
+    x, y = cell % width, cell // width
+    for direction, (dx, dy) in enumerate(DIRECTIONS):
+        px, py = x + dx, y + dy
+        if 0 <= px < width and 0 <= py < width:
+            yield direction, py * width + px
+
+
+class Circuit:
+    WIDTH = 5
+
+    def __init__(self, page, status):
+        self.status = status
+        grid = Gtk.Grid(row_spacing=5, column_spacing=5, halign=Gtk.Align.CENTER)
+        page.add(grid)
+        self.tiles = []
+        for index in range(self.WIDTH ** 2):
+            tile = button("", lambda _button, cell=index: self.turn(cell))
+            tile.get_style_context().add_class("arcade-cell")
+            tile.get_accessible().set_name(tr(f"Труба {index + 1}", f"Pipe {index + 1}"))
+            grid.attach(tile, index % self.WIDTH, index // self.WIDTH, 1, 1)
+            self.tiles.append(tile)
+        page.add(button(tr("Новая схема", "New circuit"), lambda *_: self.reset()))
+        self.reset()
+
+    def reset(self):
+        solved = [0] * len(self.tiles)
+        visited, stack = {0}, [0]
+        while stack:
+            source = stack[-1]
+            available = [(direction, target) for direction, target in neighbors(source, self.WIDTH)
+                         if target not in visited]
+            if not available:
+                stack.pop()
+                continue
+            direction, target = random.choice(available)
+            solved[source] |= 1 << direction
+            solved[target] |= 1 << ((direction + 2) % 4)
+            visited.add(target)
+            stack.append(target)
+        self.pipes = [self.rotate(pipe, random.randrange(4)) for pipe in solved]
+        self.moves = 0
+        if self.pipes == solved:
+            self.pipes[0] = self.rotate(self.pipes[0], 1)
+        self.draw()
+
+    @staticmethod
+    def rotate(pipe, turns):
+        return ((pipe << turns) | (pipe >> (4 - turns))) & 15
+
+    def turn(self, cell):
+        self.pipes[cell] = self.rotate(self.pipes[cell], 1)
+        self.moves += 1
+        self.draw()
+
+    def energized(self):
+        found, pending = {0}, deque([0])
+        while pending:
+            cell = pending.popleft()
+            for direction, target in neighbors(cell, self.WIDTH):
+                connected = (self.pipes[cell] & (1 << direction)
+                             and self.pipes[target] & (1 << ((direction + 2) % 4)))
+                if connected and target not in found:
+                    found.add(target)
+                    pending.append(target)
+        return found
+
+    def draw(self):
+        live = self.energized()
+        for cell, tile in enumerate(self.tiles):
+            tile.set_label(PIPES[self.pipes[cell]])
+            style = tile.get_style_context()
+            (style.add_class if cell in live else style.remove_class)("live")
+            tile.set_sensitive(len(live) != len(self.tiles))
+        self.status.set_text(tr(f"Схема замкнута за {self.moves} поворотов!", f"Circuit complete in {self.moves} turns!")
+                             if len(live) == len(self.tiles) else
+                             tr(f"Соедини все участки. Подключено {len(live)} из {len(self.tiles)}.",
+                                f"Connect every tile. {len(live)} of {len(self.tiles)} connected."))
+
+
+class Pearls:
+    def __init__(self, page, status):
+        self.status = status
+        grid = Gtk.Grid(row_spacing=3, column_spacing=3, halign=Gtk.Align.CENTER)
+        page.add(grid)
+        self.tiles = {}
+        for y, row in enumerate(MAP):
+            for x, symbol in enumerate(row):
+                tile = Gtk.Label()
+                tile.get_style_context().add_class("arcade-map")
+                if symbol == "#":
+                    tile.get_style_context().add_class("reef")
+                grid.attach(tile, x, y, 1, 1)
+                self.tiles[x, y] = tile
+        controls = Gtk.Box(spacing=5, halign=Gtk.Align.CENTER)
+        for symbol, step in zip(("↑", "→", "↓", "←"), DIRECTIONS):
+            controls.add(button(symbol, lambda _button, step=step: self.move(step)))
+        controls.add(button(tr("Сначала", "Reset"), lambda *_: self.reset()))
+        page.add(controls)
+        self.reset()
+
+    def reset(self):
+        self.position = (1, 1)
+        self.pearls = {(x, y) for y, row in enumerate(MAP) for x, symbol in enumerate(row) if symbol == "◇"}
+        self.moves = 0
+        self.draw()
+
+    def move(self, step):
+        if not self.pearls:
+            return
+        x, y = self.position
+        dx, dy = step
+        while MAP[y + dy][x + dx] != "#":
+            x, y = x + dx, y + dy
+            self.pearls.discard((x, y))
+        if (x, y) != self.position:
+            self.position = x, y
+            self.moves += 1
+        self.draw()
+
+    def draw(self):
+        for cell, tile in self.tiles.items():
+            style = tile.get_style_context()
+            (style.add_class if cell == self.position else style.remove_class)("diver")
+            tile.set_text("●" if cell == self.position else "◆" if cell in self.pearls else "")
+        self.status.set_text(tr(f"Все жемчужины собраны за {self.moves} ходов.", f"All pearls collected in {self.moves} moves.")
+                             if not self.pearls else tr("Стрелки несут тебя по течению до рифа. Собери все жемчужины.",
+                                                        "Use arrows to ride the current until a reef. Collect every pearl."))
+
+
+class Arcade(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.applecy.Arcade")
+
+    def do_activate(self):
+        current = self.get_active_window()
+        if current:
+            current.present()
+            return
+        view, content = window("Lagoon Arcade", "arcade", 545, 530, self)
+        content.get_style_context().add_class("applecy-arcade")
+        hero = Gtk.Box(spacing=10)
+        hero.get_style_context().add_class("aero-banner")
+        hero.add(image("arcade", 45))
+        hero.add(label(tr("Лагуна игр", "Lagoon Arcade")))
+        content.add(hero)
+        games = Gtk.Notebook()
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+                                   vscrollbar_policy=Gtk.PolicyType.AUTOMATIC)
+        scroll.add(games)
+        content.pack_start(scroll, True, True, 0)
+        for game, title in ((Circuit, tr("Водный контур", "Tide Circuit")),
+                            (Pearls, tr("Жемчужное течение", "Pearl Current"))):
+            page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
+            status = label("", subtitle=True)
+            page.add(status)
+            instance = game(page, status)
+            if game is Pearls:
+                view.connect("key-press-event", self.play_pearls, games, page, instance)
+            games.append_page(page, label(title))
+        library = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
+        games.prepend_page(library, label(tr("Коллекция", "Library")))
+        notice = label("", subtitle=True)
+        windowed = Gtk.CheckButton.new_with_label(tr("Запускать в окне", "Launch in a window"))
+        windowed.set_active(view.get_display().get_n_monitors() > 1)
+        library.add(windowed)
+
+        def restore(failed):
+            if failed:
+                notice.set_text(tr("Игра завершилась с ошибкой. Попробуйте другой режим экрана.",
+                                   "Game exited with an error. Try another display mode."))
+            view.show()
+            view.present()
+
+        def exited(process, result):
+            try:
+                process.wait_check_finish(result)
+            except GLib.Error:
+                restore(True)
+            else:
+                restore(False)
+
+        def start(argv, launcher):
+            try:
+                process = launcher.spawnv(argv)
+                process.wait_check_async(None, exited)
+            except GLib.Error:
+                restore(True)
+            return GLib.SOURCE_REMOVE
+
+        def launch(_, name):
+            lib = "/usr/local/lib/applecy/"
+            argv = (lib + name,) if name == "applecy-surf" else (sys.executable, lib + "averon_games.py", name)
+            display = view.get_display()
+            monitor = display.get_monitor_at_window(view.get_window())
+            index = next((i for i in range(display.get_n_monitors()) if display.get_monitor(i) == monitor), 0)
+            launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.NONE)
+            launcher.setenv("AVERON_GAME_MONITOR", str(index), True)
+            launcher.setenv("AVERON_GAME_WINDOWED", "1" if windowed.get_active() else "0", True)
+            notice.set_text("")
+            view.hide()
+            GLib.timeout_add(100, start, argv, launcher)
+
+        for game, title, caption in (
+                ("applecy-surf", "Bubble Surf  ·  H-main", tr("Праздник в бухте", "Ride the waves with Bubble")),
+                ("freedoom1", "Freedoom · Phase 1", tr("Научно-фантастический шутер", "Sci-fi shooter")),
+                ("freedoom2", "Freedoom · Phase 2", tr("Вторая кампания", "Second campaign")),
+                ("lbreakouthd", "LBreakoutHD", tr("Разбей все блоки", "Break the bricks")),
+                ("neverball", "Neverball", tr("Проведи шар через лабиринт", "Roll through the maze"))):
+            line = Gtk.Box(spacing=10)
+            artwork = {"freedoom2": "phase-two", "applecy-surf": "surf", "lbreakouthd": "breakout", "neverball": "neverball"}
+            line.add(image(artwork.get(game, "freedoom"), 38))
+            line.get_style_context().add_class("aero-banner")
+            words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+            words.add(label(title))
+            words.add(label(caption, subtitle=True))
+            line.pack_start(words, True, True, 0)
+            line.add(button(tr("Играть", "Play"), lambda widget, key=game: launch(widget, key), primary=True))
+            library.add(line)
+        library.add(notice)
+        def layout(_view, size):
+            hero.set_visible(size.height >= 650)
+            cell = max(24, min(80, (size.height - (300 if size.height >= 650 else 210)) // 7,
+                               (size.width - 90) // 7))
+            if cell != getattr(self, "cell", None):
+                self.cell = cell
+                rules.load_from_data((".applecy-arcade label.arcade-map, .applecy-arcade button.arcade-cell "
+                                      "{ min-width: %dpx; min-height: %dpx; font-size: %dpx; }"
+                                      % (cell, cell, max(17, int(cell*.61)))).encode())
+        rules = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(view.get_screen(), rules, 810)
+        view.connect("size-allocate", layout)
+        view.connect("destroy", lambda *_: Gtk.StyleContext.remove_provider_for_screen(view.get_screen(), rules))
+        def fullscreen(_, event):
+            if event.keyval not in (Gdk.KEY_F11, Gdk.KEY_Escape):
+                return False
+            if view.get_window().get_state() & Gdk.WindowState.FULLSCREEN:
+                view.unfullscreen()
+            elif event.keyval == Gdk.KEY_F11:
+                view.fullscreen()
+            return True
+        view.connect("key-press-event", fullscreen)
+        view.maximize()
+        view.show_all()
+        games.set_current_page(0)
+        view.present()
+
+    @staticmethod
+    def play_pearls(_view, event, games, page, pearls):
+        if games.get_nth_page(games.get_current_page()) != page:
+            return False
+        for key, step in zip((Gdk.KEY_Up, Gdk.KEY_Right, Gdk.KEY_Down, Gdk.KEY_Left), DIRECTIONS):
+            if event.keyval == key:
+                pearls.move(step)
+                return True
+        return False
+
+
+if __name__ == "__main__":
+    sys.exit(Arcade().run(sys.argv))

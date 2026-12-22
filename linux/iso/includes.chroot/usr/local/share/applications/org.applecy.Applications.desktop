@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Application Center
+Name[ru]=Центр приложений
+GenericName=Install and manage apps
+GenericName[ru]=Установка и удаление
+Exec=/usr/local/lib/applecy/applecy-applications
+Icon=/usr/share/applecy/icons/apps.png
+Categories=Settings;PackageManager;
+Terminal=false

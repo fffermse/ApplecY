@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Workstation
+Name[ru]=Вычислитель
+Exec=/usr/local/lib/applecy/applecy-computer
+Icon=/usr/share/applecy/icons/computer.png
+Categories=System;FileTools;
+Terminal=false
+StartupWMClass=org.applecy.Workstation

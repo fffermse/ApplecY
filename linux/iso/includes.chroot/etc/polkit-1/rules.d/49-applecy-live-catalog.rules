@@ -1,0 +1,8 @@
+// The active Live guest can install packages from signed system repositories.
+polkit.addRule(function(action, subject) {
+    if (subject.local && subject.active && subject.user === "applecy" &&
+        (action.id === "org.freedesktop.packagekit.package-install" ||
+         action.id === "org.freedesktop.packagekit.system-sources-refresh")) {
+        return polkit.Result.YES;
+    }
+});

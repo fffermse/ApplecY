@@ -1,0 +1,55 @@
+{
+  "name": "taskbar",
+  "layer": "top",
+  "position": "bottom",
+  "height": 48,
+  "margin-bottom": 7,
+  "margin-left": 9,
+  "margin-right": 9,
+  "modules-left": [
+    "custom/brand",
+    "custom/egle",
+    "custom/files",
+    "custom/editor",
+    "wlr/taskbar"
+  ],
+  "modules-right": [
+    "tray",
+    "custom/status-space"
+  ],
+  "custom/brand": {
+    "format": "Averon",
+    "tooltip-format": "Super+D",
+    "on-click": "/usr/local/lib/applecy/control applications"
+  },
+  "custom/egle": {
+    "format": " ",
+    "tooltip-format": "Velora",
+    "on-click": "/usr/local/lib/applecy/applecy-egle"
+  },
+  "custom/files": {
+    "format": " ",
+    "tooltip-format": "Pathfinder · Super+E",
+    "on-click": "/usr/local/lib/applecy/applecy-files"
+  },
+  "custom/editor": {
+    "format": " ",
+    "tooltip-format": "Folio",
+    "on-click": "/usr/local/lib/applecy/applecy-editor"
+  },
+  "wlr/taskbar": {
+    "format": "{icon} {title:.26}",
+    "icon-size": 18,
+    "tooltip": false,
+    "on-click": "minimize-raise",
+    "on-click-middle": "close",
+    "all-outputs": true
+  },
+  "tray": {
+    "spacing": 10
+  },
+  "custom/status-space": {
+    "format": " ",
+    "tooltip": false
+  }
+}

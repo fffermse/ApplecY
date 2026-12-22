@@ -1,0 +1,50 @@
+#!/usr/bin/python3
+"""Capture the desktop or a selected region and copy the saved PNG."""
+from datetime import datetime
+from pathlib import Path
+import subprocess
+import sys
+
+from applecy_ui import tr
+from gi.repository import GLib
+
+
+def notify(title, message):
+    subprocess.run(("notify-send", "--app-name=Averon", "--icon=/usr/share/applecy/icons/photos.png",
+                    title, message), check=False)
+
+
+def capture():
+    command = ["grim"]
+    if "--area" in sys.argv:
+        selection = subprocess.run(("slurp",), capture_output=True, text=True)
+        if selection.returncode or not selection.stdout.strip():
+            return
+        command.extend(("-g", selection.stdout.strip()))
+    pictures = GLib.get_user_special_dir(GLib.UserDirectory.DIRECTORY_PICTURES)
+    folder = Path(pictures or Path.home() / "Pictures") / tr("Снимки экрана", "Screenshots")
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = datetime.now().strftime("%Y-%m-%d %H-%M-%S.%f")[:-3]
+    path = folder / f"{stamp}.png"
+    with path.open("xb") as file:
+        try:
+            subprocess.run([*command, "-"], stdout=file, check=True, timeout=15)
+        except (OSError, subprocess.SubprocessError):
+            path.unlink(missing_ok=True)
+            raise
+    try:
+        with path.open("rb") as file:
+            subprocess.run(("wl-copy", "--type", "image/png"), stdin=file, check=True, timeout=5)
+        title = tr("Снимок сохранён и скопирован", "Screenshot saved and copied")
+    except (OSError, subprocess.SubprocessError):
+        title = tr("Снимок сохранён", "Screenshot saved")
+    notify(title, str(path))
+
+
+if __name__ == "__main__":
+    try:
+        capture()
+    except (OSError, subprocess.SubprocessError):
+        notify(tr("Снимок экрана", "Screenshot"),
+               tr("Не удалось сохранить снимок.", "Could not save the screenshot."))
+        sys.exit(1)

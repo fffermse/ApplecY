@@ -1,4 +1,4 @@
-name: Build ApplecY for Windows
+name: Build Averon for Windows
 
 on:
   push:
@@ -35,7 +35,7 @@ jobs:
       - name: Upload EXE files
         uses: actions/upload-artifact@v4
         with:
-          name: ApplecY-Windows-EXE
+          name: Averon-Windows-EXE
           path: release/*.exe
           if-no-files-found: error
           retention-days: 30

@@ -1,0 +1,12 @@
+@import url("style.css");
+window#waybar.taskbar > box {
+  background-image: url("/usr/share/applecy/glass-waves.png"),
+    linear-gradient(to bottom, #245679, #163352 45%, #0e2340 47%, #091832);
+  border-color: #427598; box-shadow: inset 0 1px #588cac, inset 0 -2px #030e26;
+}
+#taskbar button { background: linear-gradient(#1b4668,#112748); border-color: #487492; box-shadow: none; }
+#taskbar button.active { background: linear-gradient(#387ea1,#164466); color: #fff; }
+#custom-brand {
+  background-image: url("/usr/share/applecy/icons/mark-night.png"),linear-gradient(#327b91,#1a5769 48%,#104158 52%,#267b85);
+  border-color: #82cfce; box-shadow: inset 0 1px #50b4c5; color: #e7ffff;
+}

@@ -1,0 +1,11 @@
+[Desktop Entry]
+Name=Task Manager
+Name[ru]=Диспетчер задач
+Comment=CPU and memory usage
+Comment[ru]=Нагрузка на процессор, память и процессы
+Icon=/usr/share/applecy/icons/tasks.png
+Exec=/usr/local/lib/applecy/averon-tasks
+Type=Application
+Categories=System;Monitor;
+Terminal=false
+StartupWMClass=org.averon.Tasks

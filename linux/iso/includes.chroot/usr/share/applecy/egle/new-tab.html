@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="{{language}}" class="{{theme}}">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action https://duckduckgo.com">
+<title>Velora</title>
+<style>
+*{box-sizing:border-box}
+html{background:#70d5f7}
+html.night{background:#102944}
+body{margin:0;min-height:100vh;display:grid;place-items:center;font:16px 'Noto Sans',sans-serif;color:#103858}
+main{width:min(620px,84vw);padding:30px 0 11vh;text-align:center}
+.motion main{animation:rise .52s ease-out}
+@keyframes rise{from{opacity:0;transform:translateY(9px)}}
+header{display:flex;align-items:center;justify-content:center;gap:2%;margin-bottom:20px;filter:drop-shadow(0 5px 5px #024c8260)}
+
+header svg{width:58%;overflow:visible}
+form{display:flex;align-items:center;gap:6px;border-radius:40px;padding:6px;background:linear-gradient(#fff,#eafaff 48%,#aed5ed 50%,#f8ffff);border:1px solid white;box-shadow:0 0 0 6px #dffbff55,0 0 0 7px #ffffffbb,0 10px 24px #0052994f}
+input,button,a{font:inherit;border-radius:32px}
+input{flex:1;min-width:0;padding:12px 19px;border:1px solid #78b8cf;background:#fff;box-shadow:inset 0 2px 6px #032f5530;color:#113554}
+button{color:#143d11;padding:11px 22px;background:linear-gradient(#efffc3,#bfe969 48%,#9ad239 50%,#d1f58a);font-weight:bold;cursor:pointer;border:1px solid #6da433;box-shadow:inset 0 1px 2px #fff}
+nav{margin-top:27px}
+a{display:inline-flex;align-items:center;gap:9px;text-decoration:none;color:#104569;background:linear-gradient(#fff,#e1f8ffc9 50%,#b4e2f5ce 51%,#e6fcffdf);box-shadow:0 3px 9px #00548233,inset 0 1px #fff;border:1px solid #fff;font-size:14px;padding:7px 16px 7px 12px;font-weight:600}
+a:hover,button:hover{filter:brightness(1.07)}
+:focus-visible{outline:3px solid #1262ad;outline-offset:1px}
+html:lang(en) .ru,html:lang(ru) .en{display:none}
+
+.night form,.night a{background:linear-gradient(#366184,#1b3458 48%,#112445 50%,#23486b);color:white;border-color:#94cbe9}
+.night form{box-shadow:0 0 0 6px #5ea8da30,0 0 0 7px #76bad79c}
+.night input{background:#0d203d;color:#eefaff;border-color:#467798}
+.night input::placeholder{color:#b4ccdc}
+@media(max-height:400px){header svg{width:42%}main{padding:10px 0}}
+</style>
+<body class="{{motion}}">
+<main>
+<header>
+<svg viewBox="0 0 412 80" role="img" aria-label="Velora">
+<defs>
+<linearGradient id="t" x2="0" y2="1"><stop stop-color="#56e8ff"/><stop offset=".46" stop-color="#117bc2"/><stop offset=".49" stop-color="#093974"/><stop offset="1" stop-color="#0685c6"/></linearGradient>
+</defs>
+<g transform="translate(15 9) skewX(-13)" fill="url(#t)" stroke="white" stroke-width="4" paint-order="stroke" stroke-linejoin="round" fill-rule="evenodd">
+<path d="M0 0H19L38 44 61 0H80L46 61H27Z"/>
+<path d="M132 0V13H96Q85 13 85 24H126V36H85Q85 48 96 48H132V61H94Q68 61 68 31Q68 0 94 0Z"/>
+<path d="M141 0H158V41Q158 47 166 47H193V61H159Q141 61 141 44Z"/>
+<path d="M226 0Q261 0 261 30Q261 61 226 61Q191 61 191 30Q191 0 226 0ZM226 13Q208 13 208 30Q208 48 226 48Q244 48 244 30Q244 13 226 13Z"/>
+<path d="M269 61V0H309Q332 0 332 20Q332 35 317 39L335 61H314L293 29H307Q315 29 315 21Q315 13 307 13H285V61Z"/>
+<path d="M333 61L357 0H377L403 61H385L380 48H359L364 36H376L367 14L350 61Z"/>
+</g></svg>
+</header>
+<form action="https://duckduckgo.com/" method="get" role="search">
+<input type="search" name="q" placeholder="{{search}}" aria-label="{{search}}" required autocomplete="off">
+<button><span class="ru">Найти</span><span class="en">Search</span></button>
+</form>
+<nav><a href="https://www.openstreetmap.org/"><svg aria-hidden="true" width="24" height="22" viewBox="0 0 24 22">
+<path fill="#79c550" stroke="#347d7c" d="M1 4L8 1L16 4L23 1V18L16 21L8 18L1 21Z"/>
+<path stroke="#fff" stroke-width="2" fill="none" d="M2 14L8 9L15 14L22 7M8 2V18M16 4V20"/>
+<path fill="#ec5639" d="M13 16Q2 1 13 1Q24 1 13 16"/><circle cx="13" cy="6" r="2" fill="white"/></svg>OpenStreetMap</a></nav>
+</main></body></html>

@@ -1,0 +1,114 @@
+#!/usr/bin/python3
+"""Fade the active Wayland session into Averon's power screen before shutdown."""
+import cairo
+from averon_motion import Scene, ease
+import sys
+
+from time import monotonic
+
+import gi
+gi.require_version("Gtk", "3.0")
+gi.require_version("Gdk", "3.0")
+gi.require_version("GtkLayerShell", "0.1")
+from gi.repository import Gdk, Gio, GLib, Gtk, GtkLayerShell
+
+from applecy_ui import tr, animations_enabled
+
+
+
+
+class Farewell(Gtk.Application):
+    def __init__(self, mode):
+        super().__init__(application_id="org.applecy.PowerTransition")
+        self.mode = mode
+        self.screens = []
+        self.pending = False
+        self.start = None
+        self.motion = animations_enabled()
+
+    def do_activate(self):
+        if self.pending:
+            return
+        self.pending = True
+        self.hold()
+        GLib.timeout_add(85, self.capture)
+
+    def capture(self):
+        display = Gdk.Display.get_default()
+        if not display or not GtkLayerShell.is_supported():
+            self.power()
+            return GLib.SOURCE_REMOVE
+        for index in range(display.get_n_monitors()):
+            self.present_monitor(display.get_monitor(index))
+        self.start = monotonic()
+        if self.motion:
+            GLib.timeout_add(33, self.animate)
+        GLib.timeout_add(1830 if self.motion else 500, self.power)
+        return GLib.SOURCE_REMOVE
+
+    def present_monitor(self, monitor):
+        # Alpha blends over the actual session. No synchronous screenshot, no saved pixels.
+        canvas = Gtk.DrawingArea()
+        screen = Gtk.ApplicationWindow(application=self)
+        screen.set_app_paintable(True)
+        visual = screen.get_screen().get_rgba_visual()
+        if visual:
+            screen.set_visual(visual)
+        screen.add(canvas)
+        GtkLayerShell.init_for_window(screen)
+        GtkLayerShell.set_layer(screen, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_monitor(screen, monitor)
+        GtkLayerShell.set_exclusive_zone(screen, -1)
+        GtkLayerShell.set_keyboard_mode(screen, GtkLayerShell.KeyboardMode.EXCLUSIVE)
+        for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM, GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT):
+            GtkLayerShell.set_anchor(screen, edge, True)
+        canvas.connect("draw", self.draw, Scene(self.mode), bool(visual))
+        self.screens.append((screen, canvas))
+        screen.show_all()
+
+    def draw(self, area, context, scene, translucent):
+        w, h = area.get_allocated_width(), area.get_allocated_height()
+        elapsed = monotonic() - self.start if self.start else 0
+        fade = ease(elapsed/.59) if self.motion and translucent else 1
+        context.set_operator(cairo.OPERATOR_SOURCE)
+        context.set_source_rgba(0,0,0,0)
+        context.paint()
+        context.set_operator(cairo.OPERATOR_OVER)
+        if fade < 1:
+            context.push_group()
+        scene.draw(context,w,h,elapsed if self.motion else 0)
+        if fade < 1:
+            context.pop_group_to_source()
+            context.paint_with_alpha(fade)
+        return True
+
+    def animate(self):
+        for _screen, canvas in self.screens:
+            canvas.queue_draw()
+        return GLib.SOURCE_CONTINUE
+
+    def power(self):
+        try:
+            action = Gio.Subprocess.new(("/usr/bin/systemctl", "--no-ask-password", self.mode), Gio.SubprocessFlags.STDERR_SILENCE)
+            action.wait_check_async(None, self.power_result)
+        except GLib.Error:
+            self.failure()
+        return GLib.SOURCE_REMOVE
+
+    def power_result(self, action, result):
+        try:
+            action.wait_check_finish(result)
+        except GLib.Error:
+            self.failure()
+
+    def failure(self):
+        Gio.Subprocess.new(("notify-send", "--app-name=Averon",
+                            tr("Не удалось выполнить действие", "Could not complete the power action")),
+                           Gio.SubprocessFlags.NONE)
+        self.quit()
+
+
+if len(sys.argv) != 2 or sys.argv[1] not in ("poweroff", "reboot"):
+    sys.exit(2)
+app = Farewell(sys.argv[1])
+sys.exit(app.run(sys.argv[:1]))

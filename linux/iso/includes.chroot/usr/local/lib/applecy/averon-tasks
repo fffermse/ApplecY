@@ -1,0 +1,162 @@
+#!/usr/bin/python3
+from collections import deque
+from threading import Thread
+import sys
+from applecy_ui import Gtk,button,window,label,tr
+from gi.repository import GLib
+from averon_tasks import Monitor,terminate
+
+
+class Tasks(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id='org.averon.Tasks')
+        self.view=None
+        self.monitor=Monitor()
+        self.pending=False
+        self.history=deque(maxlen=60)
+        self.tasks=[]
+
+    def do_activate(self):
+        if self.view:
+            self.view.present()
+            return
+        self.view,body=window('Task Manager','tasks',790,552,self)
+        box=Gtk.Box(spacing=10)
+        box.get_style_context().add_class('computer-settings-banner')
+        self.cpu=label('CPU')
+        self.mem=label('RAM')
+        box.add(self.cpu)
+        box.add(self.mem)
+        self.graph=Gtk.DrawingArea(height_request=62)
+        self.graph.connect('draw',self.draw)
+        box.pack_start(self.graph,True,True,0)
+        body.add(box)
+        controls=Gtk.Box(spacing=10)
+        self.search=Gtk.SearchEntry(placeholder_text=tr('Название или PID','Name or PID'))
+        self.search.connect('search-changed',lambda *_: self.refresh())
+        controls.pack_start(self.search,True,True,0)
+        self.freeze=Gtk.ToggleButton(label=tr('Пауза','Pause'))
+        controls.add(self.freeze)
+        body.add(controls)
+        self.store=Gtk.ListStore(str,int,float,float,str,bool)
+        self.store.set_sort_column_id(3,Gtk.SortType.DESCENDING)
+        tree=Gtk.TreeView(model=self.store)
+        for i,heading in enumerate((tr('Процесс','Process'),'PID','CPU %',tr('Память, МиБ','RAM, MiB'))):
+            cell=Gtk.CellRendererText()
+            col=Gtk.TreeViewColumn(heading,cell,text=i)
+            if i>=2:
+                col.set_cell_data_func(cell,lambda _,r,m,j,k:r.set_property('text',f'{m[j][k]:.1f}'),i)
+            col.set_sort_column_id(i)
+            col.set_expand(i==0)
+            col.set_min_width(105 if i else 220)
+            tree.append_column(col)
+        scroll=Gtk.ScrolledWindow()
+        scroll.add(tree)
+        body.pack_start(scroll,True,True,0)
+        foot=Gtk.Box(spacing=8)
+        self.info=label('')
+        foot.pack_start(self.info,True,True,0)
+        self.end=button(tr('Завершить задачу','End task'),self.stop)
+        self.end.set_sensitive(False)
+        foot.add(self.end)
+        body.add(foot)
+        self.selection=tree.get_selection()
+        self.selection.connect('changed',lambda *_: self.end.set_sensitive(bool(self.selected())))
+        self.view.show_all()
+        self.timer=GLib.timeout_add_seconds(1,self.update)
+        self.view.connect('destroy',self.close)
+        self.update()
+
+    def close(self,*_):
+        self.view=None
+        GLib.source_remove(self.timer)
+
+    def draw(self,area,c):
+        w,h=area.get_allocated_width(),area.get_allocated_height()
+        c.set_source_rgb(.025,.16,.28)
+        c.paint()
+        c.set_source_rgba(.65,.94,1,.15)
+        for i in range(1,12):
+            c.rectangle(int(i*w/12),0,1,h)
+        for i in range(1,4):
+            c.rectangle(0,int(i*h/4),w,1)
+        c.fill()
+        for k,rgb in enumerate(((.55,1,.35),(.25,.87,1))):
+            c.set_source_rgb(*rgb)
+            c.set_line_width(2)
+            for i,point in enumerate(reversed(self.history)):
+                c.line_to(w-1-i*(w-2)/59,h-2-(h-4)*point[k]/100)
+            c.stroke()
+
+    def update(self):
+        if not self.pending and not self.freeze.get_active():
+            self.pending=True
+            def sample():
+                try:
+                    data=self.monitor.read()
+                except (OSError,ValueError,KeyError):
+                    data=None
+                GLib.idle_add(self.apply,data)
+            Thread(target=sample,daemon=True).start()
+        return True
+
+    def apply(self,data):
+        self.pending=False
+        if not self.view or self.freeze.get_active():
+            return False
+        if data is None:
+            self.info.set_text(tr('Нет данных','Data unavailable'))
+            return False
+        cpu,used,total,self.tasks=data
+        self.cpu.set_text(f'CPU   {cpu:.0f}%')
+        self.mem.set_text(f'RAM   {used/1048576:.1f} / {total/1048576:.1f} GiB')
+        self.history.append((cpu,100*used/total))
+        self.graph.queue_draw()
+        self.refresh()
+        return False
+
+    def refresh(self):
+        term=self.search.get_text().strip().casefold()
+        old={r[4]:r.iter for r in self.store}
+        for (pid,start),name,pct,rss,allowed in self.tasks:
+            if term not in name.casefold() and term not in str(pid):
+                continue
+            key=f'{pid}-{start}'
+            row=old.pop(key,None)
+            if row:
+                self.store.set(row,0,name,2,pct,3,rss/1048576,5,allowed)
+            else:
+                self.store.append((name,pid,pct,rss/1048576,key,allowed))
+        for row in old.values():
+            self.store.remove(row)
+        self.end.set_sensitive(bool(self.selected()))
+        self.info.set_text(tr('Процессов','Processes')+f'   {len(self.store)} / {len(self.tasks)}')
+
+    def selected(self):
+        model,it=self.selection.get_selected()
+        if it and model[it][5]:
+            return model[it][0],tuple(map(int,model[it][4].split('-')))
+
+    def stop(self,*_):
+        choice=self.selected()
+        if not choice:
+            return
+        name,key=choice
+        dialog=Gtk.MessageDialog(transient_for=self.view,modal=True,message_type=Gtk.MessageType.WARNING,
+            text=tr('Завершить процесс','End process')+f' {name} ({key[0]})?',
+            secondary_text=tr('Несохранённые изменения могут пропасть.','Unsaved changes may be lost.'))
+        dialog.add_button(tr('Отмена','Cancel'),Gtk.ResponseType.CANCEL)
+        dialog.add_button(tr('Завершить','End task'),Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        accepted=dialog.run()==Gtk.ResponseType.ACCEPT
+        dialog.destroy()
+        if accepted:
+            try:
+                terminate(key)
+                self.freeze.set_active(False)
+            except OSError:
+                self.info.set_text(tr('Процесс недоступен','Process unavailable'))
+
+
+if __name__=='__main__':
+    sys.exit(Tasks().run(sys.argv))

@@ -1,0 +1,34 @@
+#!/usr/bin/python3 -I
+"""Emit only Averon's built-in Alt+Shift shortcut on the local keyboard seat."""
+import fcntl
+import os
+import sys
+import time
+
+from evdev import UInput, ecodes
+
+
+def main():
+    if len(sys.argv) != 1 or os.geteuid() != 0:
+        return 2
+    try:
+        with open("/run/applecy-layout.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            # Advertise a keyboard to libinput. Only the two shortcut keys are emitted.
+            capabilities = {ecodes.EV_KEY: list(range(ecodes.KEY_ESC, ecodes.KEY_CAPSLOCK + 1))}
+            with UInput(capabilities, name="Averon Layout Switch") as device:
+                time.sleep(.28)
+                for key, value in ((ecodes.KEY_LEFTALT, 1), (ecodes.KEY_LEFTSHIFT, 1),
+                                   (ecodes.KEY_LEFTSHIFT, 0), (ecodes.KEY_LEFTALT, 0)):
+                    device.write(ecodes.EV_KEY, key, value)
+                    device.syn()
+                    time.sleep(.02)
+                time.sleep(.12)
+    except BlockingIOError:
+        pass
+    except OSError:
+        return 1
+    return 0
+
+
+sys.exit(main())

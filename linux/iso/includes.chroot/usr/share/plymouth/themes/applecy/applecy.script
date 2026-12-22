@@ -1,0 +1,177 @@
+mode = Plymouth.GetMode();
+leaving = mode == "shutdown" || mode == "reboot";
+Window.SetBackgroundTopColor(0.021, 0.028, 0.052);
+Window.SetBackgroundBottomColor(0.021, 0.028, 0.052);
+art = Image("splash.png");
+headline = Image("wordmark.png");
+badge = Image("apex.png");
+if (leaving) {
+
+    if (mode == "shutdown") {
+        art = Image("farewell.png");
+        headline = Image("goodbye.png");
+    } else {
+        art = Image("restart.png");
+        headline = Image("reboot.png");
+    }
+}
+background = Sprite();
+title = Sprite();
+logo = Sprite();
+shine = Sprite();
+dot = Image("dot.png");
+if (!leaving)
+    for (i=0; i<42; i++)
+        glows[i] = Image("shine-"+i+".png");
+prompt = Sprite();
+entry = Sprite();
+glass = Image("glass-bubble.png");
+light = Image("flare.png");
+for (i = 0; i < 12; i++)
+    bubbles[i] = Sprite();
+for (i = 0; i < 7; i++)
+    trail[i] = Sprite();
+for (i = 0; i < 2; i++)
+    glints[i] = Sprite();
+
+fun fit_to_screen ()
+{
+    global.screen_width = Window.GetWidth();
+    global.screen_height = Window.GetHeight();
+    # Plymouth centres each output inside one shared canvas. GetX/Y report
+    # the largest crop, not the canvas origin. Use it only to fit small screens.
+    global.crop_x = Window.GetX();
+    global.crop_y = Window.GetY();
+    global.center_x = screen_width / 2;
+    global.center_y = screen_height / 2;
+    global.scale = (screen_width - 2*crop_x) / 1280.0;
+    height_scale = (screen_height - 2*crop_y) / 720.0;
+    if (height_scale < scale)
+        global.scale = height_scale;
+    if (scale < 0.1) global.scale = 0.1;
+    background.SetImage(art.Scale(screen_width,screen_height));
+    background.SetPosition(0,0,0);
+    title.SetImage(headline.Scale(Math.Int(660*scale),Math.Int(108*scale)));
+    if (!leaving) {
+        logo.SetImage(badge.Scale(Math.Int(148*scale),Math.Int(148*scale)));
+        for (i=0; i<42; i++)
+            global.scaled[i] = glows[i].Scale(Math.Int(148*scale),Math.Int(148*scale));
+        for (i=0; i<3; i++)
+            trail[i].SetImage(dot.Scale(Math.Int(11*scale),Math.Int(11*scale)));
+        return;
+    }
+    for (i = 0; i < 12; i++) {
+        size = Math.Int((16 + (i % 5) * 10) * scale);
+        bubbles[i].SetImage(glass.Scale(size,size));
+    }
+    for (i = 0; i < 2; i++)
+        glints[i].SetImage(light.Scale(Math.Int(158*scale), Math.Int(26*scale)));
+    for (i = 0; i < 7; i++) {
+        size = Math.Int((84 - i*9)*scale);
+        trail[i].SetImage(light.Scale(size,size));
+    }
+}
+
+frame = 0;
+fun animate ()
+{
+    if (screen_width != Window.GetWidth() || screen_height != Window.GetHeight() ||
+        crop_x != Window.GetX() || crop_y != Window.GetY())
+        fit_to_screen();
+    t = frame / 30.0;
+    global.frame = frame + 1;
+    reveal = (t - 0.45) / 1.25;
+    if (reveal < 0) reveal = 0;
+    if (reveal > 1 || leaving) reveal = 1;
+    reveal = reveal * reveal * (3 - 2*reveal);
+    background.SetOpacity(reveal);
+    title.SetOpacity(0.94+0.06*Math.Cos(t*4.4));
+    if (!leaving) {
+        title.SetPosition(center_x+(-325.5+74.5*reveal)*scale,center_y+(-53-19*reveal)*scale,4);
+        logo.SetPosition(center_x+(-231-13*(1-reveal))*scale,center_y-94*scale,4);
+        logo.SetOpacity(reveal*reveal*reveal);
+        phase = (frame+48)%96;
+        if (phase < 42) {
+            shine.SetImage(scaled[phase]);
+            shine.SetPosition(center_x+(-231-13*(1-reveal))*scale,center_y-94*scale,5);
+            shine.SetOpacity(reveal*reveal*reveal);
+        } else {
+            shine.SetOpacity(0);
+        }
+        for (i=0; i<3; i++) {
+            trail[i].SetPosition(center_x+((i-1)*25-5.5)*scale,center_y+58*scale,3);
+            trail[i].SetOpacity(reveal*(0.6+0.4*Math.Cos(t*4.2-i*1.24)));
+        }
+        return;
+    }
+    # A glint follows each cubic glass ribbon. The sky itself stays cached.
+    for (i = 0; i < 2; i++) {
+        u = ((frame + i*83) % 147) / 147.0;
+        if (i == 1) u = 1-u;
+        v = 1-u;
+        gx = -10*v*v*v + 978*v*v*u + 2700*v*u*u + 1290*u*u*u;
+        gy = (466+135*i)*v*v*v + 2010*v*v*u + 1761*v*u*u + (421+136*i)*u*u*u;
+        glints[i].SetPosition(gx*screen_width/1280-79*scale,
+                              gy*screen_height/720-13*scale,2);
+        glints[i].SetOpacity(reveal*0.94*Math.Sin(u*3.14159));
+    }
+    title.SetPosition(center_x-330*scale,center_y-74*scale,4);
+    for (i = 0; i < 12; i++) {
+        p = ((frame + i*67) % 264) / 264.0;
+        x = (1-2*(i%2))*(216+((i*5)%11)*30+27*Math.Sin(6.283*p+i));
+        y = 287-564*p;
+        if (mode == "shutdown")
+            y = -y;
+        bubbles[i].SetPosition(center_x+x*scale,center_y+y*scale,1);
+        bubbles[i].SetOpacity(reveal*0.68*Math.Sin(3.14159*p));
+    }
+    for (i = 0; i < 7; i++) {
+        angle = t*2.35 - i*0.077;
+        if (mode == "reboot") angle = t*3.4-i*0.09;
+        radius = 42 - i*4.5;
+        x = 81*Math.Sin(angle);
+        y = 65 + 8*Math.Cos(angle);
+
+        if (mode == "shutdown") {
+            x = 110*Math.Sin(angle*0.72);
+            y = 68 + 8*Math.Cos(angle*0.72);
+        }
+        trail[i].SetPosition(center_x+(x-radius)*scale,center_y+(y-radius)*scale,3);
+        trail[i].SetOpacity(reveal*(1-i/7.0));
+    }
+}
+fit_to_screen();
+animate();
+fun normal ()
+{
+    prompt.SetOpacity(0);
+    entry.SetOpacity(0);
+}
+
+fun show_prompt (message, value)
+{
+    prompt_image = Image.Text(message, 1, 1, 1);
+    entry_image = Image.Text(value, 0.72, 0.91, 1);
+    prompt.SetImage(prompt_image);
+    entry.SetImage(entry_image);
+    prompt.SetPosition(center_x - prompt_image.GetWidth() / 2,
+                       center_y + 195 * scale, 8);
+    entry.SetPosition(center_x - entry_image.GetWidth() / 2,
+                      center_y + 195 * scale + prompt_image.GetHeight() + 8, 8);
+    prompt.SetOpacity(1);
+    entry.SetOpacity(1);
+}
+
+fun password (message, count)
+{
+    value = "";
+    for (i = 0; i < count; i++)
+        value += "•";
+    show_prompt(message, value);
+}
+
+Plymouth.SetRefreshRate(30);
+Plymouth.SetRefreshFunction(animate);
+Plymouth.SetDisplayNormalFunction(normal);
+Plymouth.SetDisplayPasswordFunction(password);
+Plymouth.SetDisplayQuestionFunction(show_prompt);

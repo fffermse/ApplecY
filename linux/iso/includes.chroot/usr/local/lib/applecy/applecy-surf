@@ -1,0 +1,312 @@
+#!/usr/bin/python3
+"""Bubble Surf • H-main. Fixed logical stage, frame-clock rendering, offline."""
+import cairo
+from math import sin, cos, pi
+from random import choice
+from time import monotonic
+from applecy_ui import Gtk, tr, icon_pixels
+from applecy_theme import watch
+from applecy_state import load, save
+from gi.repository import Gdk
+
+W, H, X = 960, 540, 185
+
+
+def color(c, code, alpha=1):
+    c.set_source_rgba(*(x/255 for x in bytes.fromhex(code)), alpha)
+
+
+def circle(c, x, y, radius, fill, alpha=1):
+    color(c, fill, alpha)
+    c.arc(x, y, radius, 0, pi*2)
+    c.fill()
+
+
+def gradient(c, y, end, a, b):
+    g = cairo.LinearGradient(0, y, 0, end)
+    for pos, code in enumerate((a,b)):
+        g.add_color_stop_rgb(pos, *(x/255 for x in bytes.fromhex(code)))
+    c.set_source(g)
+
+
+def title(c, s, x, y, size, fill="ffffff", cartoon=False):
+    c.save()
+    c.translate(x, y)
+    if cartoon:
+        c.transform(cairo.Matrix(1, -.06, -.15, 1, 0, 0))
+    c.select_font_face("DejaVu Sans", 0, cairo.FONT_WEIGHT_BOLD)
+    c.set_font_size(size)
+    left, top, width, height, *_ = c.text_extents(s)
+    c.move_to(-width/2-left, -height/2-top)
+    c.text_path(s)
+    c.set_line_join(cairo.LINE_JOIN_ROUND)
+    if cartoon:
+        c.set_line_width(size*.19)
+        color(c,"fcffff")
+        c.stroke_preserve()
+    c.set_line_width(size*(.13 if cartoon else .22))
+    color(c,"062b54", .98 if cartoon else .7)
+    c.stroke_preserve()
+    if cartoon:
+        gradient(c, -height/2, height/2, "fffed4", fill)
+    else:
+        color(c,fill)
+    c.fill()
+    c.restore()
+
+
+def coast(night):
+    surface = cairo.ImageSurface(cairo.FORMAT_RGB24,W,H)
+    c = cairo.Context(surface)
+    gradient(c,0,345,*(("0c103c","885cb1") if night else ("0477d4","98f9ff")))
+    c.paint()
+    for r in range(230,40,-5):
+        circle(c,767,119,r,"fff3bd",.024)
+    circle(c,767,119,51,"fffcdc")
+    if night:
+        circle(c,786,103,43,"514573")
+        for i in range(74):
+            circle(c,i*157%960,i*i*47%283,1+i%3*.45,"fffaff",.8)
+    else:
+        for x,y in [(15,113),(250,204),(875,163),(560,87)]:
+            for i in range(8):
+                circle(c,x+i*20,y-17*sin(i*.46),13+19*sin(i*.43),"ffffff",.54)
+    for i in (0,1):
+        for x in (0,965):
+            c.save()
+            c.translate(x,329)
+            c.scale(1 if not x else -1,1)
+            c.move_to(0,0)
+            c.curve_to(18,-210+i*97,110,-75,235-i*70,0)
+            color(c,("254474" if night else "09a4ac") if not i else ("122f52" if night else "076f78"))
+            c.fill()
+            c.restore()
+    for x,y,s in [(98,146,.92),(48,189,.64),(875,228,-.72)]:
+        c.save()
+        c.translate(x,y)
+        c.scale(s,abs(s))
+        c.move_to(-54,174)
+        c.curve_to(-35,100,6,63,0,0)
+        c.curve_to(12,61,-22,116,-32,174)
+        color(c,"082d4b")
+        c.fill()
+        for i in range(7):
+            c.save()
+            c.rotate(i*.63-3.7)
+            c.move_to(0,0)
+            c.curve_to(25,-39,77,-28,97,8)
+            c.curve_to(57,-14,38,10,0,0)
+            color(c,"0a3157" if night else ("006765" if i%2 else "00866c"))
+            c.fill()
+            c.restore()
+        c.restore()
+    return surface
+
+
+class Surf:
+    def __init__(self):
+        self.view = Gtk.Window(title="Bubble Surf  ·  H-main")
+        self.view.set_default_size(864,486)
+        self.view.set_size_request(480,270)
+        self.view.set_icon(icon_pixels("surf",48))
+        self.area = Gtk.DrawingArea()
+        self.view.add(self.area)
+        self.view.connect("destroy",lambda *_:Gtk.main_quit())
+        self.view.connect("key-press-event",self.key)
+        self.view.connect("focus-out-event",self.blur)
+        self.area.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.area.connect("button-press-event",lambda *_:self.action())
+        self.area.connect("draw",self.draw)
+        self.area.add_tick_callback(self.tick)
+        self.best = load("surf-best.json",0)
+        self.last = monotonic()
+        self.mode = "banner"
+        self.t = 0
+        self.night = None
+        self.reset()
+        watch(self.theme)
+        from averon_games import present_game
+        present_game(self.view)
+        self.view.show_all()
+
+    def theme(self,prefs):
+        self.motion = prefs.get("animations",True)
+        if self.night != bool(prefs.get("night")):
+            self.night = bool(prefs.get("night"))
+            self.sky = coast(self.night)
+            self.area.queue_draw()
+
+    def reset(self):
+        self.score = self.height = self.v = self.distance = 0
+        self.objects = [[690,False],[1090,True]]
+        self.speed = 265
+
+    def blur(self,*_):
+        if self.mode == "play":
+            self.mode = "pause"
+            self.area.queue_draw()
+        return False
+
+    def action(self):
+        if self.mode in ("banner","over"):
+            self.reset()
+            self.mode = "play"
+        elif self.mode == "pause":
+            self.mode = "play"
+        elif self.height == 0:
+            self.v = 610
+        self.last = monotonic()
+        return True
+
+    def key(self,_,event):
+        if event.keyval == Gdk.KEY_F11:
+            if self.view.get_window().get_state() & Gdk.WindowState.FULLSCREEN:
+                self.view.unfullscreen()
+            else:
+                self.view.fullscreen()
+            return True
+        if event.keyval == Gdk.KEY_Escape:
+            self.view.destroy()
+        elif event.keyval in (Gdk.KEY_p,Gdk.KEY_P,Gdk.KEY_Cyrillic_ze,Gdk.KEY_Cyrillic_ZE):
+            if self.mode == "pause":
+                self.action()
+            else:
+                self.blur()
+        elif event.keyval in (Gdk.KEY_space,Gdk.KEY_Return,Gdk.KEY_Up):
+            self.action()
+        return True
+
+    def step(self,dt):
+        self.speed = min(445,265+self.distance*.008)
+        dx = self.speed*dt
+        self.distance += dx
+        self.v -= 1330*dt
+        self.height = max(0,self.height+self.v*dt)
+        if not self.height:
+            self.v = 0
+        for obj in self.objects[:]:
+            obj[0] -= dx
+            x,rock = obj
+            if rock and abs(x-X)<43 and self.height<38:
+                self.mode = "over"
+                if self.score>self.best:
+                    self.best = self.score
+                    save("surf-best.json",self.best)
+                return
+            if not rock and abs(x-X)<42 and abs(self.height-113)<48:
+                self.score += 5
+                self.objects.remove(obj)
+            elif x < -50:
+                self.objects.remove(obj)
+                if rock:
+                    self.score += 1
+        if not self.objects or self.objects[-1][0]<995:
+            self.objects.append([(self.objects[-1][0] if self.objects else 980)+choice((356,400,445)),
+                                 choice((True,False,True))])
+
+    def tick(self,area,clock):
+        now = monotonic()
+        dt = min(now-self.last,.06)
+        if dt < .015:
+            return True
+        self.last = now
+        if self.mode=="play" or (self.mode=="banner" and self.motion):
+            self.t += dt
+            if self.mode=="play":
+                self.step(dt)
+            area.queue_draw()
+        return True
+
+    def sea(self,x):
+        return 397+11*sin(x*.016+self.t*3)+5*sin(x*.033+self.t*4)
+
+    def rider(self,c,x,y,scale):
+        c.save()
+        c.translate(x,y)
+        c.scale(scale,scale)
+        c.rotate(-.085+.055*sin(self.t*4)-self.v*.00032)
+        for i in range(15):
+            phase = (self.t*1.35+i*.19)%1
+            circle(c,-38-108*phase,-35*sin(phase*pi)*(1+i%4*.55),4*(1-phase)+1,"d9ffff",1-phase)
+        c.move_to(-70,-9)
+        c.curve_to(-15,-4,45,2,80,-16)
+        c.curve_to(59,12,-46,17,-70,-9)
+        color(c,"ff7344")
+        c.fill_preserve()
+        color(c,"fff4b1")
+        c.set_line_width(3)
+        c.stroke()
+        c.scale(.5,.5)
+        Gdk.cairo_set_source_pixbuf(c,icon_pixels("bubble",176),-88,-179)
+        c.paint()
+        if self.night:
+            circle(c,0,-92,78,"233889",.39)
+        c.restore()
+
+    def draw(self,area,c):
+        w,h = area.get_allocated_width(),area.get_allocated_height()
+        scale = min(w/W,h/H)
+        color(c,"051932")
+        c.paint()
+        c.translate((w-W*scale)/2,(h-H*scale)/2)
+        c.scale(scale,scale)
+        c.rectangle(0,0,W,H)
+        c.clip()
+        c.set_source_surface(self.sky)
+        c.paint()
+        for layer in (0,1,2):
+            c.move_to(0,H)
+            for x in range(0,971,6):
+                y = self.sea(x) if layer==2 else 321+layer*34+9*sin(x*.025+self.t*(1+layer))
+                c.line_to(x,y)
+            c.line_to(W,H)
+            gradient(c,320+layer*37,540,*(("3974b2","071847") if self.night else ("1ff5dc","0053bb")))
+            c.fill_preserve()
+            color(c,"bbffff",.81)
+            c.set_line_width(2+layer)
+            c.stroke()
+        for i in range(48):
+            x = (193*i-self.t*(110+i%6*41))%1020-50
+            y = 420+43*i%119
+            c.rectangle(x,y,12+i%7*4,2)
+        color(c,"bdffff",.34)
+        c.fill()
+        if self.mode=="banner":
+            self.rider(c,479,self.sea(479),1.68)
+            title(c,"H-main",476,74,87,"ffa126",True)
+            title(c,"BUBBLE SURF",477,169,58,"40ffd3",True)
+            title(c,tr("Пробел или щелчок  •  Старт и прыжок","Space or click  •  Start and jump"),480,457,22)
+            title(c,tr("Собирай жемчуг и перепрыгивай рифы","Collect pearls and jump over reefs"),480,499,16,"a8ffed")
+            return
+        for x,rock in self.objects:
+            y = self.sea(x)
+            if rock:
+                c.move_to(x-30,y+4)
+                for dx,dy in [(-14,-37),(0,-26),(11,-49),(31,4)]:
+                    c.line_to(x+dx,y+dy)
+                c.close_path()
+                gradient(c,y-49,y,"ff8472","6b1949")
+                c.fill_preserve()
+                color(c,"ffefe2")
+                c.set_line_width(3)
+                c.stroke()
+            else:
+                circle(c,x,y-155,25,"fff5a2",.47)
+                circle(c,x,y-155,16,"ffb43c")
+                circle(c,x-3,y-159,11,"fffbbf")
+                circle(c,x-6,y-162,6,"ffffff")
+        self.rider(c,X,self.sea(X)-self.height,1)
+        title(c,str(self.score),75,49,38)
+        title(c,tr("Рекорд  ","Best  ")+str(self.best),830,44,21)
+        title(c,tr("P  •  Пауза","P  •  Pause"),852,501,16)
+        if self.mode!="play":
+            color(c,"061538",.52)
+            c.paint()
+            title(c,tr("Пауза","Paused") if self.mode=="pause" else tr("На мель!","Wipeout!"),480,199,62,"ffb756",True)
+            title(c,tr("Пробел  •  Продолжить","Space  •  Continue"),480,308,22)
+
+
+if __name__ == "__main__":
+    from averon_bay import Bay
+    game = Bay(Surf, title)
+    Gtk.main()

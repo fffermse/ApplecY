@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Averon Video Player
+Name[ru]=Видео Averon
+Exec=/usr/local/lib/applecy/applecy-video %U
+Icon=/usr/share/applecy/icons/video.png
+Categories=AudioVideo;Video;Player;
+MimeType=video/mp4;video/webm;video/x-matroska;video/ogg;video/quicktime;video/x-msvideo;video/mpeg;video/mp2t;
+Terminal=false

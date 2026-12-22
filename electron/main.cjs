@@ -4,9 +4,15 @@ const http = require('node:http');
 const fs = require('node:fs');
 const path = require('node:path');
 
+// Reuse existing profiles on upgrades. New profiles use the Averon product name.
+const existingProfile = path.join(app.getPath('appData'), 'ApplecY');
+if (!fs.existsSync(app.getPath('userData')) && fs.existsSync(existingProfile)) {
+  app.setPath('userData', existingProfile);
+  app.setPath('sessionData', existingProfile);
+}
 const APP_ROOT = path.resolve(__dirname, '..');
 const HOST = '127.0.0.1';
-const LINUX_KIOSK_SESSION = process.platform === 'linux' && process.env.APPLECY_KIOSK === '1';
+const LINUX_KIOSK_SESSION = process.platform === 'linux' && (process.env.AVERON_KIOSK ?? process.env.APPLECY_KIOSK) === '1';
 
 if (process.platform === 'linux') {
   app.commandLine.appendSwitch('ozone-platform-hint', 'auto');
@@ -135,7 +141,8 @@ async function createWindow() {
     frame: !LINUX_KIOSK_SESSION,
     autoHideMenuBar: true,
     backgroundColor: '#111111',
-    title: 'ApplecY',
+    title: 'Averon',
+    icon: path.join(__dirname, 'averon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
@@ -168,7 +175,7 @@ async function createWindow() {
 }
 
 app.whenReady().then(createWindow).catch((error) => {
-  console.error('ApplecY failed to start:', error);
+  console.error('Averon failed to start:', error);
   app.quit();
 });
 

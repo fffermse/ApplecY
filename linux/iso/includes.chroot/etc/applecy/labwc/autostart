@@ -1,3 +1,51 @@
 #!/bin/sh
-# ApplecY is the primary desktop surface. Utilities remain available via labwc shortcuts.
-exec env APPLECY_KIOSK=1 applecy
+
+touch "$AVERON_STARTUP/started"
+lxpolkit &
+/usr/local/lib/applecy/applecy-volume --initialize &
+
+wizard=/usr/local/lib/applecy/setup-wizard
+if "$wizard" --needed; then
+  touch "$AVERON_STARTUP/setup"
+  until "$wizard"; do
+    # A compositor shutdown (including the transition to personal login)
+    # is not a request to start another wizard.
+    kill -0 "$LABWC_PID" 2>/dev/null || exit 0
+    [ -f "$AVERON_STARTUP/retry" ] && exit 0
+    "$wizard" --needed || exit 0
+    if [ -f "$AVERON_STARTUP/setup" ] && [ "$AVERON_GRAPHICS" != safe ]; then
+      /usr/local/lib/applecy/graphics-session --recover && exit 0
+    fi
+    /usr/bin/python3 - <<'PYTHON' || exit 0
+import gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk
+dialog = Gtk.MessageDialog(text="Не удалось открыть настройку Averon",
+                           message_type=Gtk.MessageType.ERROR, buttons=Gtk.ButtonsType.NONE)
+dialog.add_button("Повторить", Gtk.ResponseType.OK)
+dialog.run()
+PYTHON
+  done
+  unlink "$AVERON_STARTUP/setup" 2>/dev/null || true
+fi
+demo_locale=$("$wizard" --demo-locale)
+if [ -n "$demo_locale" ]; then
+  export LANG="$demo_locale"
+  export LANGUAGE="${demo_locale%%_*}"
+fi
+demo_zone=$("$wizard" --demo-timezone)
+if [ -n "$demo_zone" ]; then
+  export TZ="$demo_zone"
+fi
+
+/usr/bin/python3 /usr/local/lib/applecy/averon_screen.py
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE GTK_THEME LANG
+/usr/local/lib/applecy/applecy-welcome &
+welcome_pid=$!
+mako -c /etc/applecy/mako.conf &
+/usr/local/lib/applecy/preferences --session &
+/usr/local/lib/applecy/preferences --welcome-music &
+/usr/local/lib/applecy/desktop-shortcuts &
+# Keep the overlay tray out of the first-login transition.
+wait "$welcome_pid"
+/usr/local/lib/applecy/applecy-status &

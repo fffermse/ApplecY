@@ -1,0 +1,177 @@
+#!/usr/bin/python3
+import cairo
+from pathlib import Path
+from datetime import datetime
+from applecy_ui import Gtk, button, image, label, tr, window
+from gi.repository import Gio, GLib
+from applecy_state import load
+
+def start(_button, *args):
+    try:
+        launcher = Gio.SubprocessLauncher.new(Gio.SubprocessFlags.NONE)
+        if load("preferences.json", {}).get("night"):
+            launcher.setenv("GTK_THEME", "Adwaita:dark", True)
+        launcher.spawnv(("/usr/bin/libreoffice", *args))
+        if args and args[0].startswith("file:"):
+            Gtk.RecentManager.get_default().add_item(args[0])
+    except GLib.Error as error:
+        status.set_text(error.message)
+
+
+def choose(_button):
+    dialog = Gtk.FileChooserDialog(title=tr("Открыть файл", "Open file"), transient_for=view,
+                                   action=Gtk.FileChooserAction.OPEN)
+    dialog.add_buttons(tr("Отмена", "Cancel"), Gtk.ResponseType.CANCEL,
+                       tr("Открыть", "Open"), Gtk.ResponseType.OK)
+    if dialog.run() == Gtk.ResponseType.OK:
+        start(None, dialog.get_uri())
+    dialog.destroy()
+
+
+def preview(area, c, mode):
+    w, h = area.get_allocated_width(), area.get_allocated_height()
+    color = {"writer": (.04,.46,.88), "calc": (.015,.61,.41), "impress": (.97,.35,.12)}[mode]
+    wash = cairo.LinearGradient(0,0,w,h)
+    wash.add_color_stop_rgb(0, *(v*.67 for v in color))
+    wash.add_color_stop_rgb(1, *(.4+.6*v for v in color))
+    c.set_source(wash)
+    c.paint()
+    for i in range(6):
+        c.move_to(0,h*(.45+i*.07))
+        c.curve_to(w*.4,h*1.25,w*.6,h*.17,w,h*(.48-i*.07))
+        c.line_to(w,h)
+        c.line_to(0,h)
+        c.set_source_rgba(1,1,1,.08)
+        c.fill()
+    c.translate(w*.5,h*.53)
+    c.scale(h/115,h/115)
+    c.rotate(-.08)
+    def rect(x,y,a,b,rgb):
+        c.rectangle(x,y,a,b)
+        c.set_source_rgb(*rgb)
+        c.fill()
+    white, grey = (1,1,1), (.78,.87,.94)
+    if mode == "writer":
+        rect(-36,-41,70,91,grey)
+        rect(-32,-46,70,92,white)
+        rect(-23,-35,31,6,color)
+        for i in range(8):
+            rect(-23,-21+i*7,34 if i%4==3 else 52,2,grey)
+    elif mode == "calc":
+        rect(-52,-36,104,75,white)
+        rect(-46,-30,92,8,color)
+        for i in range(5):
+            for j in range(4):
+                rect(-46+j*24,-19+i*11,20,8,grey)
+        rect(-2,-8,57,47,white)
+        for i,b in enumerate((16,29,21,36)):
+            rect(4+i*12,32-b,8,b,color if i!=2 else (.52,.84,.12))
+    else:
+        rect(-54,-33,108,66,white)
+        rect(-46,-23,41,6,color)
+        for i in range(4):
+            rect(-46,-9+i*7,32-i*2,3,grey)
+        for a,b,col in ((0,4.2,color),(4.2,6.29,(1,.76,.17))):
+            c.move_to(23,0)
+            c.arc(23,0,20,a,b)
+            c.set_source_rgb(*col)
+            c.fill()
+
+
+def activate(app):
+    global status, view
+    if app.get_active_window():
+        app.get_active_window().present()
+        return
+    view, page = window("Averon Office", "office", 785, 545, app)
+    top = Gtk.Box(spacing=12)
+    top.get_style_context().add_class("computer-settings-banner")
+    top.add(image("office", 53))
+    title = label("Averon Office")
+    title.set_markup('<span size="xx-large" weight="bold">Averon Office</span>')
+    top.pack_start(title, True, True, 0)
+    top.add(button(tr("Открыть файл…", "Open file…"), choose, True))
+    page.add(top)
+    cards = Gtk.Box(spacing=12, homogeneous=True)
+    page.add(cards)
+    kinds = (
+        ("writer", tr("Документ", "Document"), ("odt","doc","docx","rtf")),
+        ("calc", tr("Таблица", "Spreadsheet"), ("ods","xls","xlsx","csv")),
+        ("impress", tr("Презентация", "Presentation"), ("odp","ppt","pptx")))
+    for mode, name, formats in kinds:
+        tile = Gtk.Button()
+        tile.connect("clicked", lambda b, key=mode: start(b, "--"+key))
+        tile.get_accessible().set_name(name)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=7, margin=3)
+        area = Gtk.DrawingArea(height_request=111)
+        area.connect("draw", preview, mode)
+        box.add(area)
+        row = Gtk.Box(spacing=8)
+        row.add(image(mode, 33))
+        info = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+        info.add(label(name))
+        info.add(label(mode.title() + "  ·  " + formats[0].upper(), True))
+        row.add(info)
+        row.pack_end(label("＋"), False, False, 0)
+        box.add(row)
+        tile.add(box)
+        cards.add(tile)
+    tools = Gtk.Box(spacing=8)
+    heading = label(tr("Недавние файлы", "Recent files"))
+    heading.get_style_context().add_class("applecy-heading")
+    tools.pack_start(heading, True, True, 0)
+    search = Gtk.SearchEntry(placeholder_text=tr("Поиск по названию", "Search by name"))
+    tools.add(search)
+    page.add(tools)
+    scroll = Gtk.ScrolledWindow(min_content_height=85, hscrollbar_policy=Gtk.PolicyType.NEVER)
+    items = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE, activate_on_single_click=True)
+    items.get_style_context().add_class("applecy-list")
+    scroll.add(items)
+    page.pack_start(scroll, True, True, 0)
+    status = label("", True)
+    page.add(status)
+    recent = Gtk.RecentManager.get_default()
+    def refresh(*_):
+        for row in items.get_children():
+            row.destroy()
+        query = search.get_text().casefold()
+        for item in sorted(recent.get_items(), key=lambda i: i.get_modified(), reverse=True):
+            if not item.is_local() or item.get_private_hint():
+                continue
+            path = Path(Gio.File.new_for_uri(item.get_uri()).get_path() or "")
+            icon = next((k for k, _, types in kinds if path.suffix[1:].lower() in types), None)
+            if not icon or query not in path.name.casefold() or not path.is_file():
+                continue
+            row = Gtk.ListBoxRow()
+            row.uri = item.get_uri()
+            row.set_tooltip_text(str(path))
+            line = Gtk.Box(spacing=10, margin=6)
+            line.add(image(icon, 31))
+            text = Gtk.Label(label=path.name, xalign=0, ellipsize=2)
+            line.pack_start(text, True, True, 0)
+            line.add(label(datetime.fromtimestamp(item.get_modified()).strftime("%d.%m.%Y"), True))
+            row.add(line)
+            items.add(row)
+            if len(items.get_children()) >= 30:
+                break
+        if not items.get_children():
+            hint = Gtk.Box(spacing=10, margin=12)
+            hint.add(image("files", 40))
+            hint.add(label(tr("Совпадений нет", "No matches") if query else
+                           tr("Откройте файл или создайте первый документ выше.",
+                              "Open a file or create your first document above."), True))
+            empty = Gtk.ListBoxRow(activatable=False, selectable=False)
+            empty.add(hint)
+            items.add(empty)
+        items.show_all()
+    items.connect("row-activated", lambda _, row: start(None, row.uri))
+    search.connect("search-changed", refresh)
+    handler = recent.connect("changed", refresh)
+    view.connect("destroy", lambda *_: recent.disconnect(handler))
+    refresh()
+    view.show_all()
+
+
+app = Gtk.Application(application_id="org.applecy.Office")
+app.connect("activate", activate)
+app.run()

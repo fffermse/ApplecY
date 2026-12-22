@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Averon Office
+Comment=Writer, Calc, Impress
+Comment[ru]=Документы, таблицы и презентации
+Exec=/usr/local/lib/applecy/applecy-office
+Icon=/usr/share/applecy/icons/office.png
+Categories=Office;
+Terminal=false

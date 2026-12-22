@@ -1,0 +1,135 @@
+#!/usr/bin/python3
+"""Averon's dedicated interface for restoring and removing discarded files."""
+from pathlib import Path
+import sys
+
+from applecy_ui import Gtk, button, image, label, tr, window
+from gi.repository import Gio, GLib
+
+ROOT = Gio.File.new_for_uri("trash:///")
+ATTRIBUTES = "standard::name,standard::display-name,standard::icon,trash::orig-path"
+
+
+class Trash(Gtk.Application):
+    def __init__(self):
+        super().__init__(application_id="org.applecy.Trash")
+        self.view = self.monitor = None
+
+    def do_activate(self):
+        if self.view:
+            self.view.present()
+            return
+        self.view, content = window("Trash", "trash", 640, 465, self)
+        self.view.connect("destroy", self.close)
+        banner = Gtk.Box(spacing=12)
+        banner.get_style_context().add_class("aero-banner")
+        banner.add(image("trash", 49))
+        banner.add(label(tr("Корзина", "Trash")))
+        content.add(banner)
+        scroller = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER)
+        content.pack_start(scroller, True, True, 0)
+        self.items = Gtk.ListBox(activate_on_single_click=False)
+        self.items.connect("row-selected", self.selection)
+        self.items.connect("row-activated", lambda _list, row: self.restore(row))
+        scroller.add(self.items)
+        empty = label(tr("Корзина пуста", "Trash is empty"), subtitle=True)
+        empty.set_margin_top(32)
+        empty.show()
+        self.items.set_placeholder(empty)
+        self.status = label("", subtitle=True)
+        content.add(self.status)
+        actions = Gtk.Box(spacing=8)
+        self.recover = button(tr("Восстановить", "Restore"), lambda *_: self.restore(self.items.get_selected_row()))
+        self.remove = button(tr("Удалить навсегда…", "Delete permanently…"), lambda *_: self.delete())
+        self.empty = button(tr("Очистить корзину…", "Empty Trash…"), lambda *_: self.delete(all_items=True))
+        for action in (self.recover, self.remove, self.empty):
+            actions.add(action)
+        content.add(actions)
+        try:
+            self.monitor = ROOT.monitor_directory(Gio.FileMonitorFlags.NONE)
+            self.monitor.connect("changed", lambda *_: self.refresh())
+        except GLib.Error:
+            pass
+        self.refresh()
+        self.view.show_all()
+
+    def close(self, *_):
+        if self.monitor:
+            self.monitor.cancel()
+        self.view = self.monitor = None
+
+    def refresh(self):
+        if not self.view:
+            return
+        for row in self.items.get_children():
+            row.destroy()
+        try:
+            nodes = ROOT.enumerate_children(ATTRIBUTES, Gio.FileQueryInfoFlags.NOFOLLOW_SYMLINKS)
+            entries = sorted(nodes, key=lambda entry: entry.get_display_name().casefold())
+            nodes.close()
+            for entry in entries:
+                row = Gtk.ListBoxRow()
+                row.source = ROOT.get_child(entry.get_name())
+                origin = entry.get_attribute_byte_string("trash::orig-path")
+                row.origin = origin if origin and Path(origin).is_absolute() else None
+                row.get_accessible().set_name(entry.get_display_name())
+                line = Gtk.Box(spacing=10, margin=7)
+                icon = entry.get_icon() or Gio.ThemedIcon.new("text-x-generic")
+                line.add(Gtk.Image.new_from_gicon(icon, Gtk.IconSize.DND))
+                details = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
+                details.add(label(entry.get_display_name()))
+                if row.origin:
+                    location = label(str(Path(row.origin).parent), subtitle=True)
+                    location.set_ellipsize(3)
+                    details.add(location)
+                line.pack_start(details, True, True, 0)
+                row.add(line)
+                self.items.add(row)
+        except GLib.Error:
+            self.status.set_text(tr("Хранилище корзины недоступно.", "The Trash store is unavailable."))
+        self.items.show_all()
+        self.selection(self.items, None)
+        self.empty.set_sensitive(bool(self.items.get_children()))
+
+    def selection(self, _list, row):
+        self.recover.set_sensitive(bool(row and row.origin))
+        self.remove.set_sensitive(row is not None)
+
+    def restore(self, row):
+        if not row or not row.origin:
+            return
+        destination = Gio.File.new_for_path(row.origin)
+        try:
+            row.source.move(destination, Gio.FileCopyFlags.NOFOLLOW_SYMLINKS)
+            self.status.set_text(tr("Файл восстановлен.", "Item restored."))
+        except GLib.Error:
+            self.status.set_text(tr("Не удалось восстановить. Проверьте исходную папку и имя файла.",
+                                    "Could not restore. Check the original folder and filename."))
+        self.refresh()
+
+    def delete(self, all_items=False):
+        selected = self.items.get_selected_row()
+        files = [row.source for row in self.items.get_children()] if all_items else [selected.source] if selected else []
+        if not files:
+            return
+        dialog = Gtk.MessageDialog(
+            transient_for=self.view, modal=True, message_type=Gtk.MessageType.WARNING,
+            text=tr("Удалить без возможности восстановления?", "Delete permanently?"),
+        )
+        dialog.add_button(tr("Отмена", "Cancel"), Gtk.ResponseType.CANCEL)
+        dialog.add_button(tr("Удалить", "Delete"), Gtk.ResponseType.ACCEPT)
+        dialog.set_default_response(Gtk.ResponseType.CANCEL)
+        accepted = dialog.run() == Gtk.ResponseType.ACCEPT
+        dialog.destroy()
+        if accepted:
+            failed = 0
+            for file in files:
+                try:
+                    file.delete()
+                except GLib.Error:
+                    failed += 1
+            self.status.set_text(tr("Часть файлов не удалось удалить.", "Some items could not be deleted.") if failed else "")
+            self.refresh()
+
+
+sys.exit(Trash().run(sys.argv))

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Averon Calendar
+Name[ru]=Календарь Averon
+Exec=/usr/local/lib/applecy/applecy-clock
+Icon=/usr/share/applecy/icons/calendar.png
+Categories=Office;Calendar;
+Terminal=false
+StartupWMClass=org.applecy.Calendar

@@ -1,0 +1,227 @@
+#!/usr/bin/python3
+import json
+from applecy_wallpapers import GALLERY
+import os
+from pathlib import Path
+import fcntl
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+
+import gi
+
+from gi.repository import GLib
+
+ASSETS = Path("/usr/share/applecy")
+DEFAULT_WALLPAPER = "/usr/share/backgrounds/applecy/aero-lagoon.jpg"
+PREFERENCES = Path(GLib.get_user_config_dir(), "applecy", "preferences.json")
+LIB = "/usr/local/lib/applecy/"
+
+
+def load():
+    defaults = {"scanlines": True, "night": False, "hide_icons": False, "grid": False, "compact": False, "placement": "fill", "rotation": "0", "wallpaper": DEFAULT_WALLPAPER, "startup": True, "ambient": False,
+                "mascot": False, "bubble_request": "", "bubble_monitor": 0, "animations": True, "display_idle": 0, "sleep_idle": 0, "quiet": False}
+    try:
+        values = json.loads(PREFERENCES.read_text())
+        for key, default in defaults.items():
+            value = values.get(key)
+            if type(value) is type(default):
+                defaults[key] = value
+    except (OSError, ValueError, UnicodeError, AttributeError):
+        pass
+    return defaults
+
+
+def save(key, value):
+    values = load()
+    values[key] = value
+    PREFERENCES.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", dir=PREFERENCES.parent, delete=False) as file:
+        temporary = Path(file.name)
+        json.dump(values, file, ensure_ascii=False)
+    try:
+        temporary.replace(PREFERENCES)
+    finally:
+        temporary.unlink(missing_ok=True)
+
+
+def play(filename, volume):
+    return subprocess.Popen(
+        ["/usr/bin/pw-play", "--volume", str(volume), str(ASSETS / "sounds" / filename)]
+    )
+
+
+def stop(process):
+    if process and process.poll() is None:
+        process.terminate()
+        try:
+            process.wait(timeout=1)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.wait()
+
+
+
+def optional(args):
+    try:
+        env = None
+        if args[0] == "/usr/bin/waybar":
+            env = dict(os.environ, GTK_MODULES=":".join(filter(None, (
+                os.getenv("GTK_MODULES"), LIB + "task-menu.so"))))
+        return subprocess.Popen(args, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    except OSError:
+        return None
+
+def session_media():
+    compositor = int(os.environ.get("LABWC_PID", "0"))
+    settings = load()
+    rotation_key, since = None, 0
+    current_wallpaper = None
+    wallpaper = panel = panel_style = None
+    retry_panel = 0
+    ambient = None
+    startup = mascot = idle = None
+    idle_settings = quiet = None
+    ticks = 0
+    mascot_retry = 0
+    request = None
+    failures = 0
+
+    def exit_session(_signal, _frame):
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, exit_session)
+    signal.signal(signal.SIGINT, exit_session)
+
+    def supervise_bubble():
+        # Independent of the audio, background and panel update callbacks.
+        nonlocal mascot, mascot_retry, request, failures
+        values = load()
+        new_request = values["bubble_request"]
+        if not values["mascot"] or request != new_request:
+            stop(mascot)
+            mascot = None
+            mascot_retry = 0
+            request = new_request
+            failures = 0
+        if values["mascot"] and (mascot is None or mascot.poll() is not None):
+            if time.monotonic() >= mascot_retry:
+                if mascot is not None and time.monotonic() - mascot_retry > 30:
+                    failures = 0
+                failures += 1
+                if failures == 3:
+                    message = ("Откройте Персонализацию и верните Пузырька на этот экран."
+                               if os.getenv("LANG", "").startswith("ru") else
+                               "Open Personalization and bring Bubble back to this screen.")
+                    optional(["notify-send", "Averon", message])
+                mascot_retry = time.monotonic() + min(60, 2 ** min(6, failures))
+                try:
+                    mascot = subprocess.Popen([LIB + "applecy-mascot"])
+                except OSError as exc:
+                    print("Bubble:", exc, file=sys.stderr)
+        return GLib.SOURCE_CONTINUE
+
+    def update():
+        nonlocal rotation_key, since, panel, panel_style, retry_panel
+        nonlocal current_wallpaper, wallpaper, ambient, startup, idle, idle_settings, quiet, ticks
+        if compositor and not Path(f"/proc/{compositor}").exists():
+            loop.quit()
+            return GLib.SOURCE_REMOVE
+        values = load()
+        style = "night" if values["night"] else "style"
+        if panel_style != style or (ticks >= retry_panel and (not panel or panel.poll() is not None)):
+            stop(panel)
+            panel = optional(["/usr/bin/waybar", "-c", "/etc/applecy/waybar/config.json",
+                              "-s", "/etc/applecy/waybar/" + style + ".css"])
+            panel_style, retry_panel = style, ticks + 5
+        path = values["wallpaper"]
+        if not Path(path).is_file():
+            path = DEFAULT_WALLPAPER
+        interval = values["rotation"]
+        if rotation_key != (path, interval):
+            rotation_key, since = (path, interval), time.monotonic()
+        if interval in ("300", "1800", "3600"):
+            choices = [path] + [str(item) for item, *_ in GALLERY if str(item) != path and item.is_file()]
+            path = choices[int((time.monotonic() - since) // int(interval)) % len(choices)]
+        # Remember the daytime gallery while the moonlit background is active.
+        mode = values["placement"]
+        if values["night"]:
+            path, mode = "/usr/share/backgrounds/applecy/moonwater.png", "fill"
+        if mode not in ("fit", "fill", "center", "tile"):
+            mode = "fill"
+        if current_wallpaper != (path, mode) or wallpaper.poll() is not None:
+            stop(wallpaper)
+            wallpaper = subprocess.Popen(
+                ["/usr/bin/swaybg", "-i", path, "-m", mode, "-c", "#60b8df"]
+            )
+            current_wallpaper = path, mode
+        if ticks == 3 and settings["startup"]:
+            startup = play("startup.ogg", 0.56)
+        if values["ambient"]:
+            if ticks >= 3 and (not ambient or ambient.poll() is not None):
+                ambient = play("ambient.ogg", 0.26)
+        else:
+            stop(ambient)
+            ambient = None
+        delays = values["display_idle"], values["sleep_idle"]
+        if idle_settings != delays and os.environ.get("WAYLAND_DISPLAY"):
+            stop(idle)
+            idle_settings = delays
+            commands = []
+            display, sleep = delays
+            if display in (60, 180, 300, 600, 900, 1800):
+                commands += ["timeout", str(display), '/usr/bin/wlopm --off "*"', "resume", '/usr/bin/wlopm --on "*"']
+            if sleep in (300, 600, 900, 1800, 3600):
+                commands += ["timeout", str(sleep), "/usr/bin/systemctl suspend"]
+            idle = optional(["/usr/bin/swayidle", "-w", *commands]) if commands else None
+        if ticks >= 3 and quiet != values["quiet"]:
+            quiet = values["quiet"]
+            optional(["/usr/bin/makoctl", "mode", "-a" if quiet else "-r", "applecy-quiet"])
+        ticks += 1
+        return GLib.SOURCE_CONTINUE
+
+    loop = GLib.MainLoop()
+    try:
+        supervise_bubble()
+        GLib.timeout_add(450, supervise_bubble)
+        update()
+        GLib.timeout_add_seconds(1, update)
+        loop.run()
+    finally:
+        for process in (startup, ambient, wallpaper, mascot, idle, panel):
+            stop(process)
+
+
+def welcome_music():
+    marker = PREFERENCES.with_name("welcome-music-played")
+    runtime = os.environ.get("XDG_RUNTIME_DIR")
+    if marker.is_file() or not runtime:
+        return
+    try:
+        with (Path(runtime) / "applecy-welcome-music.lock").open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            time.sleep(6)
+            if marker.is_file() or not load()["startup"]:
+                return
+            playback = subprocess.run(
+                ["/usr/bin/pw-play", "--volume", "0.14", str(ASSETS / "music/welcome-mix.ogg")],
+                timeout=45, check=False,
+            )
+            if playback.returncode == 0:
+                marker.parent.mkdir(parents=True, exist_ok=True)
+                marker.touch()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--session"]:
+        session_media()
+    elif sys.argv[1:] == ["--welcome-music"]:
+        welcome_music()
+    else:
+        from applecy_settings import ComputerSettings
+        sys.exit(ComputerSettings(load, save, play, DEFAULT_WALLPAPER).run(sys.argv))

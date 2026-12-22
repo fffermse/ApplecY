@@ -1,0 +1,138 @@
+#!/usr/bin/python3
+"""A non-blocking first-login reveal over the real desktop."""
+import os
+from pathlib import Path
+import pwd
+import sys
+import time
+
+marker = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config", "applecy", "first-welcome")
+if marker.exists() or not os.environ.get("WAYLAND_DISPLAY"):
+    sys.exit(0)
+
+import cairo
+import gi
+gi.require_version("GtkLayerShell", "0.1")
+gi.require_version("Gdk", "3.0")
+gi.require_version("PangoCairo", "1.0")
+from applecy_ui import Gtk, GdkPixbuf, tr, animations_enabled, icon_pixels
+from gi.repository import Gdk, GLib, GtkLayerShell, Pango, PangoCairo
+
+
+def smooth(x):
+    x = min(1., max(0., x))
+    return x * x * (3 - 2*x)
+
+
+class Welcome:
+    def __init__(self):
+        self.window = Gtk.Window()
+        self.window.set_app_paintable(True)
+        self.window.set_decorated(False)
+        self.window.set_visual(self.window.get_screen().get_rgba_visual())
+        GtkLayerShell.init_for_window(self.window)
+        GtkLayerShell.set_layer(self.window, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_exclusive_zone(self.window, -1)
+        for edge in (GtkLayerShell.Edge.TOP, GtkLayerShell.Edge.BOTTOM,
+                     GtkLayerShell.Edge.LEFT, GtkLayerShell.Edge.RIGHT):
+            GtkLayerShell.set_anchor(self.window, edge, True)
+        self.window.add_events(Gdk.EventMask.BUTTON_PRESS_MASK)
+        self.window.connect("button-press-event", self.finish)
+        self.window.connect("destroy", lambda *_: Gtk.main_quit())
+        self.window.connect("draw", self.draw)
+        self.size = None
+        self.start = None
+        self.motion = animations_enabled()
+        self.window.show_all()
+        GLib.timeout_add(33, self.tick)
+        GLib.timeout_add_seconds(6, self.finish)
+
+    def finish(self, *_):
+        try:
+            marker.parent.mkdir(parents=True, exist_ok=True)
+            marker.touch()
+        except OSError:
+            pass
+        self.window.destroy()
+        return GLib.SOURCE_REMOVE
+
+    def tick(self):
+        if self.start is not None and time.monotonic() - self.start >= (3.3 if self.motion else 2):
+            return self.finish()
+        if self.motion:
+            self.window.queue_draw()
+        return GLib.SOURCE_CONTINUE
+
+    def render(self, width, height):
+        self.size = width, height
+        self.sky = cairo.ImageSurface(cairo.FORMAT_RGB24, width, height)
+        sky = cairo.Context(self.sky)
+        sky.set_source_rgb(.025, .14, .32)
+        sky.paint()
+        try:
+            ratio = max(width / 16, height / 9)
+            pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                "/usr/share/backgrounds/applecy/moonwater.png", int(16*ratio)+1, int(9*ratio)+1, False)
+            Gdk.cairo_set_source_pixbuf(sky, pix, (width-pix.get_width())/2, (height-pix.get_height())/2)
+            sky.paint()
+        except GLib.Error:
+            pass
+        sky.set_source_rgba(.01, .06, .23, .28)
+        sky.paint()
+        self.type = cairo.ImageSurface(cairo.FORMAT_ARGB32, width, 240)
+        text = cairo.Context(self.type)
+        user = pwd.getpwuid(os.getuid())
+        name = user.pw_gecos.split(",")[0] or user.pw_name
+        greeting = tr("Добро пожаловать", "Welcome")
+        if user.pw_name != "applecy":
+            greeting += ", " + name
+        for line, px, y, weight in (("Averon", 24, 40, Pango.Weight.SEMIBOLD),
+                                    (greeting, min(52, width / 22), 102, Pango.Weight.LIGHT)):
+            layout = PangoCairo.create_layout(text)
+            font = Pango.FontDescription()
+            font.set_family("Segoe UI, Noto Sans, sans-serif")
+            font.set_absolute_size(round(px * Pango.SCALE))
+            font.set_weight(weight)
+            layout.set_font_description(font)
+            layout.set_text(line, -1)
+            layout.set_width(int(width * .86 * Pango.SCALE))
+            layout.set_ellipsize(Pango.EllipsizeMode.END)
+            layout.set_alignment(Pango.Alignment.CENTER)
+            offset = 0
+            if line == "Averon":
+                mark = icon_pixels("mark", 48)
+                offset = 28
+                ink = layout.get_pixel_extents()[1]
+                Gdk.cairo_set_source_pixbuf(text, mark, (width - ink.width)/2 - offset, y - 24)
+                text.paint()
+            text.move_to(width*.07 + offset, y - layout.get_pixel_size()[1]/2)
+            text.set_source_rgb(1, 1, 1)
+            PangoCairo.show_layout(text, layout)
+
+    def draw(self, widget, cr):
+        w, h = widget.get_allocated_width(), widget.get_allocated_height()
+        if self.size != (w, h):
+            self.render(w, h)
+        if self.start is None:
+            self.start = time.monotonic()
+        t = time.monotonic() - self.start
+        intro = smooth(t/.65) if self.motion else 1.
+        fade = 1 - smooth((t-2.25)/1.05) if self.motion else 1.
+        cr.set_operator(cairo.OPERATOR_SOURCE)
+        cr.set_source_rgba(0, 0, 0, 0)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+        cr.set_source_surface(self.sky)
+        cr.paint_with_alpha(fade)
+        cr.set_source_surface(self.type, 0, h*.46-104+int(12*(1-intro)))
+        cr.paint_with_alpha(intro * fade)
+        for i in range(3):
+            phase = (t*1.25-i*.13) % 1 if self.motion else .5
+            cr.set_source_rgba(.82, 1, 1, intro*fade*(.32+.68*(1-abs(phase*2-1))))
+            cr.arc(w/2+(i-1)*15, h*.46+68, 3.2, 0, 6.284)
+            cr.fill()
+        return True
+
+
+welcome = Welcome()
+Gtk.main()
