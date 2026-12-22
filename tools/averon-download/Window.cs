@@ -10,6 +10,11 @@ using System.Net;
 using System.Reflection;
 
 class Window : Form {
+    readonly ComboBox builds = new ComboBox();
+    readonly Button refresh = new Button();
+    readonly LinkLabel update = new LinkLabel();
+    BuildInfo selected;
+    string customFolder;
     readonly ComboBox channels = new ComboBox();
     readonly TextBox path = new TextBox();
     readonly Button choose = new Button(), start = new Button(), import = new Button();
@@ -35,7 +40,7 @@ class Window : Form {
         Controls.Add(control);
     }
     public Window() {
-        Text = "Averon Download 1.3  •  Загрузка образа";
+        Text = "Averon Download " + Catalog.VersionNumber + "  •  Загрузка образа";
         StartPosition = FormStartPosition.CenterScreen;
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
@@ -45,32 +50,52 @@ class Window : Form {
         DoubleBuffered = true;
         AutoScaleDimensions = new SizeF(96,96);
         AutoScaleMode = AutoScaleMode.Dpi;
-        ClientSize = new Size(578,364);
+        ClientSize = new Size(578,438);
         mark = Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream("mark.png"));
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
-        Place(new Label(),"Папка для ISO",24,112,200,23);
+        Place(new Label(),"Сборка  ·  дата и размер архива",24,108,285,23);
+        Place(update,"",314,108,240,23);
+        update.TextAlign = ContentAlignment.TopRight;
+        update.Click += delegate {
+            try { Process.Start(Catalog.Files + "Averon-Download.zip"); }
+            catch { MessageBox.Show(Catalog.Files + "Averon-Download.zip"); }
+        };
+        builds.DropDownStyle = ComboBoxStyle.DropDownList;
+        Place(builds,"",24,135,419,29);
+        Place(refresh,"Обновить",451,132,103,31);
+        builds.SelectedIndexChanged += delegate {
+            selected = builds.SelectedItem as BuildInfo;
+            if (selected == null) return;
+            path.Text = customFolder ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
+                "Downloads", "Averon-" + selected.Run);
+            source = null;
+            complete = false;
+            RefreshStatus();
+            Invalidate();
+        };
+        refresh.Click += delegate { LoadCatalog(); };
+        Place(new Label(),"Папка для ISO",24,186,200,23);
         path.ReadOnly = true;
         path.TabStop = false;
         path.BackColor = Color.White;
-        Place(path,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-                    "Downloads","Averon-" + Download.Build),24,137,419,29);
-        Place(choose,"Обзор…",451,134,103,31);
-        Place(state,"",24,183,530,25);
-        Place(bar,"",24,211,530,16);
+        Place(path,"",24,211,419,29);
+        Place(choose,"Обзор…",451,208,103,31);
+        Place(state,"",24,257,530,25);
+        Place(bar,"",24,285,530,16);
         bar.Maximum = 1000;
-        Place(count,"",24,236,530,43);
+        Place(count,"",24,310,530,43);
         count.ForeColor = Color.FromArgb(49,92,121);
-        Place(import,"Продолжить из файла…",24,298,214,41);
+        Place(import,"Продолжить из файла…",24,372,214,41);
         channels.DropDownStyle=ComboBoxStyle.DropDownList;
         channels.Items.AddRange(new object[]{"1 поток","4 потока","8 потоков"});
-        Place(channels,"",248,305,103,30);
+        Place(channels,"",248,379,103,30);
         channels.SelectedIndex=1;
-        Place(start,"Скачать ISO",361,298,193,41);
+        Place(start,"Скачать ISO",361,372,193,41);
         start.BackColor = Color.FromArgb(198,238,167);
         start.Font = new Font(Font,FontStyle.Bold);
         choose.Click += delegate {
             using (var d = new FolderBrowserDialog { Description = "Папка для образа Averon" }) {
-                if (d.ShowDialog() == DialogResult.OK) { path.Text=d.SelectedPath; source=null; RefreshStatus(); }
+                if (d.ShowDialog() == DialogResult.OK) { path.Text=customFolder=d.SelectedPath; complete=false; source=null; RefreshStatus(); }
             }
         };
         import.Click += delegate {
@@ -80,13 +105,56 @@ class Window : Form {
             }
         };
         start.Click += delegate {
-            if (complete) { Process.Start("explorer.exe", "/select,\"" + Path.Combine(path.Text, Download.Image) + "\""); }
+            if (complete) { Process.Start("explorer.exe", "/select,\"" + Path.Combine(path.Text, selected.Image) + "\""); }
             else if (active == null) Begin();
             else { start.Enabled=false; active.Cancel(); state.Text="Сохраняем прогресс…"; }
         };
         FormClosing += (s,e) => { if (active != null) { closing = true; active.Cancel(); e.Cancel = true; } };
-        RefreshStatus();
-        ActiveControl = start;
+        builds.Enabled=choose.Enabled=import.Enabled=start.Enabled=false;
+        Shown += delegate { LoadCatalog(); };
+    }
+    async void LoadCatalog() {
+        refresh.Enabled=builds.Enabled=choose.Enabled=import.Enabled=start.Enabled=false;
+        state.Text="Проверяем сборки на GitHub…";
+        count.Text="";
+        bar.Style=ProgressBarStyle.Marquee;
+        CheckUpdate();
+        try {
+            var list = await Task.Run(() => Catalog.Load());
+            if (IsDisposed) return;
+            if (list.Length == 0) throw new InvalidDataException("Нет доступных проверенных сборок.");
+            builds.Items.Clear();
+            builds.Items.AddRange(list);
+            builds.SelectedIndex=0;
+        } catch (Exception ex) {
+            if (IsDisposed) return;
+            if (selected != null) {
+                complete=false;
+                RefreshStatus();
+                count.Text="Список не обновился. Показаны ранее полученные данные.";
+            } else {
+                state.Text="Не удалось получить список сборок";
+                var web=ex as WebException;
+                using (var response=web == null ? null : web.Response as HttpWebResponse) {
+                    count.Text=ex is InvalidDataException ? ex.Message :
+                        response != null && ((int)response.StatusCode==403 || (int)response.StatusCode==429)
+                        ? "GitHub ограничил запросы. Повторите попытку позже."
+                        : "Проверьте доступ к api.github.com и нажмите «Обновить».";
+                }
+            }
+        } finally {
+            if (!IsDisposed) {
+                bar.Style=ProgressBarStyle.Blocks;
+                refresh.Enabled=true;
+                builds.Enabled=choose.Enabled=start.Enabled=selected != null;
+            }
+        }
+    }
+    async void CheckUpdate() {
+        try {
+            bool newer = await Task.Run(() => Catalog.HasUpdate());
+            if (!IsDisposed) update.Text=newer ? "Новая версия загрузчика" : "";
+        } catch { /* Optional version check must not block ISO downloads. */ }
     }
     protected override void OnPaintBackground(PaintEventArgs e) {
         base.OnPaintBackground(e);
@@ -110,18 +178,18 @@ class Window : Form {
         using(var title=new Font("Segoe UI",27,FontStyle.Bold|FontStyle.Italic,GraphicsUnit.Pixel))
         using(var sub=new Font("Segoe UI",14,FontStyle.Regular,GraphicsUnit.Pixel)) {
             g.DrawString("Averon",title,Brushes.White,108,15);
-            g.DrawString("Live USB    •    64 бита    •    "+Download.Build,sub,Brushes.White,110,55);
+            g.DrawString("Live USB    •    64 бита    •    "+(selected == null ? "" : selected.Run.ToString()),sub,Brushes.White,110,55);
         }
         g.ResetClip(); g.ResetTransform();
     }
     void RefreshStatus() {
-        string part=Path.Combine(path.Text,Download.Part);
+        string part=Path.Combine(path.Text,selected.Part);
         long old=File.Exists(part)?new FileInfo(part).Length:0;
         import.Enabled=old==0;
         start.Text=old>0?"Продолжить":"Скачать ISO";
-        state.Text=old>0?"Сохранено "+(old/1e9).ToString("0.00")+" ГБ":"Образ для Rufus   •   3,04 ГБ";
-        count.Text="Для загрузки и распаковки оставьте 7 ГБ свободного места.\nЗапись на флешку выполняется отдельно.";
-        bar.Value=(int)(Math.Min(old,Download.Length)*1000/Download.Length);
+        state.Text=old>0?"Сохранено "+(old/1e9).ToString("0.00")+" ГБ":builds.SelectedIndex==0?"Последняя доступная сборка":"Выбрана предыдущая сборка";
+        count.Text="Для загрузки и распаковки оставьте "+Math.Ceiling(selected.Required/1e9)+" ГБ свободного места.\nЗапись на флешку выполняется отдельно.";
+        bar.Value=(int)(Math.Min(old,selected.Length)*1000/selected.Length);
     }
     void UpdateStatus(string stage,long done,long total) {
         if (active==null || active.IsCancellationRequested) return;
@@ -144,10 +212,10 @@ class Window : Form {
     }
     async void Begin() {
         active=new CancellationTokenSource();
-        channels.Enabled=choose.Enabled=import.Enabled=false;
+        refresh.Enabled=builds.Enabled=channels.Enabled=choose.Enabled=import.Enabled=false;
         start.Text="Пауза";
         string folder=path.Text;
-        var job=new Download(active.Token,(msg,n,size)=>BeginInvoke(new Action(()=>UpdateStatus(msg,n,size))));
+        var job=new Download(selected,active.Token,(msg,n,size)=>BeginInvoke(new Action(()=>UpdateStatus(msg,n,size))));
         job.Connections = new int[]{1,4,8}[channels.SelectedIndex];
         try {
             await Task.Run(()=> {
@@ -155,17 +223,17 @@ class Window : Form {
                 string root = Path.GetPathRoot(folder);
                 if (root.Length >= 2 && root[1] == ':') {
                     var drive = new DriveInfo(root);
-                    string file = Path.Combine(folder, Download.Part);
+                    string file = Path.Combine(folder, selected.Part);
                     long have = File.Exists(file) ? new FileInfo(file).Length : 0;
-                    if (drive.AvailableFreeSpace < 6700000000L - Math.Min(have, Download.Length))
-                        throw new IOException("Недостаточно места. Выберите папку на диске с 7 ГБ свободного места.");
+                    if (drive.AvailableFreeSpace < selected.Required - Math.Min(have, selected.Length))
+                        throw new IOException("Недостаточно места. Выберите папку на диске с "+Math.Ceiling(selected.Required/1e9)+" ГБ свободного места.");
                 }
                 job.Run(folder,source);
             });
             complete=true;
             bar.Value=1000;
             state.Text="Готово! Образ проверен по SHA-256.";
-            count.Text="Выберите «"+Download.Image+"» в Rufus.";
+            count.Text="Выберите «"+selected.Image+"» в Rufus.";
             start.Text="Показать ISO";
         } catch(Exception ex) {
             channels.Enabled=choose.Enabled=true;
@@ -178,7 +246,7 @@ class Window : Form {
         } finally {
             source=null;
             active.Dispose(); active=null;
-            start.Enabled=true;
+            builds.Enabled=refresh.Enabled=channels.Enabled=choose.Enabled=start.Enabled=true;
             if(closing) Close();
         }
     }

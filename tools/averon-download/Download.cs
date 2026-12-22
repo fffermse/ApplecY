@@ -10,20 +10,17 @@ using System.Diagnostics;
 using System.Text.RegularExpressions;
 
 internal sealed class Download {
-    public const string Build = "50648201864";
-    public const long Length = 3035003378L;
-    public const string Digest = "f1a1e832a6980a8ae971f30ba44641dd98ef42b551a109a58e11b1193a1e37c5";
-    const string Link = "https://nightly.link/fffermse/ApplecY/actions/artifacts/17376021705.zip";
+    readonly BuildInfo build;
+    long Length { get { return build.Length; } }
     const int Chunk = 2 * 1024 * 1024;
-    public const string Image = "Averon-" + Build + ".iso";
-    public const string Part = "Averon-" + Build + ".zip.part";
     readonly byte[] buffer = new byte[128 * 1024];
     readonly CancellationToken token;
     readonly Action<string,long,long> report;
     readonly Stopwatch clock = Stopwatch.StartNew();
     long last = -300;
     Uri signed;
-    public Download(CancellationToken token, Action<string,long,long> report) {
+    public Download(BuildInfo build, CancellationToken token, Action<string,long,long> report) {
+        this.build = build;
         this.token = token;
         this.report = report;
     }
@@ -35,13 +32,13 @@ internal sealed class Download {
     static HttpWebRequest Request(string url) {
         var req = (HttpWebRequest)WebRequest.Create(url);
         req.AllowAutoRedirect = false;
-        req.UserAgent = "Averon-Download/1.3";
+        req.UserAgent = "Averon-Download/" + Catalog.VersionNumber;
         req.Timeout = req.ReadWriteTimeout = 25000;
         req.Headers[HttpRequestHeader.CacheControl] = "no-cache";
         return req;
     }
     Uri Resolve() {
-        var req = Request(Link);
+        var req = Request(build.Link);
         using (token.Register(req.Abort))
         using (var response = (HttpWebResponse)req.GetResponse()) {
             Uri uri;
@@ -220,7 +217,7 @@ internal sealed class Download {
     }
     public void Run(string folder, string source) {
         Directory.CreateDirectory(folder);
-        string part = Path.Combine(folder, Part), output = Path.Combine(folder, Image);
+        string part = Path.Combine(folder, build.Part), output = Path.Combine(folder, build.Image);
         if (File.Exists(output)) throw new IOException("ISO уже существует. Выберите другую папку.");
         bool verified = false;
         using (var file = new FileStream(part, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)) {
@@ -230,7 +227,7 @@ internal sealed class Download {
             if (file.Length > Length) throw new InvalidDataException("Файл докачки слишком большой.");
             Resume(file);
             file.Position = 0;
-            if (CopyAndHash(file, null, Length, "Проверяем архив GitHub") == Digest) {
+            if (CopyAndHash(file, null, Length, "Проверяем архив GitHub") == build.Digest) {
                 Extract(file, output);
                 verified = true;
             }
