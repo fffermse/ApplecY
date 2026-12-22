@@ -34,9 +34,9 @@ CATALOG = (
     ("inkscape", "Inkscape", "draw", "Векторная графика и иллюстрации", "Vector illustration"),
     ("vlc", "VLC", "video", "Фильмы, музыка и сетевые потоки", "Videos, music and streams"),
     ("thunderbird", "Thunderbird", "network", "Электронная почта и календарь", "Email and calendar"),
-    ("gnome-mines", tr("Сапёр", "Mines"), "arcade", "Логическая игра с минным полем", "Minesweeper puzzle"),
-    ("gnome-chess", tr("Шахматы", "Chess"), "arcade", "Партии за одной доской", "Local chess matches"),
-    ("gnome-mahjongg", tr("Маджонг", "Mahjongg"), "arcade", "Головоломка с парами плиток", "Tile matching puzzle"),
+    ("gnome-mines", tr("Сапёр", "Mines"), "mines", "Логическая игра с минным полем", "Minesweeper puzzle"),
+    ("gnome-chess", tr("Шахматы", "Chess"), "chess", "Партии за одной доской", "Local chess matches"),
+    ("gnome-mahjongg", tr("Маджонг", "Mahjongg"), "mahjong", "Головоломка с парами плиток", "Tile matching puzzle"),
 )
 
 

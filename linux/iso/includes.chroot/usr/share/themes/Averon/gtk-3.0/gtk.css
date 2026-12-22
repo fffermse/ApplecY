@@ -437,3 +437,9 @@ window.velora headerbar { min-height: 32px; padding: 1px 7px; }
   box-shadow: inset 0 0 0 1px #74bada;
   transition: none;
 }
+/* A hovered destination takes visual priority without opening it. */
+.computer-settings-sidebar:hover row:selected:not(:hover) {
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+}

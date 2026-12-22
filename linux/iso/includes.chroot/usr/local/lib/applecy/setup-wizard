@@ -176,6 +176,10 @@ class Wizard:
             self.audio.pulse()
             if monitor is not None:
                 self.move_here(monitor)
+            if self.display.get_n_monitors() > 1:
+                from averon_screen import choose
+                bounds = self.target.get_geometry()
+                choose(bounds.x, bounds.y)
             self.stage.set_visible_child_name("setup")
             self.forward.grab_focus()
         arrow.connect("clicked", enter)

@@ -22,7 +22,7 @@ class Riviera(Gtk.Application):
         if self.view:
             self.view.present()
             return
-        self.view, body = window("Riviera", "photos", 850, 554, self)
+        self.view, body = window("Riviera", "riviera", 850, 554, self)
         self.pool = Pool()
         self.start = self.pulse = time.monotonic()
         self.plate = cairo.ImageSurface.create_from_png(WALL)

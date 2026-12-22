@@ -1,10 +1,8 @@
 #!/bin/sh
 set -eu
 
-config=/etc/applecy/wofi
 menu() {
-  wofi --conf "$config/config" --style "$config/style.css" --dmenu \
-    --cache-file /dev/null --location bottom_right --width 310 --xoffset -38 --height "$2" --prompt "$1"
+  /usr/local/lib/applecy/power-menu "$1"
 }
 
 case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in

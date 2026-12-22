@@ -107,6 +107,13 @@ class Launcher:
 
         self.items = Gtk.ListBox(activate_on_single_click=True)
         self.items.get_style_context().add_class("aero-results")
+        self.items.add_events(Gdk.EventMask.POINTER_MOTION_MASK)
+        def hover(box, event):
+            row = box.get_row_at_y(int(event.y))
+            if row and row.get_selectable() and row.get_sensitive():
+                box.select_row(row)
+            return False
+        self.items.connect("motion-notify-event", hover)
         self.items.connect("row-activated", lambda _list, row: self.launch(row))
         scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.NEVER, min_content_width=280,
                                    min_content_height=332)

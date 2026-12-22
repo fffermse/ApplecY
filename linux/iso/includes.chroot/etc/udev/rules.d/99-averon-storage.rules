@@ -1,0 +1,8 @@
+# Never auto-mount a host drive in the Live desktop. Default UDisks
+# requests (including GVfs and encrypted volumes) to read-only.
+SUBSYSTEM!="block", GOTO="averon_storage_end"
+ENV{ID_BUS}=="usb", GOTO="averon_storage_end"
+SUBSYSTEMS=="usb", GOTO="averon_storage_end"
+ATTRS{removable}=="1", GOTO="averon_storage_end"
+KERNEL=="sd*|hd*|nvme*|mmcblk*|vd*|xvd*|dm-*|md*", ENV{UDISKS_AUTO}="0", ENV{UDISKS_MOUNT_OPTIONS_DEFAULTS}="ro"
+LABEL="averon_storage_end"

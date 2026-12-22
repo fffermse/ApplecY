@@ -230,7 +230,7 @@ class Arcade(Gtk.Application):
                 ("lbreakouthd", "LBreakoutHD", tr("Разбей все блоки", "Break the bricks")),
                 ("neverball", "Neverball", tr("Проведи шар через лабиринт", "Roll through the maze"))):
             line = Gtk.Box(spacing=10)
-            artwork = {"applecy-surf": "surf", "lbreakouthd": "breakout", "neverball": "neverball"}
+            artwork = {"freedoom2": "phase-two", "applecy-surf": "surf", "lbreakouthd": "breakout", "neverball": "neverball"}
             line.add(image(artwork.get(game, "freedoom"), 38))
             line.get_style_context().add_class("aero-banner")
             words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)

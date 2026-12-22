@@ -1,5 +1,6 @@
 #!/usr/bin/python3
 import sys
+from averon_guard import permit
 import threading
 from pathlib import Path
 from uuid import uuid4
@@ -190,8 +191,8 @@ class Files:
         clipboard = application.connect("clipboard-changed", self.update_paste)
         self.window.connect("destroy", self.close, signals, clipboard)
         self.refresh_sidebar()
-        self.browse(initial, remember=False)
         self.window.show_all()
+        self.browse(initial, remember=False)
 
     def close(self, _window, signals, clipboard):
         self.closed = True
@@ -523,6 +524,8 @@ class Files:
                 self.note(tr("Файл создан. Не удалось открыть редактор.", "File created. Could not open the editor."))
 
     def mount_volume(self, volume):
+        if not permit(self.window, volume.get_identifier("unix-device"), self.note, block=True):
+            return
         def mounted(target, result):
             try:
                 target.mount_finish(result)
@@ -563,6 +566,12 @@ class Files:
         return GLib.SOURCE_REMOVE
 
     def browse(self, target, remember=True, stepping_back=False, stepping_forward=False, refresh=False):
+        if not permit(self.window, target.get_path(), self.note):
+            if not self.location_ready and not refresh:
+                home = Gio.File.new_for_path(str(Path.home()))
+                if not target.equal(home):
+                    self.browse(home, remember=False)
+            return
         selected = {row.file.get_uri() for row in self.list.get_selected_rows()} if refresh else set()
         offset = self.scroll.get_vadjustment().get_value() if refresh else 0
         if self.enumeration:

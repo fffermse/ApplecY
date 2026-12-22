@@ -5,6 +5,7 @@ import re
 import socket
 import subprocess
 import sys
+from averon_guard import permit, protected
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -176,7 +177,7 @@ class Workstation:
             model = (disk.get("model") or disk["name"]).strip()
             transport = tr("USB-накопитель", "USB drive") if disk["tran"] == "usb" else tr("Локальный диск", "Local drive")
             self.storage.add(label(f"{model} · {transport} · {size}"))
-            self.show_partitions(disk, volumes, seen_mounts)
+            self.show_partitions(disk, volumes, seen_mounts, disk["tran"] == "usb")
 
         for mount in self.monitor.get_mounts():
             root = mount.get_root()
@@ -185,7 +186,7 @@ class Workstation:
 
         self.storage.show_all()
 
-    def show_partitions(self, device, volumes, seen_mounts):
+    def show_partitions(self, device, volumes, seen_mounts, external):
         path = device["path"]
         filesystem = device.get("fstype")
         parttype = (device.get("parttype") or "").lower()
@@ -195,11 +196,13 @@ class Workstation:
             "e3c9e316-0b5c-4db8-817d-f92df00215ae",
             "21686148-6449-6e6f-744e-656564454649", "0xef", "0x27",
         }
-        allow_data = device["size"] >= 1024**3 and not service_partition
+        allow_data = external and device["size"] >= 1024**3 and not service_partition
         volume = volumes.get(path)
         attached = volume.get_mount() if volume else None
         mounts = [value for value in (device.get("mountpoints") or []) if value and value.startswith("/")]
         title = device.get("label") or (volume.get_name() if volume else None) or device["name"]
+        if not external and filesystem:
+            title += tr(" · только чтение", " · read only")
         if attached:
             root = attached.get_root()
             seen_mounts.add(root.get_uri())
@@ -218,13 +221,16 @@ class Workstation:
         elif volume and volume.can_mount() and filesystem in {"crypto_LUKS", "BitLocker"}:
             self.action(self.storage, title, "computer", lambda _b: self.mount_volume(volume))
         for child in device.get("children", ()):
-            self.show_partitions(child, volumes, seen_mounts)
+            self.show_partitions(child, volumes, seen_mounts, external)
 
     def mount_device(self, path):
+        if not permit(self.window, path, self.announce, block=True):
+            return
         try:
-            task = Gio.Subprocess.new(("/usr/bin/udisksctl", "mount", "--block-device", path),
+            options = ("--options", "ro") if protected(Path(path).stat().st_rdev) else ()
+            task = Gio.Subprocess.new(("/usr/bin/udisksctl", "mount", "--block-device", path, *options),
                 Gio.SubprocessFlags.STDOUT_PIPE | Gio.SubprocessFlags.STDERR_PIPE)
-        except GLib.Error:
+        except (GLib.Error, OSError):
             self.announce(tr("Служба накопителей недоступна.", "The storage service is unavailable."))
             return
 
@@ -332,6 +338,8 @@ class Workstation:
                     lambda _button: self.launch([TOOLS + "control", "settings"]))
 
     def mount_volume(self, volume):
+        if not permit(self.window, volume.get_identifier("unix-device"), self.announce, block=True):
+            return
         def mounted(target, result):
             try:
                 target.mount_finish(result)

@@ -45,3 +45,8 @@ switch slider { background: linear-gradient(#fafcff,#a3cbe3); border-color: #76a
 .aero-folder-card:hover, .aero-folder-card:selected, .applecy-file-sidebar button:hover {
   background:linear-gradient(145deg,#2c7180,#18405d);border-color:#65c2cc;
 }
+.computer-settings-sidebar:hover row:selected:not(:hover) {
+  background: transparent;
+  box-shadow: none;
+  color: inherit;
+}

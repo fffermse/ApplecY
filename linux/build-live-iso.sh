@@ -146,6 +146,12 @@ chmod 0755 config/hooks/normal/9999-install-applecy.hook.chroot
 
 cp linux/iso/package-lists/applecy.list.chroot config/package-lists/
 cp -a linux/iso/includes.chroot/. config/includes.chroot/
+# Build against the same Debian GTK ABI as the Live image.
+if ! pkg-config --exists gtk+-3.0; then
+  apt-get install -y --no-install-recommends pkg-config libgtk-3-dev
+fi
+gcc -O2 -Wall -shared -fPIC linux/iso/task-menu.c -o config/includes.chroot/usr/local/lib/applecy/task-menu.so \
+  $(pkg-config --cflags --libs gtk+-3.0)
 install -m 0644 linux/tests/test_archives.py config/includes.chroot/usr/local/share/applecy/
 install -m 0644 linux/iso/bundle-discord.sh config/includes.chroot/usr/local/share/applecy/
 # Bundle the official standalone amd64 Codex CLI, pinned to its upstream artifact digest.

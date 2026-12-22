@@ -104,6 +104,7 @@ mako-notifier
 libnotify-bin
 mousepad
 wdisplays
+wlr-randr
 wl-clipboard
 grim
 slurp

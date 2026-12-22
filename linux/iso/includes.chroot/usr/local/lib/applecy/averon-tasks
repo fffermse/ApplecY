@@ -20,7 +20,7 @@ class Tasks(Gtk.Application):
         if self.view:
             self.view.present()
             return
-        self.view,body=window('Task Manager','displays',790,552,self)
+        self.view,body=window('Task Manager','tasks',790,552,self)
         box=Gtk.Box(spacing=10)
         box.get_style_context().add_class('computer-settings-banner')
         self.cpu=label('CPU')

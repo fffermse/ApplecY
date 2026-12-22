@@ -345,7 +345,15 @@ class Desktop:
         menu = Gtk.Menu()
         for title, action in actions:
             item = Gtk.MenuItem(label=title)
-            item.connect("activate", lambda _w, callback=action: callback())
+            if isinstance(action, list):
+                submenu = Gtk.Menu()
+                for name, callback in action:
+                    child = Gtk.MenuItem(label=name)
+                    child.connect("activate", lambda _w, fn=callback: fn())
+                    submenu.append(child)
+                item.set_submenu(submenu)
+            else:
+                item.connect("activate", lambda _w, callback=action: callback())
             menu.append(item)
         menu.connect("selection-done", lambda widget: widget.destroy())
         menu.show_all()
@@ -379,20 +387,18 @@ class Desktop:
             self.choose(None)
         if event.button == 3:
             self.show_menu(event, [
-                (tr("Поиск и приложения", "Search and apps"), lambda: self.run((LIB + "control", "applications"))),
-                (tr("Новая папка", "New folder"), lambda: self.create_item(make_folder=True)),
-                *((t[0], lambda t=t: self.create_item(template=t)) for t in templates()[:4]),
-                (tr("Снимок области   Win+Shift+S", "Capture region   Win+Shift+S"),
-                 lambda: self.run((LIB + "applecy-screenshot", "--area"))),
-                (tr("Папка рабочего стола", "Desktop folder"), lambda: self.run((LIB + "applecy-files", str(self.desktop_folder)))),
-                (tr("Файлы", "Files"), lambda: self.run((LIB + "applecy-files",))),
-                (tr("Вычислитель", "Workstation"), lambda: self.open("computer")),
-                (tr("Параметры компьютера", "Computer Settings"), lambda: self.open("settings")),
-                (tr("Настройки экрана", "Display settings"), lambda: self.run(("wdisplays",))),
                 (tr("Упорядочить ярлыки", "Arrange shortcuts"), self.arrange),
                 (tr("Обновить рабочий стол", "Refresh desktop"), self.refresh),
+                (tr("Создать", "New"), [
+                    (tr("Папка", "Folder"), lambda: self.create_item(make_folder=True)),
+                    *((t[0], lambda t=t: self.create_item(template=t)) for t in templates()[:4]),
+                ]),
+                (tr("Папка рабочего стола", "Desktop folder"), lambda: self.run((LIB + "applecy-files", str(self.desktop_folder)))),
                 (tr("Восстановить ярлыки", "Restore shortcuts"), self.restore),
-                (tr("Питание", "Power"), lambda: self.run((LIB + "control", "power"))),
+                (tr("Снимок области   Win+Shift+S", "Capture region   Win+Shift+S"),
+                 lambda: self.run((LIB + "applecy-screenshot", "--area"))),
+                (tr("Настройки экрана", "Display settings"), lambda: self.run(("wdisplays",))),
+                (tr("Параметры компьютера", "Computer Settings"), lambda: self.open("settings")),
             ])
         return True
 
