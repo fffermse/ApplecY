@@ -24,7 +24,7 @@ internal sealed class BuildInfo {
 }
 
 public static class Catalog {
-    public const string VersionNumber = "2.0";
+    public const string VersionNumber = "2.1";
     public const string Files = "https://raw.githubusercontent.com/fffermse/ApplecY/codex/native-desktop/tools/averon-download/";
     const string Api = "https://api.github.com/repos/fffermse/ApplecY/actions/";
     const long Repo = 1485647554;

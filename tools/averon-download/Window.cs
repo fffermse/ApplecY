@@ -186,9 +186,9 @@ class Window : Form {
         string part=Path.Combine(path.Text,selected.Part);
         long old=File.Exists(part)?new FileInfo(part).Length:0;
         import.Enabled=old==0;
-        start.Text=old>0?"Продолжить":"Скачать ISO";
-        state.Text=old>0?"Сохранено "+(old/1e9).ToString("0.00")+" ГБ":builds.SelectedIndex==0?"Последняя доступная сборка":"Выбрана предыдущая сборка";
-        count.Text="Для загрузки и распаковки оставьте "+Math.Ceiling(selected.Required/1e9)+" ГБ свободного места.\nЗапись на флешку выполняется отдельно.";
+        start.Text=old==selected.Length?"Извлечь ISO":old>0?"Продолжить":"Скачать ISO";
+        state.Text=old==selected.Length?"Архив скачан. Осталось проверить и извлечь ISO.":old>0?"Сохранено "+(old/1e9).ToString("0.00")+" ГБ":builds.SelectedIndex==0?"Последняя доступная сборка":"Выбрана предыдущая сборка";
+        count.Text=old==selected.Length?"Повторная загрузка не нужна. Файл .zip.part будет проверен.":"Для загрузки и распаковки оставьте "+Math.Ceiling(selected.Required/1e9)+" ГБ свободного места.\nЗапись на флешку выполняется отдельно.";
         bar.Value=(int)(Math.Min(old,selected.Length)*1000/selected.Length);
     }
     void UpdateStatus(string stage,long done,long total) {

@@ -29,6 +29,14 @@ class Tests {
         a.workflow_run.head_repository_id = 1;
         Check(Catalog.Select(artifacts,runs).Length == 0);
 
+        TestArchive("release/test.iso", true);
+        TestArchive("test.iso", true);
+        TestArchive("./release/test.iso", true);
+        TestArchive("../test.iso", false);
+        TestArchive("release/test.iso", false, true);
+        Console.WriteLine("OK");
+    }
+    static void TestArchive(string name, bool valid, bool wrongHash = false) {
         var bytes = new byte[]{1,2,3,4};
         var folder = Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString());
         Directory.CreateDirectory(folder);
@@ -36,7 +44,7 @@ class Tests {
         using (var file = File.Create(zip))
         using (var z = new ZipArchive(file,ZipArchiveMode.Create)) {
             using (var w = new StreamWriter(z.CreateEntry("SHA256SUMS").Open()))
-                w.WriteLine(Hash(bytes)+"  test.iso");
+                w.WriteLine((wrongHash ? new string('0',64) : Hash(bytes))+"  "+name);
             using (var w = z.CreateEntry("test.iso").Open()) w.Write(bytes,0,bytes.Length);
         }
         var data = File.ReadAllBytes(zip);
@@ -49,8 +57,10 @@ class Tests {
         try { job.Run(folder,null); throw new Exception("Accepted damaged archive"); }
         catch (InvalidDataException) { Check(!File.Exists(Path.Combine(folder,build.Image))); }
         File.Copy(zip,Path.Combine(folder,build.Part));
-        new Download(new BuildInfo(123,456,data.Length,build.Digest,build.Date),CancellationToken.None,(s,n,t)=>{}).Run(folder,null);
-        Check(Hash(File.ReadAllBytes(Path.Combine(folder,build.Image))) == Hash(bytes));
-        Console.WriteLine("OK");
+        try { job.Run(folder,null); Check(valid); }
+        catch (InvalidDataException) { Check(!valid); }
+        var image = Path.Combine(folder,build.Image);
+        if (valid) Check(Hash(File.ReadAllBytes(image)) == Hash(bytes));
+        else Check(!File.Exists(image) && File.Exists(Path.Combine(folder,build.Part)));
     }
 }

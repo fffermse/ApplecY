@@ -199,16 +199,29 @@ internal sealed class Download {
         using (var archive = new ZipArchive(zip, ZipArchiveMode.Read, true)) {
             var sums = archive.GetEntry("SHA256SUMS");
             if (sums == null) throw new InvalidDataException("Нет файла контрольных сумм.");
-            string line;
-            using (var reader = new StreamReader(sums.Open())) line = reader.ReadLine() ?? "";
-            var m = Regex.Match(line, @"^([a-f0-9]{64}) +\*?([^/\\]+\.iso)$");
-            var item = m.Success ? archive.GetEntry(m.Groups[2].Value) : null;
-            if (item == null) throw new InvalidDataException("Не найден ISO в архиве.");
+            // sha256sum runs in the project root. upload-artifact strips release/.
+            // Read only the archive entry; the output name always comes from BuildInfo.
+            ZipArchiveEntry item = null;
+            string expected = null;
+            using (var reader = new StreamReader(sums.Open())) {
+                string line;
+                while ((line = reader.ReadLine()) != null) {
+                    var m = Regex.Match(line, @"^([a-fA-F0-9]{64})[ \t]+\*?(?:\./)?(?:release/)?([^/\\]+\.iso)$");
+                    if (!m.Success) continue;
+                    string name = m.Groups[2].Value;
+                    var candidate = archive.GetEntry(name) ?? archive.GetEntry("release/" + name);
+                    if (candidate == null) continue;
+                    if (item != null) throw new InvalidDataException("В архиве несколько образов ISO.");
+                    item = candidate;
+                    expected = m.Groups[1].Value.ToLowerInvariant();
+                }
+            }
+            if (item == null) throw new InvalidDataException("Не найден ISO из SHA256SUMS. Архив сохранён.");
             string temp = output + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try {
                 using (var input = item.Open())
                 using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None)) {
-                    if (CopyAndHash(input, file, item.Length, "Извлекаем и проверяем ISO") != m.Groups[1].Value)
+                    if (CopyAndHash(input, file, item.Length, "Извлекаем и проверяем ISO") != expected)
                         throw new InvalidDataException("Контрольная сумма ISO не совпала.");
                 }
                 File.Move(temp, output);
@@ -223,7 +236,7 @@ internal sealed class Download {
         using (var file = new FileStream(part, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None)) {
             if (file.Length == 0 && source != null) Import(source, file);
             file.Position = file.Length;
-            report("Подключаемся к хранилищу GitHub", file.Length, Length);
+            if (file.Length < Length) report("Подключаемся к хранилищу GitHub", file.Length, Length);
             if (file.Length > Length) throw new InvalidDataException("Файл докачки слишком большой.");
             Resume(file);
             file.Position = 0;
