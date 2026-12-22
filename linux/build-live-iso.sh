@@ -67,6 +67,11 @@ test -x /usr/local/lib/applecy/graphics-session
 test -x /usr/local/lib/applecy/applecy-welcome
 test -x /usr/local/lib/applecy/applecy-office
 test -x /usr/local/lib/applecy/applecy-surf
+test -x /usr/local/lib/applecy/applecy-mascot
+test -r /usr/local/lib/applecy/averon_games.py
+test -r /usr/share/games/doom/freedoom1.wad
+test -r /usr/share/games/doom/freedoom2.wad
+test -r /usr/share/games/neverball/map-medium/title.sol
 test -x /usr/local/lib/applecy/averon-tasks
 for asset in friends.png bossa.ogg shore.ogg waves.ogg voice-0.ogg voice-1.ogg voice-2.ogg voice-3.ogg; do
   test -r "/usr/share/applecy/bay/$asset"

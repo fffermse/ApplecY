@@ -84,6 +84,11 @@ fonts-font-awesome
 adwaita-icon-theme
 fonts-noto-cjk
 firmware-linux
+firmware-realtek
+firmware-atheros
+firmware-iwlwifi
+firmware-mediatek
+firmware-brcm80211
 firmware-linux-nonfree
 firmware-intel-graphics
 firmware-amd-graphics

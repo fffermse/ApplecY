@@ -40,8 +40,10 @@
   "wlr/taskbar": {
     "format": "{icon} {title:.26}",
     "icon-size": 18,
-    "tooltip-format": "{title}",
+    "tooltip-format": "{title}\nПКМ или колесо · закрыть  /  Right or middle click · close",
     "on-click": "minimize-raise",
+    "on-click-middle": "close",
+    "on-click-right": "close",
     "all-outputs": false
   },
   "tray": {

@@ -63,7 +63,10 @@ class Bubble:
         GtkLayerShell.set_anchor(self.view, GtkLayerShell.Edge.LEFT, True)
         GtkLayerShell.set_anchor(self.view, GtkLayerShell.Edge.TOP, True)
         display = self.view.get_display()
-        self.monitor = display.get_primary_monitor() or display.get_monitor(0)
+        index = load("preferences.json", {}).get("bubble_monitor")
+        self.monitor = (display.get_monitor(index) if type(index) is int and 0 <= index < display.get_n_monitors()
+                        else display.get_primary_monitor() or display.get_monitor(0))
+        display.connect("monitor-removed", self.unplugged)
         if self.monitor:
             GtkLayerShell.set_monitor(self.view, self.monitor)
             self.monitor.connect("notify::geometry", lambda *_: self.place(*self.position))
@@ -133,6 +136,14 @@ class Bubble:
                 region.union(cairo.RectangleInt(SIZE // 2 - extent, y, 2 * extent, 1))
         widget.input_shape_combine_region(region)
 
+    def unplugged(self, display, monitor):
+        if monitor == self.monitor and display.get_n_monitors():
+            self.monitor = display.get_primary_monitor() or display.get_monitor(0)
+            GtkLayerShell.set_monitor(self.view, self.monitor)
+            if self.prompt:
+                GtkLayerShell.set_monitor(self.prompt, self.monitor)
+            self.place(*self.position)
+
     def bounds(self):
         if self.monitor:
             rect = self.monitor.get_geometry()
@@ -142,7 +153,7 @@ class Bubble:
     def place(self, x, y):
         width, height = self.bounds()
         x = max(0, min(x, width - SIZE))
-        y = max(0, min(y, height - SIZE - 32))
+        y = max(0, min(y, height - SIZE - 64))
         self.position = (x, y)
         GtkLayerShell.set_margin(self.view, GtkLayerShell.Edge.LEFT, x)
         GtkLayerShell.set_margin(self.view, GtkLayerShell.Edge.TOP, y)

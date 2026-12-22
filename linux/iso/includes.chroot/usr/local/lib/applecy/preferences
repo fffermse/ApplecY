@@ -22,7 +22,7 @@ LIB = "/usr/local/lib/applecy/"
 
 def load():
     defaults = {"scanlines": True, "night": False, "hide_icons": False, "grid": False, "compact": False, "placement": "fill", "rotation": "0", "wallpaper": DEFAULT_WALLPAPER, "startup": True, "ambient": False,
-                "mascot": False, "animations": True, "display_idle": 0, "sleep_idle": 0, "quiet": False}
+                "mascot": False, "bubble_request": "", "bubble_monitor": 0, "animations": True, "display_idle": 0, "sleep_idle": 0, "quiet": False}
     try:
         values = json.loads(PREFERENCES.read_text())
         for key, default in defaults.items():
@@ -82,6 +82,8 @@ def session_media():
     idle_settings = quiet = None
     ticks = 0
     mascot_retry = 0
+    request = None
+    failures = 0
 
     def exit_session(_signal, _frame):
         raise SystemExit(0)
@@ -89,9 +91,37 @@ def session_media():
     signal.signal(signal.SIGTERM, exit_session)
     signal.signal(signal.SIGINT, exit_session)
 
+    def supervise_bubble():
+        # Independent of the audio, background and panel update callbacks.
+        nonlocal mascot, mascot_retry, request, failures
+        values = load()
+        new_request = values["bubble_request"]
+        if not values["mascot"] or request != new_request:
+            stop(mascot)
+            mascot = None
+            mascot_retry = 0
+            request = new_request
+            failures = 0
+        if values["mascot"] and (mascot is None or mascot.poll() is not None):
+            if time.monotonic() >= mascot_retry:
+                if mascot is not None and time.monotonic() - mascot_retry > 30:
+                    failures = 0
+                failures += 1
+                if failures == 3:
+                    message = ("Откройте Персонализацию и верните Пузырька на этот экран."
+                               if os.getenv("LANG", "").startswith("ru") else
+                               "Open Personalization and bring Bubble back to this screen.")
+                    optional(["notify-send", "Averon", message])
+                mascot_retry = time.monotonic() + min(60, 2 ** min(6, failures))
+                try:
+                    mascot = subprocess.Popen([LIB + "applecy-mascot"])
+                except OSError as exc:
+                    print("Bubble:", exc, file=sys.stderr)
+        return GLib.SOURCE_CONTINUE
+
     def update():
         nonlocal rotation_key, since, panel, panel_style, retry_panel
-        nonlocal current_wallpaper, wallpaper, ambient, startup, mascot, idle, idle_settings, quiet, ticks, mascot_retry
+        nonlocal current_wallpaper, wallpaper, ambient, startup, idle, idle_settings, quiet, ticks
         if compositor and not Path(f"/proc/{compositor}").exists():
             loop.quit()
             return GLib.SOURCE_REMOVE
@@ -131,15 +161,6 @@ def session_media():
         else:
             stop(ambient)
             ambient = None
-        if mascot and mascot.poll() is not None:
-            mascot = None
-        if values["mascot"] and mascot is None and ticks >= mascot_retry and os.environ.get("WAYLAND_DISPLAY"):
-            mascot = optional([LIB + "applecy-mascot"])
-            mascot_retry = ticks + 8
-        elif not values["mascot"] and mascot is not None:
-            stop(mascot)
-            mascot = None
-            mascot_retry = 0
         delays = values["display_idle"], values["sleep_idle"]
         if idle_settings != delays and os.environ.get("WAYLAND_DISPLAY"):
             stop(idle)
@@ -159,6 +180,8 @@ def session_media():
 
     loop = GLib.MainLoop()
     try:
+        supervise_bubble()
+        GLib.timeout_add(450, supervise_bubble)
         update()
         GLib.timeout_add_seconds(1, update)
         loop.run()

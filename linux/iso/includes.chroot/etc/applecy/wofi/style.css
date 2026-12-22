@@ -29,3 +29,8 @@
   border-color: #8bcadd;
 }
 #entry image { margin-right: 10px; }
+#entry:hover, #entry:selected:hover {
+  background: linear-gradient(to bottom, #f8ffff, #c0efff 48%, #9bdbfa 50%, #caf4ff);
+  border-color: #49a9d8;
+  box-shadow: inset 0 1px #fff;
+}

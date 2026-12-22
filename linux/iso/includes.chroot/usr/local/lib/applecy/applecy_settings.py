@@ -10,6 +10,7 @@ from zoneinfo import available_timezones
 
 from applecy_ui import GdkPixbuf, Gtk, ask_text, button, image, label, tr, window
 from gi.repository import Gio, GLib
+from applecy_state import load as read_state, save as write_state
 
 from applecy_recovery import locate
 from applecy_wallpapers import GALLERY
@@ -183,7 +184,17 @@ class ComputerSettings(Gtk.Application):
 
     def change(self, key, value):
         try:
-            self.save(key, value)
+            if key == "mascot" and value:
+                display = self.view.get_display()
+                monitor = display.get_monitor_at_window(self.view.get_window())
+                index = next((i for i in range(display.get_n_monitors())
+                              if display.get_monitor(i) == monitor), 0)
+                prefs = read_state("preferences.json", {})
+                prefs.update(mascot=True, bubble_monitor=index, bubble_request=str(GLib.get_monotonic_time()))
+                if not write_state("preferences.json", prefs):
+                    raise OSError()
+            else:
+                self.save(key, value)
             if key == "animations":
                 Gtk.Settings.get_default().set_property("gtk-enable-animations", value)
             self.note("")
@@ -313,6 +324,10 @@ class ComputerSettings(Gtk.Application):
         description.add(self.heading(tr("Пузырёк", "Bubble")))
         description.add(label(tr("Парит над панелью рабочего стола.", "Floats above the desktop taskbar."), subtitle=True))
         description.add(self.switch("mascot", tr("Включить маскота", "Enable the mascot")))
+        def recover(_):
+            if write_state("mascot-position-v2.json", {}) and self.change("mascot", True):
+                self.choose_page(self.sidebar, self.sidebar.get_selected_row())
+        description.add(button(tr("Вернуть Пузырька на этот экран", "Bring Bubble to this screen"), recover))
         self.link(description, "Bubble Surf  ·  H-main", (LIB + "applecy-surf",))
         bubble.pack_start(description, True, True, 0)
         page.pack_start(bubble, False, False, 0)

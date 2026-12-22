@@ -1,5 +1,7 @@
 """Averon's Wi-Fi panel, shared by first-run setup and the desktop."""
 import uuid
+import getpass
+from pathlib import Path
 
 import gi
 
@@ -29,6 +31,55 @@ def security(access_point):
     if flags or access_point.get_flags() & AP_FLAGS.PRIVACY:
         return "profile"
     return None
+
+
+def adapter_label(device):
+    iface = device.get_iface()
+    path = (Path("/sys/class/net") / iface / "device").resolve()
+    usb = any(part.startswith("usb") and part[3:].isdigit() for part in path.parts)
+    return ("USB · " if usb else "") + iface
+
+
+def available(choices):
+    # Keep one BSSID per security mode and adapter. Never switch adapters while
+    # a password dialog is open, even when signal levels change.
+    points = {}
+    for device in choices:
+        if not device.get_managed():
+            continue
+        active = device.get_active_access_point()
+        for point in device.get_access_points():
+            raw = ssid_bytes(point)
+            if not raw:
+                continue
+            connected = bool(active and device.get_state() == NM.DeviceState.ACTIVATED
+                             and active.get_path() == point.get_path())
+            key = (raw, security(point), device.get_iface())
+            previous = points.get(key)
+            if previous is None or (connected, point.get_strength()) > (previous[2], previous[1].get_strength()):
+                points[key] = (device, point, connected)
+    return points
+
+
+def profile_for(network_name, raw, protection, password):
+    connection = NM.SimpleConnection.new()
+    details = NM.SettingConnection.new()
+    details.props.id = network_name
+    details.props.uuid = str(uuid.uuid4())
+    details.props.type = "802-11-wireless"
+    details.add_permission("user", getpass.getuser(), None)
+    connection.add_setting(details)
+    wifi = NM.SettingWireless.new()
+    wifi.props.ssid = GLib.Bytes.new(raw)
+    wifi.props.mode = "infrastructure"
+    connection.add_setting(wifi)
+    if protection:
+        credentials = NM.SettingWirelessSecurity.new()
+        credentials.props.key_mgmt = protection
+        if password:
+            credentials.props.psk = password
+        connection.add_setting(credentials)
+    return connection
 
 
 class NetworkPane(Gtk.Box):
@@ -150,7 +201,7 @@ class NetworkPane(Gtk.Box):
         self.status.set_text(message)
 
         notice = self.error
-        if self.busy and self.activation:
+        if self.busy:
             notice = self.tr("Подключаюсь к сети…", "Connecting to the network…")
         self.notice.set_text(notice)
         self.notice.set_visible(bool(notice))
@@ -162,20 +213,7 @@ class NetworkPane(Gtk.Box):
             empty = self.tr("Нет доступных сетей Wi-Fi.", "No Wi-Fi networks are available.")
         self.placeholder.set_text(empty)
 
-        points = {}
-        if enabled:
-            for device in choices:
-                active = device.get_active_access_point()
-                for access_point in device.get_access_points():
-                    raw = ssid_bytes(access_point)
-                    if not raw:
-                        continue
-                    connected = bool(active and active.get_path() == access_point.get_path())
-                    key = (raw, security(access_point))
-                    previous = points.get(key)
-                    if previous is None or (connected, access_point.get_strength()) > (previous[2], previous[1].get_strength()):
-                        points[key] = (device, access_point, connected)
-
+        points = available(choices) if enabled else {}
         selected = self.networks.get_selected_row()
         selection = selected.key if selected else None
         records = sorted(points.items(), key=lambda item: (
@@ -192,7 +230,11 @@ class NetworkPane(Gtk.Box):
                 row.key, row.device, row.point, row.connected = key, device, point, connected
                 content = Gtk.Box(spacing=8)
                 content.get_style_context().add_class("applecy-action-row")
-                content.pack_start(label(key[0].decode("utf-8", errors="replace")), True, True, 0)
+                identity = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+                identity.add(label(key[0].decode("utf-8", errors="replace")))
+                band = point.get_frequency() / 1000
+                identity.add(label(f"{adapter_label(device)}  ·  {band:.1f} GHz", subtitle=True))
+                content.pack_start(identity, True, True, 0)
                 strength = (point.get_strength() + 24) // 25
                 signal = Gtk.Image.new_from_icon_name(
                     ("network-wireless-signal-none-symbolic", "network-wireless-signal-weak-symbolic",
@@ -228,10 +270,11 @@ class NetworkPane(Gtk.Box):
             return
         try:
             active = finish(result)
-        except GLib.Error:
+        except GLib.Error as exc:
             self.busy = False
             self.failed_key = key
             self.connection_error()
+            self.error += " " + exc.message
         else:
             if key and active:
                 self.activation = active
@@ -248,9 +291,19 @@ class NetworkPane(Gtk.Box):
         elif state in (NM.ActiveConnectionState.DEACTIVATING, NM.ActiveConnectionState.DEACTIVATED):
             self.failed_key = key
             self.connection_error()
+            reason = active.get_state_reason()
+            reasons = NM.ActiveConnectionStateReason
+            if reason in (reasons.NO_SECRETS, reasons.LOGIN_FAILED):
+                self.error = self.tr("Проверьте пароль и подключитесь снова.", "Check the password and reconnect.")
+            elif reason == reasons.IP_CONFIG_INVALID:
+                self.error = self.tr("Роутер не выдал IP-адрес.", "Router did not assign an IP address.")
+            elif reason in (reasons.DEVICE_REMOVED, reasons.DEVICE_DISCONNECTED, reasons.CONNECT_TIMEOUT):
+                self.error = self.tr("Проверьте адаптер или выберите другую строку этой сети.",
+                                     "Check the adapter or select another entry for this network.")
+            self.error += " · " + key[2]
         else:
             return
-        active.disconnect(self.activation_handler)
+        active.handler_disconnect(self.activation_handler)
         self.activation = None
         self.busy = False
         self.refresh()
@@ -270,11 +323,11 @@ class NetworkPane(Gtk.Box):
                 self.refresh()
             return
 
-        raw, protection = row.key
+        raw, protection, _iface = row.key
         for profile in row.device.filter_connections(self.client.get_connections()):
             setting = profile.get_setting_wireless()
             if (row.key != self.failed_key or protection == "profile") and (
-                setting and setting.get_ssid() and setting.get_ssid().get_data() == raw
+                setting and row.point.connection_valid(profile) and setting.get_ssid() and setting.get_ssid().get_data() == raw
             ):
                 self.busy = True
                 self.client.activate_connection_async(profile, row.device, row.point.get_path(), self.request,
@@ -291,7 +344,7 @@ class NetworkPane(Gtk.Box):
         network_name = raw.decode("utf-8", errors="replace")
         password = None
         if protection in ("wpa-psk", "sae"):
-            password = ask_text(self.get_toplevel(), "Wi-Fi Password", network_name,
+            password = ask_text(self.get_toplevel(), "Wi-Fi Password", network_name + " · " + adapter_label(row.device),
                                 password=True)
             if password is None:
                 return
@@ -303,23 +356,19 @@ class NetworkPane(Gtk.Box):
                 self.refresh()
                 return
 
-        connection = NM.SimpleConnection.new()
-        details = NM.SettingConnection.new()
-        details.props.id = network_name
-        details.props.uuid = str(uuid.uuid4())
-        details.props.type = "802-11-wireless"
-        connection.add_setting(details)
-        wifi = NM.SettingWireless.new()
-        wifi.props.ssid = GLib.Bytes.new(raw)
-        connection.add_setting(wifi)
-        if protection:
-            credentials = NM.SettingWirelessSecurity.new()
-            credentials.props.key_mgmt = protection
-            if password:
-                credentials.props.psk = password
-            connection.add_setting(credentials)
-
+        connection = profile_for(network_name, raw, protection, password)
+        if self.request.is_cancelled():
+            return
+        current = available(self.devices()).get(row.key)
+        if not current:
+            self.error = self.tr("Сеть пропала. Обновите список.", "Network disappeared. Refresh the list.")
+            self.refresh()
+            return
+        device, point, connected = current
+        if connected:
+            self.refresh()
+            return
         self.busy = True
-        self.client.add_and_activate_connection_async(connection, row.device, row.point.get_path(), self.request,
+        self.client.add_and_activate_connection_async(connection, device, point.get_path(), self.request,
             lambda client, result: self.finished(client.add_and_activate_connection_finish, result, row.key))
         self.refresh()

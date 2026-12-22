@@ -125,6 +125,7 @@ class Surf:
         self.night = None
         self.reset()
         watch(self.theme)
+        self.view.fullscreen()
         self.view.show_all()
 
     def theme(self,prefs):
@@ -157,6 +158,12 @@ class Surf:
         return True
 
     def key(self,_,event):
+        if event.keyval == Gdk.KEY_F11:
+            if self.view.get_window().get_state() & Gdk.WindowState.FULLSCREEN:
+                self.view.unfullscreen()
+            else:
+                self.view.fullscreen()
+            return True
         if event.keyval == Gdk.KEY_Escape:
             self.view.destroy()
         elif event.keyval in (Gdk.KEY_p,Gdk.KEY_P,Gdk.KEY_Cyrillic_ze,Gdk.KEY_Cyrillic_ZE):

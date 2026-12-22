@@ -100,7 +100,7 @@ class Status:
             self.window.set_visual(visual)
         self.window.set_app_paintable(True)
         GtkLayerShell.init_for_window(self.window)
-        GtkLayerShell.set_layer(self.window, GtkLayerShell.Layer.OVERLAY)
+        GtkLayerShell.set_layer(self.window, GtkLayerShell.Layer.TOP)
         GtkLayerShell.set_exclusive_zone(self.window, -1)
         GtkLayerShell.set_anchor(self.window, GtkLayerShell.Edge.RIGHT, True)
         GtkLayerShell.set_anchor(self.window, GtkLayerShell.Edge.BOTTOM, True)
@@ -215,6 +215,7 @@ class Status:
             self.message_revealer.set_reveal_child(False)
             self.message_revealer.hide()
         self.outside.hide()
+        GtkLayerShell.set_layer(self.window, GtkLayerShell.Layer.TOP)
         return True
 
     def run(self, *argv):
@@ -258,6 +259,7 @@ class Status:
             self.notifications.poll()
         self.notifications.set_visible(visible)
         self.message_revealer.set_reveal_child(visible)
+        GtkLayerShell.set_layer(self.window, GtkLayerShell.Layer.OVERLAY if visible else GtkLayerShell.Layer.TOP)
         self.outside.set_visible(visible)
 
     def messages_animation(self, revealer, _change):
@@ -272,6 +274,7 @@ class Status:
         self.close_tile.hide()
         self.hidden.show()
         self.drawer.set_visible(not self.drawer.get_visible())
+        GtkLayerShell.set_layer(self.window, GtkLayerShell.Layer.OVERLAY if self.drawer.get_visible() else GtkLayerShell.Layer.TOP)
         self.outside.set_visible(self.drawer.get_visible())
         self.triangle.set_label("▾" if self.drawer.get_visible() else "▴")
 

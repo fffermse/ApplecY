@@ -167,7 +167,10 @@ class Arcade(Gtk.Application):
         hero.add(label(tr("Лагуна игр", "Lagoon Arcade")))
         content.add(hero)
         games = Gtk.Notebook()
-        content.pack_start(games, True, True, 0)
+        scroll = Gtk.ScrolledWindow(hscrollbar_policy=Gtk.PolicyType.AUTOMATIC,
+                                   vscrollbar_policy=Gtk.PolicyType.AUTOMATIC)
+        scroll.add(games)
+        content.pack_start(scroll, True, True, 0)
         for game, title in ((Circuit, tr("Водный контур", "Tide Circuit")),
                             (Pearls, tr("Жемчужное течение", "Pearl Current"))):
             page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, margin=12)
@@ -182,8 +185,10 @@ class Arcade(Gtk.Application):
         notice = label("", subtitle=True)
         def launch(_, name):
             try:
-                path = "/usr/local/lib/applecy/" if name == "applecy-surf" else "/usr/games/"
-                Gio.Subprocess.new((path + name,), Gio.SubprocessFlags.NONE)
+                lib = "/usr/local/lib/applecy/"
+                argv = (lib + name,) if name == "applecy-surf" else (sys.executable, lib + "averon_games.py", name)
+                Gio.Subprocess.new(argv, Gio.SubprocessFlags.NONE)
+                notice.set_text("")
             except GLib.Error:
                 notice.set_text(tr("Не удалось запустить игру.", "Game could not start."))
         for game, title, caption in (
@@ -203,6 +208,29 @@ class Arcade(Gtk.Application):
             line.add(button(tr("Играть", "Play"), lambda widget, key=game: launch(widget, key), primary=True))
             library.add(line)
         library.add(notice)
+        def layout(_view, size):
+            hero.set_visible(size.height >= 650)
+            cell = max(24, min(80, (size.height - (300 if size.height >= 650 else 210)) // 7,
+                               (size.width - 90) // 7))
+            if cell != getattr(self, "cell", None):
+                self.cell = cell
+                rules.load_from_data((".applecy-arcade label.arcade-map, .applecy-arcade button.arcade-cell "
+                                      "{ min-width: %dpx; min-height: %dpx; font-size: %dpx; }"
+                                      % (cell, cell, max(17, int(cell*.61)))).encode())
+        rules = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_screen(view.get_screen(), rules, 810)
+        view.connect("size-allocate", layout)
+        view.connect("destroy", lambda *_: Gtk.StyleContext.remove_provider_for_screen(view.get_screen(), rules))
+        def fullscreen(_, event):
+            if event.keyval not in (Gdk.KEY_F11, Gdk.KEY_Escape):
+                return False
+            if view.get_window().get_state() & Gdk.WindowState.FULLSCREEN:
+                view.unfullscreen()
+            elif event.keyval == Gdk.KEY_F11:
+                view.fullscreen()
+            return True
+        view.connect("key-press-event", fullscreen)
+        view.fullscreen()
         view.show_all()
         games.set_current_page(0)
         view.present()

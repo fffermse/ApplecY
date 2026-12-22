@@ -7,3 +7,4 @@ hide_scroll=true
 insensitive=true
 no_actions=true
 image_size=28
+single_click=true

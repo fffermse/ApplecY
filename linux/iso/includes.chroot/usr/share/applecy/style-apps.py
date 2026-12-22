@@ -21,6 +21,12 @@ for source in apps.glob("*.desktop"):
             assert art.is_file()
             content = source.read_text(encoding="utf-8")
             content, changed = re.subn(r"(?m)^Icon=.*$", "Icon=" + str(art), content, count=1)
+            game = next((name for pattern, name in (("phase1","freedoom1"), ("phase2","freedoom2"),
+                         ("neverball","neverball"), ("lbreakout","lbreakouthd"))
+                         if pattern in source.stem.lower() and icon in ("freedoom","neverball","breakout")), None)
+            if game:
+                content = re.sub(r"(?m)^Exec=.*$", "Exec=/usr/bin/python3 /usr/local/lib/applecy/averon_games.py " + game,
+                                 content, count=1)
             if changed:
                 target.write_text(content, encoding="utf-8")
             break

@@ -15,6 +15,7 @@
     <popupTime>0</popupTime>
   </desktops>
   <keyboard layoutScope="global">
+    <keybind key="W-F11"><action name="ToggleFullscreen"/></keybind>
     <default/>
     <keybind key="C-A-g"><action name="Execute" command="/usr/local/lib/applecy/graphics-session --recover"/></keybind>
     <keybind key="C-A-t"><action name="Execute" command="foot --config=/etc/applecy/foot/foot.ini"/></keybind>
